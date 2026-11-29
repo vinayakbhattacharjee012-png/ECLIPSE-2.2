@@ -323,6 +323,8 @@ async function startServer() {
     });
   }
 
+  await eclipseRuntime.getStore().load(); // pull saved data (Supabase, or the local file) before serving requests
+
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[server] Eclipse Bot Console listening on http://0.0.0.0:${PORT}`);
     void eclipseRuntime.initAutoStart();

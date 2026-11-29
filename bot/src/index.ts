@@ -84,5 +84,6 @@ client.on('interactionCreate', async (i) => {
   }
 });
 
-for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { deps.store.flush(); void client.destroy(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, async () => { await deps.store.flushAsync(); void client.destroy(); process.exit(0); });
+await deps.store.load(); // saved data must be in memory before the bot handles anything
 void client.login(env.token);

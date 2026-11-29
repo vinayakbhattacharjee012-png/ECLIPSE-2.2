@@ -508,7 +508,7 @@ class EclipseRuntime {
       this.stopHeartbeat();
     }
     if (this.storeInstance) {
-      this.storeInstance.flush();
+      await this.storeInstance.flushAsync();
     }
     if (this.client) {
       const c = this.client;
