@@ -1,0 +1,32 @@
+import type { Module } from './types.ts';
+
+/** Handler files load on first use (dynamic import) — startup only pays for the catalog. */
+const L: Record<string, () => Promise<Module>> = {
+  moderation: () => import('../modules/moderation.ts'),
+  automod: () => import('../modules/automod.ts'),
+  community: () => import('../modules/community.ts'),
+  security: () => import('../modules/security/index.ts'),
+  staff: () => import('../modules/staff/index.ts'),
+  verification: () => import('../modules/verification/index.ts'),
+  backups: () => import('../modules/backups/index.ts'),
+  afk: () => import('../modules/afk/index.ts'),
+  giveaways: () => import('../modules/giveaways/index.ts'),
+  economy: () => import('../modules/economy.ts'),
+  tickets: () => import('../modules/tickets.ts'),
+  admin: () => import('../modules/admin.ts'),
+  music: () => import('../modules/music.ts'),
+  ai: () => import('../modules/ai.ts'),
+  games: () => import('../modules/games.ts'),
+  akinator: () => import('../modules/akinator.ts'),
+  logs: () => import('../modules/logs/index.ts'),
+  warnings: () => import('../modules/warnings.ts'),
+  jail: () => import('../modules/jail/index.ts'),
+  prefix: () => import('../modules/prefix/index.ts'),
+  extra: () => import('../modules/extra.ts'),
+  quick: () => import('../modules/quick/index.ts'),
+  core: () => import('../modules/core.ts'),
+};
+export const MODULE_NAMES = Object.keys(L);
+/** Modules that must subscribe to gateway events at startup. */
+export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick'];
+export const loadModule = (name: string) => { const f = L[name]; if (!f) throw new Error(`unknown module ${name}`); return f(); };

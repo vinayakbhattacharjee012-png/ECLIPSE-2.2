@@ -1,0 +1,176 @@
+import { ActionRowBuilder, AuditLogEvent as A, ButtonBuilder, ButtonStyle, ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
+import { audit, resolveLogChannelId } from '../../core/audit.ts';
+import { done, gate, refuse } from '../../core/guard.ts';
+import { DANGEROUS_PERMS, isDangerous } from '../../core/hierarchy.ts';
+import type { Deps, Handler, Lite, Module } from '../../core/types.ts';
+import { edit, panel, rows } from '../../ui/componentsV2.ts';
+import { listSnaps, restoreMissing, takeSnapshot, cfgOf as backupCfg } from '../backups/index.ts';
+import { staffTier, type Tier } from '../staff/tiers.ts';
+import { target } from '../util.ts';
+import { isTab, render, type Tab } from './dashboard.ts';
+import { GUARDS, cfgOf, isWhitelisted, saveSec, slide, tripped, type Punish } from './engine.ts';
+import { lockdown, recover } from './lockdown.ts';
+import { raidCfg, saveRaid, scoreJoin, surge, type RaidAction } from './raid.ts';
+
+export { slide };
+const PUNISH: Punish[] = ['ban', 'kick', 'strip', 'quarantine'], RAID_ACTIONS: RaidAction[] = ['flag', 'quarantine', 'kick'];
+const logChannel = (d: Pick<Deps, 'store'>, g: Guild): any => { const id = resolveLogChannelId(d.store, g.id, 'security'); return id && g.channels.cache.get(id); };
+
+/** Record an incident and post a V2 alert (with Panic / Recover buttons) to the log channel when one is configured. */
+export async function incident(d: Lite, g: Guild, guard: string, by: string, note: string) {
+  const c = cfgOf(d.store, g.id); c.incidents.push({ ts: Date.now(), guard, by, note }); if (c.incidents.length > 100) c.incidents.shift(); saveSec(d.store, g.id, c);
+  audit(d.store, d.client, { guildId: g.id, userId: by, feature: `incident.${guard}`, phase: 'ok', detail: note.slice(0, 300) });
+  const ch = logChannel(d, g); if (!ch?.isSendable()) return;
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('security:panic:alert').setLabel('Panic Lockdown').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId('security:recover:alert').setLabel('Recover / Unlock').setStyle(ButtonStyle.Success));
+  await ch.send(panel({ title: '🚨 Security incident', badge: GUARDS[guard]?.label ?? guard, accent: 0xed4245, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
+}
+
+/** Quarantine = remember + strip every removable role, then add the quarantine role. Reversible via release(). */
+export async function quarantine(d: Lite, g: Guild, m: GuildMember, why: string): Promise<string | null> {
+  const c = cfgOf(d.store, g.id), me = g.members.me!; if (!c.quarantine || !g.roles.cache.has(c.quarantine)) return 'No quarantine role configured (`/antinuke role`).';
+  if (m.id === g.ownerId || me.roles.highest.position <= m.roles.highest.position) return 'Target is above my role hierarchy.';
+  const take = m.roles.cache.filter((r) => !r.managed && r.id !== g.id && r.position < me.roles.highest.position);
+  d.store.set('quar', `${g.id}:${m.id}`, { roles: [...take.keys()], ts: Date.now(), why: why.slice(0, 200) });
+  await m.roles.remove(take, why).catch(() => {}); await m.roles.add(c.quarantine, why).catch(() => {}); return null;
+}
+export async function release(d: Lite, g: Guild, m: GuildMember): Promise<string> {
+  const c = cfgOf(d.store, g.id), rec = d.store.get<{ roles: string[] }>('quar', `${g.id}:${m.id}`), me = g.members.me!;
+  const back = (rec?.roles ?? []).map((id) => g.roles.cache.get(id)).filter((r) => r && !isDangerous(r) && r.position < me.roles.highest.position);
+  if (c.quarantine) await m.roles.remove(c.quarantine, 'quarantine release').catch(() => {}); await m.roles.add(back as any, 'quarantine release').catch(() => {}); d.store.del('quar', `${g.id}:${m.id}`);
+  const skipped = (rec?.roles.length ?? 0) - back.length; return `Restored ${back.length} role(s)${skipped ? `; ${skipped} dangerous/unavailable role(s) were NOT restored — grant manually if intended` : ''}.`;
+}
+
+async function contain(d: Lite, g: Guild, m: GuildMember, guard: string) {
+  const c = cfgOf(d.store, g.id), me = g.members.me!, why = `anti-nuke: ${guard}`;
+  if (m.id === g.ownerId || me.roles.highest.position <= m.roles.highest.position) return incident(d, g, guard, m.id, 'threshold exceeded; CANNOT contain (owner or above bot role)');
+  let note = '';
+  if (c.punish === 'ban' && me.permissions.has(P.BanMembers)) { await m.ban({ reason: why }).catch(() => {}); note = 'banned'; }
+  else if (c.punish === 'kick' && me.permissions.has(P.KickMembers)) { await m.kick(why).catch(() => {}); note = 'kicked'; }
+  else {
+    const strip = m.roles.cache.filter((r) => !r.managed && r.id !== g.id && (r.permissions.bitfield & DANGEROUS_PERMS) !== 0n && r.position < me.roles.highest.position);
+    if (c.punish === 'quarantine') { const e = await quarantine(d, g, m, why); note = e ? `quarantine failed (${e}); stripped ${strip.size} dangerous role(s)` : 'quarantined'; if (e) await m.roles.remove(strip, why).catch(() => {}); }
+    else { await m.roles.remove(strip, why).catch(() => {}); note = `stripped ${strip.size} dangerous role(s)`; }
+  }
+  if (c.autoRestore) { const latest = listSnaps(d.store, g.id)[0]; if (latest) { const r = await restoreMissing(g, latest.snap).catch(() => null); note += r ? `; auto-restored ${r.roles} roles/${r.channels} channels from #${latest.id}` : '; auto-restore failed'; } else note += '; auto-restore skipped (no snapshot)'; }
+  await incident(d, g, guard, m.id, `threshold exceeded; ${note}`);
+}
+
+const win = new Map<string, number[]>();
+interface Extra { rollback?: () => Promise<unknown>; channel?: any }
+export async function watch(d: Deps, g: Guild, key: string, x: Extra = {}) {
+  const c = cfgOf(d.store, g.id); if (!c.on || !g.members.me?.permissions.has(P.ViewAuditLog)) return;
+  const e = (await g.fetchAuditLogs({ type: GUARDS[key].audit as any, limit: 1 }).catch(() => null))?.entries.first();
+  if (!e?.executorId || Date.now() - e.createdTimestamp > 5000 || e.executorId === d.client.user!.id) return;
+  const m = await g.members.fetch(e.executorId).catch(() => null); if (!m) return;
+  const tier = staffTier(d.store, g, m); if (isWhitelisted(c, m.id, [...m.roles.cache.keys()]) || tier <= 1) return;
+  if (x.rollback) await x.rollback().catch(() => {}); // automatic permission rollback happens even before the threshold
+  const k = `${g.id}:${m.id}:${key}`, arr = win.get(k) ?? []; win.set(k, arr);
+  if (!tripped(key, slide(arr, Date.now(), (c.limits[key]?.windowSec ?? GUARDS[key].windowSec) * 1000), tier, c)) return;
+  arr.length = 0;
+  if (key === 'webhook' && x.channel?.fetchWebhooks) for (const w of (await x.channel.fetchWebhooks().catch(() => [])).values()) if (w.owner?.id === m.id) await w.delete('anti-nuke').catch(() => {});
+  await contain(d, g, m, key);
+}
+
+export const H: Record<string, Handler> = {
+  async 'dashboard.dashboard'(c) { return render('overview', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
+  async 'antinuke.panel'(c) { return render('antinuke', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
+  async 'antiraid.panel'(c) { return render('antiraid', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
+  async 'antinuke.toggle'(c) { const s = cfgOf(c.store, c.guild.id); s.on = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return `🛡️ Anti-Nuke ${s.on ? 'ENABLED' : 'DISABLED'}.`; },
+  async 'antinuke.threshold'(c) {
+    const s = cfgOf(c.store, c.guild.id), k = String(c.a.guard); if (!GUARDS[k]) return `Guards: ${Object.keys(GUARDS).join(', ')}`;
+    s.limits[k] = { limit: Math.min(25, Math.max(0, Number(c.a.limit))), windowSec: Math.min(300, Math.max(1, Number(c.a.window_sec))) }; saveSec(c.store, c.guild.id, s); return `✅ ${GUARDS[k].label}: ${s.limits[k].limit} per ${s.limits[k].windowSec}s.`;
+  },
+  async 'antinuke.punish'(c) { const s = cfgOf(c.store, c.guild.id), p = String(c.a.action) as Punish; if (!PUNISH.includes(p)) return `action: ${PUNISH.join(' | ')}`; s.punish = p; saveSec(c.store, c.guild.id, s); return `✅ Punishment: **${p}**.`; },
+  async 'antinuke.autorestore'(c) { const s = cfgOf(c.store, c.guild.id); s.autoRestore = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return `♻️ Auto-restore from latest backup: **${s.autoRestore ? 'on' : 'off'}**.`; },
+  async 'antinuke.whitelist'(c) {
+    const id = c.a.user?.id ?? c.a.role?.id; if (!id) return 'Provide a user or a role.'; const s = cfgOf(c.store, c.guild.id);
+    s.trusted = c.a.remove ? s.trusted.filter((x) => x !== id) : [...new Set([...s.trusted, id])].slice(0, 100); saveSec(c.store, c.guild.id, s); return `✅ ${c.a.remove ? 'Removed from' : 'Added to'} the anti-nuke whitelist.`;
+  },
+  async 'antinuke.incidents'(c) { const s = cfgOf(c.store, c.guild.id); return panel({ title: 'Security incidents', ephemeral: true, accent: 0xed4245, body: [s.incidents.slice(-10).reverse().map((x) => `> <t:${Math.floor(x.ts / 1000)}:R> **${GUARDS[x.guard]?.label ?? x.guard}** — <@${x.by}>: ${x.note.slice(0, 120)}`).join('\n') || '> None.'] }); },
+  async 'antinuke.approvebot'(c) { const s = cfgOf(c.store, c.guild.id); s.approvedBots = [...new Set([...s.approvedBots, String(c.a.botid)])]; saveSec(c.store, c.guild.id, s); return '✅ Bot approved to be added.'; },
+  async 'antinuke.role'(c) { const r = c.a.role; if (isDangerous(r) || r.managed) return '⛔ Quarantine role must be unmanaged and have no dangerous permissions.'; const s = cfgOf(c.store, c.guild.id); s.quarantine = r.id; saveSec(c.store, c.guild.id, s); return `✅ Quarantine role: ${r}. Make sure it cannot see your channels.`; },
+  async 'antinuke.quarantine'(c) { const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.'; const e = await quarantine(c, c.guild, t.member, `quarantine by ${c.actor.user.tag}: ${c.a.reason ?? 'no reason'}`); return e ? `⚠️ ${e}` : `🔒 ${t.member} quarantined.`; },
+  async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return `🔓 ${await release(c, c.guild, m)}`; },
+  async 'antinuke.lockdown'(c) { if (!(await c.confirm('Lock every text channel and pause invites?'))) return; const r = await lockdown(c, c.guild, c.actor.id, String(c.a.reason ?? 'manual')); return r.ok ? `🚨 Lockdown active on ${r.n} channels.` : `⚠️ ${r.why}`; },
+  async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },
+  async 'antiraid.toggle'(c) { const r = raidCfg(c.store, c.guild.id); r.on = !!c.a.enabled; saveRaid(c.store, c.guild.id, r); return `📡 Anti-Raid ${r.on ? 'ENABLED' : 'DISABLED'}.`; },
+  async 'antiraid.config'(c) {
+    const r = raidCfg(c.store, c.guild.id); if (c.a.joins) r.joins = Math.min(100, Math.max(2, Number(c.a.joins))); if (c.a.window_sec) r.windowSec = Math.min(300, Math.max(1, Number(c.a.window_sec)));
+    if (c.a.min_age !== undefined) r.minAgeDays = Math.min(365, Math.max(0, Number(c.a.min_age))); if (c.a.score_at) r.scoreAt = Math.min(200, Math.max(10, Number(c.a.score_at)));
+    if (c.a.action) { if (!RAID_ACTIONS.includes(c.a.action)) return `action: ${RAID_ACTIONS.join(' | ')}`; r.action = c.a.action; } saveRaid(c.store, c.guild.id, r); return `✅ Shield: ${r.joins} joins/${r.windowSec}s · age gate ${r.minAgeDays}d · score ≥ ${r.scoreAt} → ${r.action}.`;
+  },
+  async 'antiraid.panic'(c) { return panic(c, c.guild, c.actor.id, 'slash'); },
+  async 'antiraid.recover'(c) { return unpanic(c, c.guild, c.actor.id); },
+};
+async function panic(d: Lite, g: Guild, by: string, src: string) { const r = raidCfg(d.store, g.id); r.active = true; r.since = Date.now(); saveRaid(d.store, g.id, r); const l = await lockdown(d, g, by, `panic (${src})`); await incident(d, g, 'raid', by, `Panic lockdown (${src})${l.ok ? `: ${l.n} channels locked, invites paused` : ` — ${l.why}`}`); return l.ok ? `🚨 Panic lockdown: ${l.n} channels locked, invites paused.` : `🚨 Raid mode on. ${l.why}`; }
+async function unpanic(d: Lite, g: Guild, by: string) { const r = raidCfg(d.store, g.id); r.active = false; saveRaid(d.store, g.id, r); const l = await recover(d, g, by); return l.ok ? '✅ Unlocked; invites resumed; raid mode off.' : `✅ Raid mode off. ${l.why}`; }
+
+const field = (id: string, label: string, v: string) => new LabelBuilder().setLabel(label).setTextInputComponent(new TextInputBuilder().setCustomId(id).setStyle(TextInputStyle.Short).setValue(v).setMaxLength(4).setRequired(true));
+const choice = (id: string, label: string, opts: string[], cur: string) => new LabelBuilder().setLabel(label).setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId(id).addOptions(opts.map((o) => ({ label: GUARDS[o]?.label ?? o, value: o, default: o === cur }))));
+
+export const component: Module['component'] = async (i, d) => {
+  const [, kind, what, tabArg] = i.customId.split(':'), tab: Tab = isTab(what) ? what : isTab(tabArg) ? tabArg : 'overview';
+  const modal = kind === 'mn' || kind === 'mr', owner = (kind === 'cfg' && what === 'nuke') || kind === 'mn';
+  const why = gate(d, i, { feature: `dashboard.${kind}${what && !isTab(what) ? '.' + what : ''}`, module: 'security', tier: owner ? 0 : 1, risk: ['panic', 'recover', 'tg', 'bk', 'mn', 'mr'].includes(kind), ms: 700 });
+  if (why) return void refuse(i, why);
+  const g = i.guild as Guild, tier = staffTier(d.store, g, i.member) as Tier, show = (t: Tab) => (i.isFromMessage?.() || i.isMessageComponent?.() ? i.update(edit(render(t, d, g, tier))) : i.reply(render(t, d, g, tier)));
+  const alert = tabArg === 'alert' || what === 'alert';
+  if (kind === 'tab') return void show(i.values[0] as Tab);
+  if (kind === 'refresh') return void show(tab);
+  if (kind === 'tg') {
+    if (what === 'nuke') { const s = cfgOf(d.store, g.id); s.on = !s.on; saveSec(d.store, g.id, s); } else if (what === 'restore') { const s = cfgOf(d.store, g.id); s.autoRestore = !s.autoRestore; saveSec(d.store, g.id, s); } else if (what === 'raid') { const r = raidCfg(d.store, g.id); r.on = !r.on; saveRaid(d.store, g.id, r); }
+    done(d, i, `dashboard.toggle.${what}`); return void show(tab);
+  }
+  if (kind === 'bk') {
+    if (what === 'now') takeSnapshot(d, g); else { const b = backupCfg(d.store, g.id); b.hours = b.hours ? 0 : 24; d.store.set('cfg:backup', g.id, b); const { jobId } = b; if (jobId) d.store.del('jobs', jobId); if (b.hours) { const { schedule } = await import('../../core/scheduler.ts'); b.jobId = schedule(d, { at: Date.now() + 24 * 3600_000, kind: 'autobackup', module: 'backups', guildId: g.id, data: {} }); } else b.jobId = undefined; d.store.set('cfg:backup', g.id, b); }
+    done(d, i, `dashboard.backup.${what}`); return void show(tab);
+  }
+  if (kind === 'panic' || kind === 'recover') {
+    await i.deferReply({ flags: 64 }); const msg = kind === 'panic' ? await panic(d, g, i.user.id, 'button') : await unpanic(d, g, i.user.id); done(d, i, `dashboard.${kind}`);
+    if (!alert) await i.message.edit(edit(render(tab, d, g, tier))).catch(() => {}); return void i.editReply({ content: msg });
+  }
+  if (kind === 'cfg' && what === 'nuke') { const s = cfgOf(d.store, g.id), first = Object.keys(GUARDS)[0]; return void i.showModal(new ModalBuilder().setCustomId(`security:mn:${tab}`).setTitle('Anti-Nuke thresholds').addLabelComponents(choice('guard', 'Guard', Object.keys(GUARDS), first), field('limit', 'Max actions per window (0-25)', String(s.limits[first].limit)), field('win', 'Window seconds (1-300)', String(s.limits[first].windowSec)), choice('punish', 'Punishment', PUNISH, s.punish))); }
+  if (kind === 'cfg' && what === 'raid') { const r = raidCfg(d.store, g.id); return void i.showModal(new ModalBuilder().setCustomId(`security:mr:${tab}`).setTitle('Anti-Raid shield').addLabelComponents(field('joins', 'Joins that trigger raid mode', String(r.joins)), field('win', 'Within seconds', String(r.windowSec)), field('age', 'Min account age (days)', String(r.minAgeDays)), field('score', 'Risk score threshold', String(r.scoreAt)), choice('action', 'Action on risky joins', RAID_ACTIONS, r.action))); }
+  if (modal && i.isModalSubmit()) {
+    const n = (id: string) => Number(i.fields.getTextInputValue(id)); const ok = (v: number, a: number, b: number) => Number.isInteger(v) && v >= a && v <= b;
+    if (kind === 'mn') { const k = i.fields.getStringSelectValues('guard')[0], p = i.fields.getStringSelectValues('punish')[0] as Punish; if (!GUARDS[k] || !PUNISH.includes(p) || !ok(n('limit'), 0, 25) || !ok(n('win'), 1, 300)) return void refuse(i, '⚠️ Invalid values (limit 0-25, window 1-300).'); const s = cfgOf(d.store, g.id); s.limits[k] = { limit: n('limit'), windowSec: n('win') }; s.punish = p; saveSec(d.store, g.id, s); }
+    else { const a = i.fields.getStringSelectValues('action')[0] as RaidAction; if (!RAID_ACTIONS.includes(a) || !ok(n('joins'), 2, 100) || !ok(n('win'), 1, 300) || !ok(n('age'), 0, 365) || !ok(n('score'), 10, 200)) return void refuse(i, '⚠️ Invalid values.'); const r = raidCfg(d.store, g.id); Object.assign(r, { joins: n('joins'), windowSec: n('win'), minAgeDays: n('age'), scoreAt: n('score'), action: a }); saveRaid(d.store, g.id, r); }
+    done(d, i, `dashboard.config.${kind}`); return void (i.isFromMessage() ? i.update(edit(render(tab, d, g, tier))) : refuse(i, '✅ Saved.'));
+  }
+};
+
+export const hook: Module['hook'] = (d) => {
+  const c = d.client, on = (g: Guild) => cfgOf(d.store, g.id).on, isCat = (x: any) => x.type === ChannelType.GuildCategory;
+  c.on('channelCreate', (x) => void watch(d, x.guild, isCat(x) ? 'categoryCreate' : 'channelCreate'));
+  c.on('channelDelete', (x) => 'guild' in x && void watch(d, x.guild, isCat(x) ? 'categoryDelete' : 'channelDelete'));
+  c.on('channelUpdate', (o, n) => 'guild' in n && void watch(d, n.guild, isCat(n) ? 'categoryUpdate' : 'channelUpdate'));
+  c.on('roleCreate', (r) => void watch(d, r.guild, 'roleCreate'));
+  c.on('roleDelete', (r) => void watch(d, r.guild, 'roleDelete'));
+  c.on('roleUpdate', (o, n) => {
+    const gained = n.permissions.bitfield & DANGEROUS_PERMS & ~o.permissions.bitfield;
+    if (gained) void watch(d, n.guild, 'dangerousPerm', { rollback: () => n.setPermissions(o.permissions, 'anti-nuke rollback') }); else if (o.permissions.bitfield !== n.permissions.bitfield || o.name !== n.name) void watch(d, n.guild, 'roleUpdate');
+  });
+  c.on('webhooksUpdate', (ch) => 'guild' in ch && void watch(d, ch.guild, 'webhook', { channel: ch }));
+  c.on('guildBanAdd', (b) => void watch(d, b.guild, 'ban'));
+  c.on('guildBanRemove', (b) => void watch(d, b.guild, 'unban'));
+  c.on('guildUpdate', (o, n) => { if (o.vanityURLCode !== n.vanityURLCode) void watch(d, n, 'vanity'); });
+  c.on('guildMemberRemove', (m) => void watch(d, m.guild, 'kick'));
+  c.on('guildMemberUpdate', (o, n) => { // dangerous role handed to someone: take it back
+    const added = n.roles.cache.filter((r) => !o.roles.cache.has(r.id) && isDangerous(r)); if (!added.size || !on(n.guild)) return;
+    void watch(d, n.guild, 'dangerousPerm', { rollback: () => n.roles.remove(added, 'anti-nuke rollback') });
+  });
+  const joins = new Map<string, number[]>();
+  c.on('guildMemberAdd', async (m) => {
+    const g = m.guild, s = cfgOf(d.store, g.id);
+    if (m.user.bot) { if (s.on && !s.approvedBots.includes(m.id)) { await m.kick('anti-nuke: unapproved bot').catch(() => {}); await incident(d, g, 'botAdd', m.id, `unapproved bot ${m.user.tag} kicked`); void watch(d, g, 'botAdd'); } return; }
+    const r = raidCfg(d.store, g.id); if (!r.on || isWhitelisted(s, m.id, [])) return;
+    const arr = joins.get(g.id) ?? []; joins.set(g.id, arr);
+    if (surge(arr, Date.now(), r) && !r.active) { r.active = true; r.since = Date.now(); saveRaid(d.store, g.id, r); await incident(d, g, 'raid', m.id, `join surge: ≥${r.joins} joins in ${r.windowSec}s`); if (r.autoLock) await lockdown(d, g, d.client.user!.id, 'raid surge'); }
+    const { score, reasons } = scoreJoin({ ageDays: (Date.now() - m.user.createdTimestamp) / 86_400_000, defaultAvatar: m.user.avatar === null, badges: m.user.flags?.toArray().length ?? 0, username: m.user.username, duringRaid: r.active }, r);
+    if (score < r.scoreAt) return;
+    let note = `risk ${score} (${reasons.join(', ')})`;
+    if (r.action === 'kick' && g.members.me?.permissions.has(P.KickMembers)) { await m.kick('anti-raid').catch(() => {}); note += ' → kicked'; }
+    else if (r.action === 'quarantine') { const e = await quarantine(d, g, m, 'anti-raid'); note += e ? ` → flagged only (${e})` : ' → quarantined'; } else note += ' → flagged';
+    await incident(d, g, 'raid', m.id, note);
+  });
+};

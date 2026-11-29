@@ -1,0 +1,69 @@
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, MessageFlags } from 'discord.js';
+import { audit } from '../../core/audit.ts';
+import { gate, refuse } from '../../core/guard.ts';
+import { checkRole, isDangerous } from '../../core/hierarchy.ts';
+import type { Deps, Handler, Module } from '../../core/types.ts';
+import { panel, rows } from '../../ui/componentsV2.ts';
+import { target } from '../util.ts';
+import { CHALLENGE_TTL, COOLDOWN_MS, MAX_TRIES, check, makeChallenge, needsChallenge, type Difficulty, type Failure, type Mode } from './challenge.ts';
+
+export interface VerifyCfg { mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string }
+export const cfgOf = (s: Deps['store'], gid: string) => s.get<VerifyCfg>('cfg:verify', gid);
+const label = { button: 'Button click', captcha: 'Math / code captcha', hybrid: 'Account-age + captcha' } as const;
+const failLabel = { silent: 'Silent (try again)', cooldown: 'Retry cooldown (5 min)', quarantine: 'Quarantine', kick: 'Kick' } as const;
+
+const card = (cfg: VerifyCfg) => panel({ title: 'Verification Required', badge: 'Prove you are human to gain access', accent: 0x5865f2, icon: 'shield', thumbnail: true,
+  body: [rows([['Method', label[cfg.mode]], ['Difficulty', cfg.mode === 'button' ? 'none' : cfg.difficulty], ['On failure', failLabel[cfg.failure]]]) + (cfg.mode === 'hybrid' ? `\n> **Auto-pass:** accounts older than ${cfg.minAgeDays} days` : '')],
+  controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('verification:start').setLabel('Start Verification').setStyle(ButtonStyle.Success).setEmoji('✅'))] });
+
+export const H: Record<string, Handler> = {
+  async 'verify.setup'(c) {
+    const role = c.a.role, e = checkRole(c.guild, c.actor, role) ?? (isDangerous(role) ? 'Verification role has dangerous permissions.' : null); if (e) return `⛔ ${e}`;
+    const cfg: VerifyCfg = { mode: (c.a.mode ?? 'button') as Mode, role: role.id, channel: (c.a.channel ?? c.channel)?.id, difficulty: (c.a.difficulty ?? 'easy') as Difficulty, failure: (c.a.failure ?? 'silent') as Failure, minAgeDays: Number(c.a.min_age ?? 30), quarantine: c.a.quarantine?.id };
+    if (!(cfg.mode in label) || !['easy', 'medium', 'hard'].includes(cfg.difficulty) || !(cfg.failure in failLabel)) return 'Check mode (button|captcha|hybrid), difficulty (easy|medium|hard), failure (silent|cooldown|quarantine|kick).';
+    if (cfg.failure === 'quarantine' && !cfg.quarantine) return 'Failure action `quarantine` needs a `quarantine` role.';
+    c.store.set('cfg:verify', c.guild.id, cfg); const ch: any = c.guild.channels.cache.get(cfg.channel!); await ch.send(card(cfg)); return { content: '✅ Verification gate posted.', flags: MessageFlags.Ephemeral };
+  },
+  async 'verify.status'(c) { const g = cfgOf(c.store, c.guild.id); return g ? panel({ title: 'Verification', badge: '🟢 Enabled', ephemeral: true, body: [rows([['Method', label[g.mode]], ['Role', `<@&${g.role}>`], ['Difficulty', g.difficulty], ['On failure', failLabel[g.failure]], ['Gate channel', g.channel ? `<#${g.channel}>` : '—']])] }) : 'Not configured. Use `/verify setup`.'; },
+  async 'verify.override'(c) {
+    const g = cfgOf(c.store, c.guild.id); if (!g) return 'Not configured.'; const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+    const role = c.guild.roles.cache.get(g.role); if (!role || isDangerous(role) || c.me.roles.highest.position <= role.position) return '⛔ I cannot assign the verification role.';
+    await t.member.roles.add(role, `verify override by ${c.actor.user.tag}`); c.store.del('vfail', `${c.guild.id}:${t.member.id}`); return `✅ Verified ${t.member}.`;
+  },
+};
+
+async function grant(i: any, d: Deps, g: VerifyCfg, how: string) {
+  const role = i.guild.roles.cache.get(g.role);
+  if (!role || isDangerous(role) || i.guild.members.me.roles.highest.position <= role.position) return false;
+  await i.member.roles.add(role, `verification (${how})`); d.store.del('vfail', `${i.guildId}:${i.user.id}`);
+  audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: 'verify.pass', phase: 'ok', detail: how }); return true;
+}
+async function punish(i: any, d: Deps, g: VerifyCfg) {
+  const me = i.guild.members.me, canAct = me.roles.highest.position > i.member.roles.highest.position && i.user.id !== i.guild.ownerId;
+  if (g.failure === 'kick' && canAct && me.permissions.has('KickMembers')) { await i.member.kick('failed verification').catch(() => {}); return 'Too many failed attempts: you were removed. Rejoin to try again.'; }
+  if (g.failure === 'quarantine' && g.quarantine && canAct) { await i.member.roles.add(g.quarantine, 'failed verification').catch(() => {}); return 'Too many failed attempts: you were quarantined. Contact staff.'; }
+  return g.failure === 'cooldown' ? 'Too many failed attempts. Try again in 5 minutes.' : 'Incorrect. Press **Start Verification** to try again.';
+}
+
+export const component: Module['component'] = async (i, d) => {
+  const why = gate(d, i, { feature: 'verify.attempt', module: 'verification', ms: 1500 }); if (why) return void refuse(i, why);
+  const g = cfgOf(d.store, i.guildId); if (!g) return void refuse(i, 'Verification is not configured.');
+  const fk = `${i.guildId}:${i.user.id}`, f = d.store.get<{ n: number; until: number }>('vfail', fk) ?? { n: 0, until: 0 };
+  if (i.member.roles.cache.has(g.role)) return void refuse(i, '✅ You are already verified.');
+  if (f.until > Date.now()) return void refuse(i, `⏳ Try again <t:${Math.floor(f.until / 1000)}:R>.`);
+  if (i.isButton()) {
+    const age = (Date.now() - i.user.createdTimestamp) / 86_400_000;
+    if (!needsChallenge(g.mode, age, g.minAgeDays)) return void ((await grant(i, d, g, g.mode === 'button' ? 'button' : 'age-pass')) ? refuse(i, '✅ Verified! Welcome in.') : refuse(i, '⚠️ I cannot assign the verification role; tell staff.'));
+    const ch = makeChallenge(Math.random() < 0.5 ? 'math' : 'code', g.difficulty); d.store.set('vchal', fk, { answer: ch.answer, exp: Date.now() + CHALLENGE_TTL });
+    return void i.showModal(new ModalBuilder().setCustomId('verification:ans').setTitle('Verification').addTextDisplayComponents(new TextDisplayBuilder().setContent(ch.prompt))
+      .addLabelComponents(new LabelBuilder().setLabel('Your answer').setTextInputComponent(new TextInputBuilder().setCustomId('a').setStyle(TextInputStyle.Short).setMaxLength(12).setRequired(true))));
+  }
+  if (i.isModalSubmit()) {
+    const c = d.store.get<{ answer: string; exp: number }>('vchal', fk); d.store.del('vchal', fk);
+    if (!c || c.exp < Date.now()) return void refuse(i, '⌛ Challenge expired. Press **Start Verification** again.');
+    if (check(i.fields.getTextInputValue('a'), c.answer)) return void ((await grant(i, d, g, 'captcha')) ? refuse(i, '✅ Verified! Welcome in.') : refuse(i, '⚠️ I cannot assign the verification role; tell staff.'));
+    f.n++; audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: 'verify.fail', phase: 'fail', detail: `attempt ${f.n}` });
+    if (f.n < MAX_TRIES) { d.store.set('vfail', fk, f); return void refuse(i, `❌ Incorrect (${f.n}/${MAX_TRIES}). Press **Start Verification** to retry.`); }
+    d.store.set('vfail', fk, { n: 0, until: g.failure === 'cooldown' ? Date.now() + COOLDOWN_MS : 0 }); return void refuse(i, `❌ ${await punish(i, d, g)}`);
+  }
+};

@@ -1,0 +1,781 @@
+import { ActivityType, Client, GatewayIntentBits as G, Options, Partials, MessageFlags } from 'discord.js';
+import {
+  aiConfigured,
+  clearRuntimeEnv,
+  getEnv,
+  hasEnvToken,
+  hasRuntimeToken,
+  setRuntimeEnv,
+  type BotRuntimeConfig,
+} from './core/env.ts';
+import { Store } from './storage/store.ts';
+import { Limiter } from './core/limiter.ts';
+import { catalog } from './registry/defs.ts';
+import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
+import { autoDefer, direct, exec, findEntry, respond, resolveRun } from './core/dispatch.ts';
+import { startScheduler, stopScheduler } from './core/scheduler.ts';
+import { buildCommands } from './core/commands.ts';
+import { buildInviteUrl, registerCommands } from './core/register.ts';
+import { moduleOff, scopedClient } from './core/scope.ts';
+import type { AuditRec } from './core/audit.ts';
+import type { Deps } from './core/types.ts';
+import {
+  defaultWarnCfg,
+  normalizeWarnConfig,
+  saveWarnCfg,
+  warnCfg,
+  type WarnConfig,
+  type WarnRecord,
+} from './modules/warnings.ts';
+import { activeJails, jailCfg } from './modules/jail/index.ts';
+
+export type BotState = 'awaiting_token' | 'connecting' | 'ready' | 'error' | 'stopped';
+
+export interface LogEntry {
+  ts: number;
+  level: 'info' | 'warn' | 'error';
+  message: string;
+}
+
+export interface UptimeSession {
+  startedAt: number;
+  stoppedAt: number | null;
+  durationMs: number;
+  reason: string | null;
+}
+
+interface PersistedUptimeState {
+  firstTrackedAt: number | null;
+  cumulativeOnlineMs: number;
+  longestStreakMs: number;
+  totalStops: number;
+  lastStoppedAt: number | null;
+  lastStopReason: string | null;
+  activeSessionStart: number | null;
+  lastHeartbeatAt: number | null;
+  sessions: UptimeSession[];
+}
+
+const DEFAULT_UPTIME_STATE: PersistedUptimeState = {
+  firstTrackedAt: null,
+  cumulativeOnlineMs: 0,
+  longestStreakMs: 0,
+  totalStops: 0,
+  lastStoppedAt: null,
+  lastStopReason: null,
+  activeSessionStart: null,
+  lastHeartbeatAt: null,
+  sessions: [],
+};
+
+class EclipseRuntime {
+  private storeInstance: Store | null = null;
+  private client: Client | null = null;
+  private deps: Deps | null = null;
+  private state: BotState = 'awaiting_token';
+  private startedAt: number | null = null;
+  private lastError: string | null = null;
+  private logs: LogEntry[] = [];
+  private commandCount = buildCommands().length;
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+
+  private readUptimeState(): PersistedUptimeState {
+    const raw = this.getStore().get<Partial<PersistedUptimeState>>('uptime', 'bot');
+    return {
+      ...DEFAULT_UPTIME_STATE,
+      ...(raw ?? {}),
+      sessions: Array.isArray(raw?.sessions) ? raw.sessions : [],
+    };
+  }
+
+  private saveUptimeState(next: PersistedUptimeState) {
+    this.getStore().set('uptime', 'bot', next);
+  }
+
+  private recordOnlineStart(now = Date.now()) {
+    const u = this.readUptimeState();
+    if (u.activeSessionStart && u.activeSessionStart < now) {
+      this.closeOpenSession(u, u.lastHeartbeatAt ?? now, 'Host restarted');
+    }
+    if (!u.firstTrackedAt) u.firstTrackedAt = now;
+    u.activeSessionStart = now;
+    u.lastHeartbeatAt = now;
+    this.saveUptimeState(u);
+    this.startHeartbeat();
+  }
+
+  private closeOpenSession(u: PersistedUptimeState, stoppedAt: number, reason: string) {
+    if (!u.activeSessionStart) return;
+    const endTs = Math.max(u.activeSessionStart, stoppedAt);
+    const durationMs = endTs - u.activeSessionStart;
+    u.cumulativeOnlineMs += durationMs;
+    u.longestStreakMs = Math.max(u.longestStreakMs, durationMs);
+    u.totalStops += 1;
+    u.lastStoppedAt = endTs;
+    u.lastStopReason = reason;
+    u.sessions = [
+      { startedAt: u.activeSessionStart, stoppedAt: endTs, durationMs, reason },
+      ...u.sessions,
+    ].slice(0, 12);
+    u.activeSessionStart = null;
+    u.lastHeartbeatAt = null;
+  }
+
+  private recordStop(reason: string, now = Date.now()) {
+    this.stopHeartbeat();
+    const u = this.readUptimeState();
+    if (u.activeSessionStart) {
+      this.closeOpenSession(u, now, reason);
+      this.saveUptimeState(u);
+      this.getStore().flush();
+    } else if (this.startedAt) {
+      const durationMs = Math.max(0, now - this.startedAt);
+      if (!u.firstTrackedAt) u.firstTrackedAt = this.startedAt;
+      u.cumulativeOnlineMs += durationMs;
+      u.longestStreakMs = Math.max(u.longestStreakMs, durationMs);
+      u.totalStops += 1;
+      u.lastStoppedAt = now;
+      u.lastStopReason = reason;
+      u.sessions = [
+        { startedAt: this.startedAt, stoppedAt: now, durationMs, reason },
+        ...u.sessions,
+      ].slice(0, 12);
+      this.saveUptimeState(u);
+      this.getStore().flush();
+    }
+  }
+
+  private startHeartbeat() {
+    this.stopHeartbeat();
+    this.heartbeatTimer = setInterval(() => {
+      if (this.state !== 'ready' || !this.startedAt) return;
+      const u = this.readUptimeState();
+      if (u.activeSessionStart) {
+        u.lastHeartbeatAt = Date.now();
+        this.saveUptimeState(u);
+      }
+    }, 30_000);
+    this.heartbeatTimer.unref();
+  }
+
+  private stopHeartbeat() {
+    if (this.heartbeatTimer) {
+      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = null;
+    }
+  }
+
+  private log(level: LogEntry['level'], message: string) {
+    this.logs.push({ ts: Date.now(), level, message });
+    if (this.logs.length > 150) {
+      this.logs.splice(0, this.logs.length - 150);
+    }
+    const prefix = '[eclipse]';
+    if (level === 'error') console.error(prefix, message);
+    else console.log(prefix, message);
+  }
+
+  getStore(): Store {
+    if (!this.storeInstance) {
+      const env = getEnv();
+      this.storeInstance = new Store(`${env.dataDir}/eclipse.json`);
+    }
+    return this.storeInstance;
+  }
+
+  async initAutoStart() {
+    const env = getEnv();
+    const prev = this.readUptimeState();
+    if (prev.activeSessionStart) {
+      this.closeOpenSession(prev, prev.lastHeartbeatAt ?? Date.now(), 'Process restarted');
+      this.saveUptimeState(prev);
+    }
+    const stats = catalog.stats();
+    this.log(
+      'info',
+      `Catalog initialized: ${stats.total.toLocaleString()} indexed entries across ${stats.bases} handlers and ${MODULE_NAMES.length} modules.`,
+    );
+    if (env.token) {
+      this.log('info', 'DISCORD_TOKEN detected in environment. Starting Eclipse bot...');
+      await this.startBot();
+    } else {
+      this.state = 'awaiting_token';
+      this.log('warn', 'DISCORD_TOKEN is not set yet. Waiting for environment secret or operator runtime connect.');
+    }
+  }
+
+  private privilegedIntentsEnabled = true;
+
+  private createClient(usePrivileged: boolean): Client {
+    const intents = [
+      G.Guilds,
+      ...(usePrivileged ? [G.GuildMembers] : []),
+      G.GuildMessages,
+      ...(usePrivileged ? [G.MessageContent] : []),
+      G.GuildModeration,
+      G.GuildWebhooks,
+      G.GuildMessageReactions,
+      G.GuildVoiceStates,
+    ];
+
+    return new Client({
+      intents,
+      partials: [Partials.Message, Partials.Reaction, Partials.Channel],
+      makeCache: Options.cacheWithLimits({
+        ...Options.DefaultMakeCacheSettings,
+        MessageManager: 50,
+        PresenceManager: 0,
+        ReactionManager: 0,
+        GuildScheduledEventManager: 0,
+        VoiceStateManager: 0,
+      }),
+      sweepers: {
+        ...Options.DefaultSweeperSettings,
+        messages: { interval: 300, lifetime: 600 },
+      },
+    });
+  }
+
+  private syncPresence(client: Client) {
+    const count = client.guilds.cache.size;
+    client.user?.setPresence({
+      status: 'online',
+      activities: [
+        {
+          name: `${count.toLocaleString()} ${count === 1 ? 'server' : 'servers'} · /help`,
+          type: ActivityType.Watching,
+        },
+      ],
+    });
+  }
+
+  private wireClientEvents(client: Client, deps: Deps) {
+    client.once('clientReady', async () => {
+      if (this.client !== client) return;
+      const now = Date.now();
+      this.state = 'ready';
+      this.startedAt = now;
+      this.lastError = null;
+      this.recordOnlineStart(now);
+      this.syncPresence(client);
+      this.log(
+        'info',
+        `Eclipse ready as ${client.user?.tag ?? 'unknown'} (${client.guilds.cache.size} guilds, ${catalog.size.toLocaleString()} entries${this.privilegedIntentsEnabled ? '' : ', standard intents mode'}).`,
+      );
+
+      if (process.env.AUTO_REGISTER_COMMANDS === '1') {
+        try {
+          const appId = client.application?.id ?? client.user?.id;
+          const guildIds = new Set(client.guilds.cache.keys());
+          const msg = await registerCommands({ applicationId: appId, guildIds });
+          this.log('info', msg);
+        } catch (err) {
+          this.log('warn', `Auto command registration failed: ${(err as Error).message}`);
+        }
+      }
+
+      for (const m of HOOK_MODULES) {
+        try {
+          (await loadModule(m)).hook?.({ ...deps, client: scopedClient(client, m, deps.store) });
+        } catch (err) {
+          this.log('warn', `Failed to hook module ${m}: ${(err as Error).message}`);
+        }
+      }
+      startScheduler(deps);
+    });
+
+    client.on('guildCreate', () => {
+      if (this.client === client) this.syncPresence(client);
+    });
+
+    client.on('guildDelete', () => {
+      if (this.client === client) this.syncPresence(client);
+    });
+
+    client.on('error', (err) => {
+      this.log('warn', `Discord client error: ${err.message}`);
+      this.lastError = err.message;
+    });
+
+    client.on('shardDisconnect', (event) => {
+      this.log('warn', `Discord gateway disconnected (code ${event.code}).`);
+      if (this.state === 'ready') {
+        this.recordStop(`Gateway disconnect (code ${event.code})`);
+        this.startedAt = null;
+        this.state = 'stopped';
+      }
+    });
+
+    client.on('interactionCreate', async (i) => {
+      try {
+        if (i.isAutocomplete()) {
+          const q = i.options.getFocused();
+          return void i
+            .respond(
+              catalog.search(q, 25).map((e) => ({
+                name: e.name.slice(0, 100),
+                value: i.options.getFocused(true).name === 'query' ? e.name.slice(0, 100) : String(e.id),
+              })),
+            )
+            .catch(() => {});
+        }
+        if (i.isChatInputCommand() || i.isContextMenuCommand()) {
+          if (!i.inCachedGuild()) {
+            return void i.reply({ content: 'Use this in a server.', flags: MessageFlags.Ephemeral });
+          }
+          let base = i.isChatInputCommand()
+            ? catalog.base(i.commandName, i.options.getSubcommand(false) ?? i.commandName)
+            : catalog.bases.find((b) => b.ctx?.label === i.commandName);
+          if (!base) {
+            return void i.reply({
+              content: 'Unknown command (re-run slash command registration).',
+              flags: MessageFlags.Ephemeral,
+            });
+          }
+          const a: Record<string, any> = {};
+          if (i.isChatInputCommand()) {
+            for (const s of base.opts) {
+              const o = i.options.get(s.n);
+              if (!o) continue;
+              a[s.n] =
+                s.t === 'u'
+                  ? o.user
+                  : s.t === 'r'
+                    ? o.role
+                    : s.t === 'c'
+                      ? o.channel
+                      : s.t === 'a'
+                        ? o.attachment
+                        : o.value;
+            }
+          } else if (i.isUserContextMenuCommand()) {
+            const s = base.opts.find((x) => x.t === 'u');
+            if (s) a[s.n] = i.targetUser;
+          } else if (i.isMessageContextMenuCommand()) {
+            const s = base.opts.find((x) => x.t === 's');
+            if (s) a[s.n] = i.targetMessage.content.slice(0, 4000);
+            a._msg = i.targetMessage;
+          }
+          let entry = direct(base);
+          let args = a;
+          if (base.handlerKey === 'core.eclipse.run') {
+            const e = findEntry(String(a.feature));
+            if (!e) {
+              return void i.reply({
+                content: 'No such registry entry. Use `/eclipse search`.',
+                flags: MessageFlags.Ephemeral,
+              });
+            }
+            entry = e;
+            args = await resolveRun(i.guild, e.base, e.vars, {
+              user: a.user?.id,
+              role: a.role?.id,
+              channel: a.channel?.id,
+              text: a.text,
+              number: a.number,
+              flag: a.flag,
+            });
+          }
+          const stop = autoDefer(i, !!entry.base.eph);
+          const r = await exec(
+            deps,
+            {
+              guild: i.guild,
+              actor: i.member,
+              channel: i.channel as any,
+              interaction: i,
+              depth: base.handlerKey === 'core.eclipse.run' ? 1 : 0,
+            },
+            entry,
+            args,
+          );
+          stop();
+          return void (await respond(i, r));
+        }
+        if (i.isMessageComponent() || i.isModalSubmit()) {
+          const m = i.customId.split(':')[0];
+          if (m === 'cf') return;
+          const mod = await loadModule(m).catch(() => null);
+          if (i.guildId && moduleOff(deps.store, i.guildId, m)) {
+            return void i.reply({
+              content: `⛔ Module \`${m}\` is disabled on this server.`,
+              flags: MessageFlags.Ephemeral,
+            });
+          }
+          return void (await mod?.component?.(i, deps));
+        }
+      } catch (e) {
+        this.log('warn', `Interaction error: ${(e as Error).message}`);
+        if (i.isRepliable()) {
+          const p = { content: '⚠️ Something went wrong.', flags: MessageFlags.Ephemeral } as const;
+          (i.deferred || i.replied ? i.followUp(p) : i.reply(p)).catch(() => {});
+        }
+      }
+    });
+  }
+
+  private async tryLogin(token: string, usePrivileged: boolean): Promise<{ ok: true } | { ok: false; message: string }> {
+    const client = this.createClient(usePrivileged);
+    const store = this.getStore();
+    const deps: Deps = { client, store, limiter: new Limiter() };
+    this.client = client;
+    this.deps = deps;
+    this.privilegedIntentsEnabled = usePrivileged;
+    this.wireClientEvents(client, deps);
+
+    try {
+      await client.login(token);
+      return { ok: true };
+    } catch (err) {
+      const message = (err as Error).message || 'Failed to log in to Discord.';
+      try {
+        await client.destroy();
+      } catch {
+        /* ignore */
+      }
+      if (this.client === client) {
+        this.client = null;
+        this.deps = null;
+      }
+      return { ok: false, message };
+    }
+  }
+
+  async startBot(overrides?: BotRuntimeConfig): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
+    if (overrides) {
+      const sanitized: BotRuntimeConfig = {};
+      if (overrides.token !== undefined && overrides.token.trim()) sanitized.token = overrides.token.trim();
+      if (overrides.clientId !== undefined) sanitized.clientId = overrides.clientId.trim();
+      if (overrides.devGuildId !== undefined) sanitized.devGuildId = overrides.devGuildId.trim();
+      if (overrides.aiUrl !== undefined) sanitized.aiUrl = overrides.aiUrl.trim();
+      if (overrides.aiKey !== undefined) sanitized.aiKey = overrides.aiKey.trim();
+      if (overrides.aiModel !== undefined) sanitized.aiModel = overrides.aiModel.trim();
+      if (overrides.audioUrl !== undefined) sanitized.audioUrl = overrides.audioUrl.trim();
+      setRuntimeEnv(sanitized);
+    }
+
+    const env = getEnv();
+    if (!env.token) {
+      this.state = 'awaiting_token';
+      this.lastError = 'DISCORD_TOKEN is not configured.';
+      return { ok: false, status: this.getStatus() };
+    }
+
+    await this.stopBot(false);
+    this.state = 'connecting';
+    this.lastError = null;
+    this.startedAt = null;
+    this.log('info', 'Connecting to Discord Gateway...');
+
+    const firstAttempt = await this.tryLogin(env.token, true);
+    if (firstAttempt.ok) {
+      return { ok: true, status: this.getStatus() };
+    }
+
+    if (/disallowed intents/i.test(firstAttempt.message)) {
+      this.log(
+        'warn',
+        'Privileged intents (GuildMembers / MessageContent) are not enabled in Discord Developer Portal. Falling back to standard intents so slash commands still run.',
+      );
+      const fallbackAttempt = await this.tryLogin(env.token, false);
+      if (fallbackAttempt.ok) {
+        return { ok: true, status: this.getStatus() };
+      }
+      this.state = 'error';
+      this.lastError = this.formatLoginError(fallbackAttempt.message);
+      this.log('warn', this.lastError);
+      return { ok: false, status: this.getStatus() };
+    }
+
+    this.state = 'error';
+    this.lastError = this.formatLoginError(firstAttempt.message);
+    this.log('warn', this.lastError);
+    return { ok: false, status: this.getStatus() };
+  }
+
+  private formatLoginError(raw: string): string {
+    if (/invalid token/i.test(raw)) {
+      return 'Discord rejected the bot token ("An invalid token was provided"). Reset your Bot Token in Discord Developer Portal → Bot → Reset Token, then update DISCORD_TOKEN in Settings → Secrets or enter it in the Eclipse Console.';
+    }
+    return raw;
+  }
+
+  async stopBot(clearToken = false, reason = 'Manual disconnect') {
+    stopScheduler();
+    if (this.startedAt || this.readUptimeState().activeSessionStart) {
+      this.recordStop(reason);
+    } else {
+      this.stopHeartbeat();
+    }
+    if (this.storeInstance) {
+      this.storeInstance.flush();
+    }
+    if (this.client) {
+      const c = this.client;
+      this.client = null;
+      this.deps = null;
+      try {
+        await c.destroy();
+      } catch {
+        /* ignore */
+      }
+      this.log('info', 'Discord client disconnected.');
+    }
+    if (clearToken) {
+      clearRuntimeEnv();
+    }
+    this.startedAt = null;
+    this.state = getEnv().token ? 'stopped' : 'awaiting_token';
+  }
+
+  async deployCommands(overrides?: { token?: string; clientId?: string; devGuildId?: string }): Promise<string> {
+    if (overrides) {
+      const next: BotRuntimeConfig = {};
+      if (overrides.token?.trim()) next.token = overrides.token.trim();
+      if (overrides.clientId !== undefined) next.clientId = overrides.clientId.trim();
+      if (overrides.devGuildId !== undefined) next.devGuildId = overrides.devGuildId.trim();
+      setRuntimeEnv(next);
+    }
+    const c = this.client;
+    const isReady = Boolean(c && c.isReady());
+    const applicationId = isReady ? (c!.application?.id ?? c!.user?.id) : undefined;
+    const guildIds = isReady ? new Set(c!.guilds.cache.keys()) : undefined;
+    try {
+      const result = await registerCommands({ applicationId, guildIds });
+      this.log('info', result);
+      return result;
+    } catch (err) {
+      this.log('warn', `Command deploy failed: ${(err as Error).message}`);
+      throw err;
+    }
+  }
+
+  getRecentAudit(limit = 50): AuditRec[] {
+    const store = this.getStore();
+    const all: AuditRec[] = [];
+    for (const [, list] of store.entries<AuditRec[]>('audit')) {
+      if (Array.isArray(list)) all.push(...list);
+    }
+    all.sort((a, b) => b.ts - a.ts);
+    return all.slice(0, limit);
+  }
+
+  searchCatalog(query: string, limit = 30) {
+    const entries = catalog.search(query, Math.min(100, Math.max(1, limit)));
+    return entries.map((e) => ({
+      id: e.id,
+      name: e.name,
+      path: e.path,
+      module: e.module,
+      handlerKey: e.handlerKey,
+      desc: e.base.desc,
+      cooldownMs: e.cooldownMs,
+      risk: e.base.risk,
+      vars: e.vars,
+    }));
+  }
+
+  getCatalogOverview() {
+    const stats = catalog.stats();
+    return {
+      totalEntries: stats.total,
+      baseHandlers: stats.bases,
+      commandCount: this.commandCount,
+      perModule: stats.perModule,
+      hookModules: HOOK_MODULES,
+      allModules: MODULE_NAMES,
+      commands: buildCommands().map((c: any) => ({
+        name: c.name,
+        description: c.description || 'Context menu command',
+        subcommandCount: Array.isArray(c.options) ? c.options.filter((o: any) => o.type === 1).length : 0,
+      })),
+    };
+  }
+
+  getStatus() {
+    const env = getEnv();
+    const c = this.client;
+    const isReady = Boolean(c && c.isReady());
+    const guilds = isReady
+      ? [...c!.guilds.cache.values()].map((g) => ({
+          id: g.id,
+          name: g.name,
+          memberCount: g.memberCount,
+        }))
+      : [];
+
+    const resolvedClientId = env.clientId || (isReady ? (c!.application?.id ?? c!.user?.id ?? '') : '');
+    const inviteUrl = resolvedClientId ? buildInviteUrl(resolvedClientId) : null;
+
+    const now = Date.now();
+    const currentUptimeMs = isReady && this.startedAt ? Math.max(0, now - this.startedAt) : 0;
+    const u = this.readUptimeState();
+    const liveCumulativeMs = u.cumulativeOnlineMs + currentUptimeMs;
+    const liveLongestMs = Math.max(u.longestStreakMs, currentUptimeMs);
+    const totalWindowMs = u.firstTrackedAt ? Math.max(1, now - u.firstTrackedAt) : 0;
+    const availabilityPct =
+      u.firstTrackedAt && totalWindowMs > 0
+        ? Math.min(100, Number(((liveCumulativeMs / totalWindowMs) * 100).toFixed(2)))
+        : null;
+    const recentSessions: UptimeSession[] = [
+      ...(isReady && this.startedAt
+        ? [{ startedAt: this.startedAt, stoppedAt: null, durationMs: currentUptimeMs, reason: null }]
+        : []),
+      ...u.sessions,
+    ].slice(0, 10);
+
+    return {
+      state: isReady ? 'ready' : this.state,
+      tag: isReady ? c!.user?.tag ?? null : null,
+      userId: isReady ? c!.user?.id ?? null : null,
+      avatarUrl: isReady ? c!.user?.displayAvatarURL({ size: 128 }) ?? null : null,
+      pingMs: isReady ? Math.round(c!.ws.ping) : null,
+      startedAt: this.startedAt,
+      uptimeMs: isReady && this.startedAt ? currentUptimeMs : null,
+      uptimeMonitor: {
+        online: isReady,
+        state: isReady ? 'ready' : this.state,
+        onlineSince: isReady ? this.startedAt : null,
+        currentUptimeMs,
+        lastStoppedAt: u.lastStoppedAt,
+        lastStopReason: u.lastStopReason,
+        downtimeSinceStopMs: !isReady && u.lastStoppedAt ? Math.max(0, now - u.lastStoppedAt) : null,
+        cumulativeOnlineMs: liveCumulativeMs,
+        longestStreakMs: liveLongestMs,
+        totalStops: u.totalStops,
+        totalSessions: u.sessions.length + (isReady && this.startedAt ? 1 : 0),
+        availabilityPct,
+        firstTrackedAt: u.firstTrackedAt,
+        recentSessions,
+      },
+      guildCount: guilds.length,
+      guilds,
+      entryCount: catalog.size,
+      baseCount: catalog.bases.length,
+      commandCount: this.commandCount,
+      moduleCount: MODULE_NAMES.length,
+      hasEnvToken: hasEnvToken(),
+      hasRuntimeToken: hasRuntimeToken(),
+      hasToken: Boolean(env.token),
+      hasClientId: Boolean(resolvedClientId),
+      clientId: resolvedClientId ? `${resolvedClientId.slice(0, 6)}…` : '',
+      fullClientId: resolvedClientId,
+      inviteUrl,
+      devGuildId: env.devGuildId || '',
+      aiConfigured: aiConfigured(),
+      audioConfigured: Boolean(env.audioUrl),
+      privilegedIntentsEnabled: this.privilegedIntentsEnabled,
+      lastError: this.lastError,
+      logs: this.logs.slice(-40),
+    };
+  }
+
+  private resolveWarningGuildId(requested?: string): string {
+    const trimmed = String(requested ?? '').trim();
+    if (trimmed === 'default' || /^\d{17,20}$/.test(trimmed)) return trimmed;
+    const c = this.client;
+    if (c && c.isReady() && c.guilds.cache.size > 0) {
+      return [...c.guilds.cache.keys()][0];
+    }
+    const env = getEnv();
+    if (env.devGuildId && /^\d{17,20}$/.test(env.devGuildId)) return env.devGuildId;
+    return 'default';
+  }
+
+  getWarningPanelData(requestedGuildId?: string) {
+    const store = this.getStore();
+    const guildId = this.resolveWarningGuildId(requestedGuildId);
+    const c = this.client;
+    const isReady = Boolean(c && c.isReady());
+
+    const guildMap = new Map<string, { id: string; name: string; connected: boolean }>();
+    if (isReady) {
+      for (const g of c!.guilds.cache.values()) {
+        guildMap.set(g.id, { id: g.id, name: g.name, connected: true });
+      }
+    }
+    for (const [k] of store.entries<WarnConfig>('cfg:warn')) {
+      if (k !== 'default' && !guildMap.has(k)) {
+        guildMap.set(k, { id: k, name: `Server ${k}`, connected: false });
+      }
+    }
+    for (const [k] of store.entries<WarnRecord[]>('warns')) {
+      const gid = k.split(':')[0];
+      if (gid && gid !== 'default' && !guildMap.has(gid)) {
+        guildMap.set(gid, { id: gid, name: `Server ${gid}`, connected: false });
+      }
+    }
+    if (guildId !== 'default' && !guildMap.has(guildId)) {
+      guildMap.set(guildId, { id: guildId, name: `Server ${guildId}`, connected: false });
+    }
+
+    const config = warnCfg(store, guildId);
+    const isCustom = Boolean(store.get<WarnConfig>('cfg:warn', guildId));
+    const cutoff = config.expireDays > 0 ? Date.now() - config.expireDays * 86_400_000 : 0;
+
+    let trackedUsers = 0;
+    let activeWarnings = 0;
+    let totalWarnings = 0;
+    if (guildId !== 'default') {
+      for (const [, list] of store.entries<WarnRecord[]>('warns', `${guildId}:`)) {
+        if (!Array.isArray(list) || list.length === 0) continue;
+        trackedUsers++;
+        totalWarnings += list.length;
+        activeWarnings += list.filter((w) => w.active && (!cutoff || w.ts >= cutoff)).length;
+      }
+    }
+
+    const jCfg = guildId !== 'default' ? jailCfg(store, guildId) : null;
+    const jails = guildId !== 'default' ? activeJails(store, guildId).length : 0;
+
+    return {
+      guildId,
+      guilds: [...guildMap.values()],
+      config,
+      isCustom,
+      jailSummary: {
+        configured: Boolean(jCfg?.roleId),
+        roleId: jCfg?.roleId,
+        channelId: jCfg?.channelId,
+        activeJails: jails,
+      },
+      stats: {
+        trackedUsers,
+        activeWarnings,
+        totalWarnings,
+      },
+    };
+  }
+
+  updateWarningConfig(requestedGuildId: unknown, rawConfig: unknown) {
+    const guildId = String(requestedGuildId ?? '').trim();
+    if (guildId !== 'default' && !/^\d{17,20}$/.test(guildId)) {
+      return { ok: false as const, error: 'Select Default Policy or enter a valid 17–20 digit Discord Server ID.' };
+    }
+    const normalized = normalizeWarnConfig(rawConfig);
+    if (!normalized.ok) {
+      return { ok: false as const, error: normalized.error };
+    }
+    const store = this.getStore();
+    saveWarnCfg(store, guildId, normalized.config);
+    store.flush();
+    return { ok: true as const, data: this.getWarningPanelData(guildId) };
+  }
+
+  resetWarningConfig(requestedGuildId: unknown) {
+    const guildId = String(requestedGuildId ?? '').trim();
+    if (guildId !== 'default' && !/^\d{17,20}$/.test(guildId)) {
+      return { ok: false as const, error: 'Select Default Policy or enter a valid 17–20 digit Discord Server ID.' };
+    }
+    const store = this.getStore();
+    if (guildId === 'default') {
+      saveWarnCfg(store, 'default', defaultWarnCfg());
+    } else {
+      store.del('cfg:warn', guildId);
+    }
+    store.flush();
+    return { ok: true as const, data: this.getWarningPanelData(guildId) };
+  }
+}
+
+export const eclipseRuntime = new EclipseRuntime();

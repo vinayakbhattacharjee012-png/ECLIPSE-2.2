@@ -1,0 +1,71 @@
+import type { Guild } from 'discord.js';
+import { audit } from '../../core/audit.ts';
+import { schedule } from '../../core/scheduler.ts';
+import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
+import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
+import { CATEGORY, diff, serialize, summarize, type ChSnap, type Snap } from './snapshot.ts';
+
+export interface BackupCfg { hours: number; keep: number; jobId?: string }
+export const cfgOf = (s: Deps['store'], gid: string): BackupCfg => ({ hours: 0, keep: 10, ...(s.get<BackupCfg>('cfg:backup', gid) ?? {}) });
+export const listSnaps = (s: Deps['store'], gid: string) => s.entries<Snap>('snap', `${gid}:`).map(([k, v]) => ({ id: Number(k.split(':')[1]), snap: v })).sort((a, b) => b.id - a.id);
+
+export function takeSnapshot(d: Pick<Deps, 'store'>, g: Guild, auto = false): number {
+  const n = d.store.upd<{ n: number }>('snapCtr', g.id, () => ({ n: 0 }), (v) => { v.n++; }).n;
+  d.store.set('snap', `${g.id}:${n}`, serialize(g as any));
+  const keep = cfgOf(d.store, g.id).keep; for (const old of listSnaps(d.store, g.id).slice(keep)) d.store.del('snap', `${g.id}:${old.id}`);
+  void auto; return n;
+}
+function arm(d: Pick<Deps, 'store'>, gid: string) {
+  const c = cfgOf(d.store, gid); if (c.jobId) d.store.del('jobs', c.jobId);
+  c.jobId = c.hours > 0 ? schedule(d as Deps, { at: Date.now() + c.hours * 3600_000, kind: 'autobackup', module: 'backups', guildId: gid, data: {} }) : undefined; d.store.set('cfg:backup', gid, c);
+}
+const idOf = (c: HCtx) => Number(c.a.id);
+
+/** Additive restore: recreates missing roles, categories, channels (+ overwrites). Never deletes or edits anything that exists. */
+export async function restoreMissing(g: Guild, s: Snap, progress: (t: string) => unknown = () => {}, max = 250) {
+  const d = diff(s, g as any), roleMap = new Map<string, string>(), chMap = new Map<string, string>(); let roles = 0, chans = 0, failed = 0;
+  for (const r of g.roles.cache.values()) roleMap.set(r.id, r.id);
+  const byName = new Map([...g.roles.cache.values()].map((r) => [r.name, r.id]));
+  for (const r of s.roles) if (byName.has(r.name)) roleMap.set(r.id, byName.get(r.name)!);
+  for (const r of d.missingRoles.slice(0, max)) {
+    const made = await g.roles.create({ name: r.name, color: r.color, hoist: r.hoist, mentionable: r.mentionable, permissions: BigInt(r.perms), reason: 'backup restore' }).catch(() => null);
+    if (made) { roleMap.set(r.id, made.id); roles++; } else failed++;
+    if ((roles + failed) % 5 === 0) await progress(`♻️ Roles ${roles + failed}/${d.missingRoles.length}…`);
+  }
+  const live = new Map([...g.channels.cache.values()].map((c) => [`${c.type === CATEGORY ? 'c' : 'x'}:${c.name}`, c.id]));
+  for (const c of s.channels) if (live.has(`${c.type === CATEGORY ? 'c' : 'x'}:${c.name}`)) chMap.set(c.id, live.get(`${c.type === CATEGORY ? 'c' : 'x'}:${c.name}`)!);
+  const ow = (c: ChSnap) => c.ow.filter((o) => o.type !== 0 || roleMap.has(o.id)).map((o) => ({ id: o.type === 0 ? roleMap.get(o.id)! : o.id, type: o.type, allow: BigInt(o.allow), deny: BigInt(o.deny) }));
+  const todo = d.missingChannels.slice(0, max);
+  for (const c of todo) { // categories sort first in the snapshot, so parents exist before children
+    const base: any = { name: c.name, type: c.type, topic: c.topic, nsfw: c.nsfw, rateLimitPerUser: c.slow, bitrate: c.bitrate, userLimit: c.limit, parent: c.parent ? chMap.get(c.parent) : undefined, reason: 'backup restore' };
+    const made = await g.channels.create({ ...base, permissionOverwrites: ow(c) }).catch(() => g.channels.create(base).catch(() => null));
+    if (made) { chMap.set(c.id, made.id); chans++; } else failed++;
+    if ((chans + failed) % 5 === 0) await progress(`♻️ Channels ${chans + failed}/${todo.length}…`);
+  }
+  return { roles, channels: chans, failed };
+}
+
+export const H: Record<string, Handler> = {
+  async 'backup.create'(c) { const n = takeSnapshot(c, c.guild); const s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!; return `💾 Snapshot **#${n}**: ${s.roles.length} roles, ${s.channels.length} channels.`; },
+  async 'backup.list'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), l = listSnaps(c.store, c.guild.id);
+    return panel({ title: 'Backups', badge: cfg.hours ? `${STATUS.on} · auto every ${cfg.hours}h` : `${STATUS.off} · auto-backup`, accent: 0x57f287, ephemeral: true,
+      body: [rows([['Snapshots', `${l.length}/${cfg.keep}`], ['Auto-backup', cfg.hours ? `every ${cfg.hours}h` : 'off']]), l.slice(0, 10).map((x) => `> **#${x.id}** <t:${Math.floor(x.snap.ts / 1000)}:R> — ${x.snap.roles.length} roles · ${x.snap.channels.length} channels`).join('\n') || '> No snapshots yet. Use `/backup create`.'] });
+  },
+  async 'backup.diff'(c) { const s = c.store.get<Snap>('snap', `${c.guild.id}:${idOf(c)}`); if (!s) return 'No such snapshot.'; const d = diff(s, c.guild as any); return panel({ title: `Diff vs #${idOf(c)}`, accent: 0xfee75c, ephemeral: true, body: [summarize(d), `> **Missing roles:** ${d.missingRoles.slice(0, 15).map((r) => r.name).join(', ') || '—'}\n> **Missing channels:** ${d.missingChannels.slice(0, 15).map((x) => x.name).join(', ') || '—'}`] }); },
+  async 'backup.restore'(c) {
+    const s = c.store.get<Snap>('snap', `${c.guild.id}:${idOf(c)}`); if (!s || s.v !== 1) return 'No such snapshot.';
+    const d = diff(s, c.guild as any); if (!d.missingRoles.length && !d.missingChannels.length) return '✅ Nothing is missing; nothing to restore.';
+    if (!(await c.confirm(`Restore snapshot #${idOf(c)}? This only CREATES missing items (never deletes/edits).\n${summarize(d)}\nRoles: ${d.missingRoles.slice(0, 8).map((r) => r.name).join(', ') || '—'}\nChannels: ${d.missingChannels.slice(0, 8).map((x) => x.name).join(', ') || '—'}`))) return;
+    const r = await restoreMissing(c.guild, s, c.progress); return `✅ Restore finished: **${r.roles}** roles, **${r.channels}** channels created${r.failed ? `, ${r.failed} failed (check my permissions/hierarchy)` : ''}.`;
+  },
+  async 'backup.auto'(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.hours = Math.min(720, Math.max(0, Number(c.a.hours))); c.store.set('cfg:backup', c.guild.id, cfg); arm(c, c.guild.id); return cfg.hours ? `⏱️ Auto-backup every **${cfg.hours}h** (keeping ${cfg.keep}).` : '⏱️ Auto-backup turned off.'; },
+  async 'backup.delete'(c) { c.store.del('snap', `${c.guild.id}:${idOf(c)}`); return '🗑️ Deleted.'; },
+};
+
+export const jobs: Module['jobs'] = {
+  async autobackup(j, d) {
+    const g = d.client.guilds.cache.get(j.guildId); if (!g || d.store.get<any>('cfg:cfg', g.id)?.disabled?.includes('backups')) return;
+    const n = takeSnapshot(d, g, true); audit(d.store, d.client, { guildId: g.id, userId: d.client.user!.id, feature: 'backup.auto', phase: 'ok', detail: `snapshot #${n}` }); arm(d, g.id);
+  },
+};
