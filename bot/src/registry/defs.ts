@@ -86,6 +86,7 @@ d('verification', 'verify', 'stats', 'Verification pass/fail statistics', { g: 2
 d('verification', 'verify', 'override', 'Manually verify a member', { g: 2, risk: true, o: 'user:u!' });
 d('backups', 'backup', 'create', 'Snapshot roles, channels, overwrites, settings', { t: 1, risk: true, cd: 30000 });
 d('backups', 'backup', 'export', 'Snapshot now and send it as a downloadable .json file', { t: 1, risk: true, cd: 30000 });
+d('backups', 'antinuke', 'backup', 'Snapshot now and send it as a downloadable .json file', { t: 1, risk: true, cd: 30000 });
 d('backups', 'backup', 'import', 'Restore missing roles/channels from a backup .json file (owner only)', { t: 0, risk: true, cd: 60000, o: 'file:a!' });
 d('backups', 'backup', 'list', 'List snapshots', { t: 1, e: true });
 d('backups', 'backup', 'diff', 'Preview what a restore would add', { t: 1, o: 'id:i!' });

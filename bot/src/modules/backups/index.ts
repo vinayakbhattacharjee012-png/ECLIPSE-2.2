@@ -62,13 +62,15 @@ export const H: Record<string, Handler> = {
     const n = takeSnapshot(c, c.guild), s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!;
     const hooks = c.me.permissions.has(P.ManageWebhooks) ? (await c.guild.fetchWebhooks().catch(() => null))?.size ?? 0 : 0;
     const file = new AttachmentBuilder(Buffer.from(JSON.stringify({ ...s, webhooks: hooks, source: c.guild.id }, null, 1)), { name: `eclipse-backup-${c.guild.id}-${n}.json` });
-    const e = new EmbedBuilder().setColor(COLOR.success).setTitle('📸 Server Snapshot Ready!').setThumbnail(c.guild.iconURL())
-      .setDescription(`We safely backed up **${c.guild.name}**! Keep this \`.json\` file handy in case you ever need a restore.`)
-      .addFields({ name: '🏰 Server', value: `\`${c.guild.name.slice(0, 90)}\`` }, { name: '🏷️ Roles', value: `\`${s.roles.length}\``, inline: true }, { name: '💬 Channels', value: `\`${s.channels.length}\``, inline: true }, { name: '🔗 Webhooks', value: `\`${hooks}\``, inline: true },
-        { name: '🕒 Saved At', value: `<t:${Math.floor(s.ts / 1000)}:F>` }, { name: '♻️ How to Restore', value: 'Run `/backup import` and attach this `.json` file. Only missing roles and channels are created; nothing is deleted.' })
-      .setFooter({ text: footerText() }).setTimestamp(s.ts);
+    const code = (v: string | number) => `\`${v}\``;
+    const e = new EmbedBuilder().setColor(COLOR.success).setTitle('📸 Server Snapshot Ready!').setThumbnail(c.guild.iconURL({ size: 256 }))
+      .setDescription(`We safely backed up **${c.guild.name}**!\nKeep this ${code('.json')} file handy in case you ever need a restore.`)
+      .addFields({ name: '🏰 Server', value: code(c.guild.name.slice(0, 90)) }, { name: '🏷️ Roles', value: code(s.roles.length) }, { name: '💬 Channels', value: code(s.channels.length) }, { name: '🔗 Webhooks', value: code(hooks) },
+        { name: '🕒 Saved At', value: `<t:${Math.floor(s.ts / 1000)}:F>` }, { name: '♻️ How to Restore', value: `Attach the ${code('.json')} file below and run\n${code('/backup import')}` })
+      .setFooter({ text: 'Eclipse • Happy to help!' }).setTimestamp(s.ts);
     return { embeds: [e], files: [file] };
   },
+  async 'antinuke.backup'(c) { return H['backup.export'](c); },
   async 'backup.import'(c) {
     const f = c.a.file; if (!f || !String(f.name).toLowerCase().endsWith('.json')) return 'Attach an Eclipse backup `.json` file.';
     if (f.size > 3_000_000) return 'File too large (max 3 MB).';
