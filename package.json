@@ -4,8 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite build || echo build-failed; node server.ts",
-    "start": "node server.ts",
+    "dev": "vite build || echo build-failed; MALLOC_ARENA_MAX=2 node --max-old-space-size=200 --max-semi-space-size=2 server.ts",
+    "start": "MALLOC_ARENA_MAX=2 node --max-old-space-size=200 --max-semi-space-size=2 server.ts",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
