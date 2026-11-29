@@ -36,7 +36,7 @@ export function evaluate(content: string, mentions: number, hist: { t: number; c
 /** Strike → escalation tier. */
 export const tier = (strikes: number, e: AmCfg['esc']) => (strikes >= e.ban ? 'ban' : strikes >= e.kick ? 'kick' : strikes >= e.timeout ? 'timeout' : 'none');
 
-const cfgOf = (s: Deps['store'], gid: string): AmCfg => { const c = gcfg<AmCfg>(s, gid, 'automod', structuredClone(DEFAULTS)); return { ...structuredClone(DEFAULTS), ...c, rules: { ...structuredClone(DEFAULTS).rules, ...c.rules } }; };
+export const cfgOf = (s: Deps['store'], gid: string): AmCfg => { const c = gcfg<AmCfg>(s, gid, 'automod', structuredClone(DEFAULTS)); return { ...structuredClone(DEFAULTS), ...c, rules: { ...structuredClone(DEFAULTS).rules, ...c.rules } }; };
 const hist = new Map<string, { t: number; c: string }[]>();
 
 export const H: Record<string, Handler> = {

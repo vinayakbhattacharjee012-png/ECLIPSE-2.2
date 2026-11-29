@@ -101,3 +101,9 @@ test('appeal cooldown rules', () => {
   assert.ok(blocked([a], 2000)?.includes('again'));
   assert.equal(blocked([a], 1000 + 25 * 3600_000), null);
 });
+
+test('every dashboard tab fits Discord limits', async () => {
+  const { render, TABS } = await import('../src/modules/security/dashboard.ts');
+  const store = { get: () => undefined, entries: () => [], set() {}, del() {} } as any;
+  for (const t of Object.keys(TABS)) { const p: any = render(t as any, { store }, { id: '1', ownerId: '2' } as any, 0 as any); assert.ok(JSON.stringify(p).length < 12000, t); }
+});
