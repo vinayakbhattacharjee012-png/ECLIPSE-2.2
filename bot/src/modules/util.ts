@@ -28,6 +28,19 @@ export function parseDurationMs(raw: unknown, defaultUnit: 's' | 'm' | 'h' = 'm'
   const mult = u === 's' ? 1000 : u === 'h' ? 3_600_000 : u === 'd' ? 86_400_000 : u === 'w' ? 604_800_000 : 60_000;
   return Math.round(val * mult);
 }
+const DUR_UNIT = 'seconds|second|secs|sec|s|minutes|minute|mins|min|m|hours|hour|hrs|hr|h|days|day|d|weeks|week|wks|wk|w';
+/** "1d 12h 30m", "1h30m", "90m", "2 hours" → ms. A unit is required (a bare number is rejected). Null if invalid or zero. */
+export function parseDurationStrict(raw: unknown): number | null {
+  const s = String(raw ?? '').trim().toLowerCase().replace(/[,\s]+/g, '').replace(/and/g, '');
+  if (!s || !new RegExp(`^(?:\\d+(?:\\.\\d+)?(?:${DUR_UNIT}))+$`).test(s)) return null;
+  let total = 0;
+  for (const m of s.matchAll(new RegExp(`(\\d+(?:\\.\\d+)?)(${DUR_UNIT})`, 'g'))) {
+    const u = m[2][0];
+    total += Number(m[1]) * (u === 's' ? 1000 : u === 'h' ? 3_600_000 : u === 'd' ? 86_400_000 : u === 'w' ? 604_800_000 : 60_000);
+  }
+  const ms = Math.round(total);
+  return ms > 0 ? ms : null;
+}
 export function parseDurationMinutes(raw: unknown): number | undefined {
   const ms = parseDurationMs(raw, 'm');
   if (ms === null) return undefined;

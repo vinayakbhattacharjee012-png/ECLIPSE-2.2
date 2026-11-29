@@ -4,6 +4,7 @@ import { done, gate, refuse } from '../../core/guard.ts';
 import { DANGEROUS_PERMS, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Lite, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
+import { diff, summarize } from '../backups/snapshot.ts';
 import { listSnaps, restoreMissing, takeSnapshot, cfgOf as backupCfg } from '../backups/index.ts';
 import { staffTier, type Tier } from '../staff/tiers.ts';
 import { target } from '../util.ts';
@@ -17,12 +18,12 @@ const PUNISH: Punish[] = ['ban', 'kick', 'strip', 'quarantine'], RAID_ACTIONS: R
 const logChannel = (d: Pick<Deps, 'store'>, g: Guild): any => { const id = resolveLogChannelId(d.store, g.id, 'security'); return id && g.channels.cache.get(id); };
 
 /** Record an incident and post a V2 alert (with Panic / Recover buttons) to the log channel when one is configured. */
-export async function incident(d: Lite, g: Guild, guard: string, by: string, note: string) {
+export async function incident(d: Lite, g: Guild, guard: string, by: string, note: string, opts: { title?: string; label?: string } = {}) {
   const c = cfgOf(d.store, g.id); c.incidents.push({ ts: Date.now(), guard, by, note }); if (c.incidents.length > 100) c.incidents.shift(); saveSec(d.store, g.id, c);
   audit(d.store, d.client, { guildId: g.id, userId: by, feature: `incident.${guard}`, phase: 'ok', detail: note.slice(0, 300) });
   const ch = logChannel(d, g); if (!ch?.isSendable()) return;
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('security:panic:alert').setLabel('Panic Lockdown').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId('security:recover:alert').setLabel('Recover / Unlock').setStyle(ButtonStyle.Success));
-  await ch.send(panel({ title: '🚨 Security incident', badge: GUARDS[guard]?.label ?? guard, accent: 0xed4245, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
+  await ch.send(panel({ title: opts.title ?? '🚨 Security incident', badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: 0xed4245, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
 }
 
 /** Quarantine = remember + strip every removable role, then add the quarantine role. Reversible via release(). */
@@ -93,6 +94,15 @@ export const H: Record<string, Handler> = {
   async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return `🔓 ${await release(c, c.guild, m)}`; },
   async 'antinuke.lockdown'(c) { if (!(await c.confirm('Lock every text channel and pause invites?'))) return; const r = await lockdown(c, c.guild, c.actor.id, String(c.a.reason ?? 'manual')); return r.ok ? `🚨 Lockdown active on ${r.n} channels.` : `⚠️ ${r.why}`; },
   async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },
+  async 'antinuke.restore-snapshot'(c) {
+    const latest = listSnaps(c.store, c.guild.id)[0];
+    if (!latest) return '⚠️ No snapshot yet. Create one with `/backup create` (or turn on `/backup auto`).';
+    const d = diff(latest.snap, c.guild as any);
+    if (!d.missingRoles.length && !d.missingChannels.length) return '✅ Nothing is missing compared with the latest snapshot.';
+    if (!(await c.confirm(`Recreate missing items from snapshot #${latest.id}? This only CREATES things (never deletes or edits).\n${summarize(d)}`))) return;
+    const r = await restoreMissing(c.guild, latest.snap, c.progress);
+    return `✅ Restored from snapshot #${latest.id}: **${r.roles}** roles, **${r.channels}** channels${r.failed ? `, ${r.failed} failed (check my permissions and role order)` : ''}.`;
+  },
   async 'antiraid.toggle'(c) { const r = raidCfg(c.store, c.guild.id); r.on = !!c.a.enabled; saveRaid(c.store, c.guild.id, r); return `📡 Anti-Raid ${r.on ? 'ENABLED' : 'DISABLED'}.`; },
   async 'antiraid.config'(c) {
     const r = raidCfg(c.store, c.guild.id); if (c.a.joins) r.joins = Math.min(100, Math.max(2, Number(c.a.joins))); if (c.a.window_sec) r.windowSec = Math.min(300, Math.max(1, Number(c.a.window_sec)));
@@ -162,13 +172,14 @@ export const hook: Module['hook'] = (d) => {
   const joins = new Map<string, number[]>();
   c.on('guildMemberAdd', async (m) => {
     const g = m.guild, s = cfgOf(d.store, g.id);
-    if (m.user.bot) { if (s.on && !s.approvedBots.includes(m.id)) { await m.kick('anti-nuke: unapproved bot').catch(() => {}); await incident(d, g, 'botAdd', m.id, `unapproved bot ${m.user.tag} kicked`); void watch(d, g, 'botAdd'); } return; }
+    if (m.user.bot) { if (s.on && !s.approvedBots.includes(m.id) && !(d.store.get<any>('cfg:firewall', g.id)?.bot && d.store.get<any>('cfg:firewall', g.id).bot !== 'allow')) { await m.kick('anti-nuke: unapproved bot').catch(() => {}); await incident(d, g, 'botAdd', m.id, `unapproved bot ${m.user.tag} kicked`); void watch(d, g, 'botAdd'); } return; }
     const r = raidCfg(d.store, g.id); if (!r.on || isWhitelisted(s, m.id, [])) return;
     const arr = joins.get(g.id) ?? []; joins.set(g.id, arr);
     if (surge(arr, Date.now(), r) && !r.active) { r.active = true; r.since = Date.now(); saveRaid(d.store, g.id, r); await incident(d, g, 'raid', m.id, `join surge: ≥${r.joins} joins in ${r.windowSec}s`); if (r.autoLock) await lockdown(d, g, d.client.user!.id, 'raid surge'); }
-    const { score, reasons } = scoreJoin({ ageDays: (Date.now() - m.user.createdTimestamp) / 86_400_000, defaultAvatar: m.user.avatar === null, badges: m.user.flags?.toArray().length ?? 0, username: m.user.username, duringRaid: r.active }, r);
-    if (score < r.scoreAt) return;
-    let note = `risk ${score} (${reasons.join(', ')})`;
+    const ageDays = (Date.now() - m.user.createdTimestamp) / 86_400_000, young = !!r.ageGate && r.minAgeDays > 0 && ageDays < r.minAgeDays;
+    const { score, reasons } = scoreJoin({ ageDays, defaultAvatar: m.user.avatar === null, badges: m.user.flags?.toArray().length ?? 0, username: m.user.username, duringRaid: r.active }, r);
+    if (score < r.scoreAt && !young) return;
+    let note = `risk ${score} (${[...reasons, ...(young ? [`under the ${r.minAgeDays}-day age gate`] : [])].join(', ')})`;
     if (r.action === 'kick' && g.members.me?.permissions.has(P.KickMembers)) { await m.kick('anti-raid').catch(() => {}); note += ' → kicked'; }
     else if (r.action === 'quarantine') { const e = await quarantine(d, g, m, 'anti-raid'); note += e ? ` → flagged only (${e})` : ' → quarantined'; } else note += ' → flagged';
     await incident(d, g, 'raid', m.id, note);

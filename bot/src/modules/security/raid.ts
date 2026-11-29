@@ -2,7 +2,7 @@ import type { Store } from '../../storage/store.ts';
 import { compileSafe } from '../util.ts';
 
 export type RaidAction = 'flag' | 'quarantine' | 'kick';
-export interface RaidCfg { on: boolean; joins: number; windowSec: number; minAgeDays: number; scoreAt: number; action: RaidAction; patterns: string[]; autoLock: boolean; active: boolean; since?: number }
+export interface RaidCfg { on: boolean; joins: number; windowSec: number; minAgeDays: number; scoreAt: number; action: RaidAction; patterns: string[]; autoLock: boolean; active: boolean; since?: number; ageGate?: boolean }
 export const freshRaid = (): RaidCfg => ({ on: false, joins: 8, windowSec: 10, minAgeDays: 7, scoreAt: 60, action: 'quarantine', patterns: ['^[a-z]+\\d{4,}$', 'free.?nitro', 'discord.?mod'], autoLock: true, active: false });
 export const raidCfg = (s: Store, gid: string): RaidCfg => ({ ...freshRaid(), ...(s.get<RaidCfg>('cfg:antiraid', gid) ?? {}) });
 export const saveRaid = (s: Store, gid: string, c: RaidCfg) => s.set('cfg:antiraid', gid, c);

@@ -26,7 +26,10 @@ import type { Store } from '../../storage/store.ts';
 import { edit, panel, rows, v2 } from '../../ui/componentsV2.ts';
 import { emitLog } from '../logs/index.ts';
 import { authorize, staffTier } from '../staff/tiers.ts';
-import { fmtDur, levelOf, parseDurationMs, saveWallet, wallet } from '../util.ts';
+import { fmtDur, levelOf, parseDurationStrict, saveWallet, wallet } from '../util.ts';
+
+const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
+const DURATION_HELP = 'Use a duration with a unit, e.g. `30m`, `2h`, `1d 12h` or `1w` (10 seconds to 30 days).';
 
 export interface Gw {
   gid: string;
@@ -449,7 +452,7 @@ export function renderGiveawayPanel(
       }`,
     ],
     controls,
-    footer: 'Select a giveaway above to pause, edit, end, reroll or cancel · Prefix: e.giveaway start "<prize>" <minutes>',
+    footer: 'Select a giveaway above to pause, edit, end, reroll or cancel · Prefix: e.giveaway start "<prize>" <duration>',
   });
 }
 
@@ -683,7 +686,7 @@ export async function editGiveaway(
   gid: string,
   patch: {
     prize?: string;
-    addMinutes?: number;
+    addTime?: string;
     duration?: string;
     winners?: number;
     description?: string;
@@ -710,16 +713,18 @@ export async function editGiveaway(
   }
 
   if (patch.duration) {
-    const durMs = parseDurationMs(patch.duration, 'm');
-    if (!durMs || durMs < 10_000) return { ok: false, err: 'Duration must be at least `10s` (e.g. `15m`, `2h`, `1d`).' };
-    const capped = Math.min(30 * 86_400_000, durMs);
+    const durMs = parseDurationStrict(patch.duration);
+    if (!durMs || durMs < MIN_GIVEAWAY_MS) return { ok: false, err: `Invalid duration. ${DURATION_HELP}` };
+    const capped = Math.min(MAX_GIVEAWAY_MS, durMs);
     if (g.paused) g.remainingMs = capped;
     else {
       g.end = Date.now() + capped;
       scheduleEnd(d, id, g);
     }
-  } else if (patch.addMinutes && Number(patch.addMinutes) > 0) {
-    const extraMs = Math.min(30 * 86_400_000, Number(patch.addMinutes) * 60_000);
+  } else if (patch.addTime) {
+    const addMs = parseDurationStrict(patch.addTime);
+    if (!addMs) return { ok: false, err: `Invalid extra time. ${DURATION_HELP}` };
+    const extraMs = Math.min(MAX_GIVEAWAY_MS, addMs);
     if (g.paused) g.remainingMs = Math.min(30 * 86_400_000, (g.remainingMs ?? 60_000) + extraMs);
     else {
       g.end = Math.min(Date.now() + 30 * 86_400_000, g.end + extraMs);
@@ -746,9 +751,9 @@ function isGiveawayStaff(d: Deps, i: any): boolean {
 
 export const H: Record<string, Handler> = {
   async 'giveaway.start'(c) {
-    const durMs = parseDurationMs(c.a.duration ?? c.a.minutes, 'm');
-    if (!durMs || durMs < 10_000) return '⚠️ Duration must be at least `10s` (e.g. `10m`, `2h`, `1d`).';
-    const cappedMs = Math.min(30 * 86_400_000, durMs);
+    const durMs = parseDurationStrict(c.a.duration);
+    if (!durMs || durMs < MIN_GIVEAWAY_MS) return `⚠️ Invalid duration. ${DURATION_HELP}`;
+    const cappedMs = Math.min(MAX_GIVEAWAY_MS, durMs);
     const targetCh: any = c.a.channel ?? c.channel;
     if (!targetCh?.isSendable?.()) return '⚠️ Cannot send messages in that giveaway channel.';
 
@@ -802,7 +807,7 @@ export const H: Record<string, Handler> = {
     const id = String(c.a.message_id);
     const res = await editGiveaway(c, id, c.guild.id, {
       prize: c.a.prize,
-      addMinutes: c.a.add_minutes,
+      addTime: c.a.add_time,
       duration: c.a.duration,
       winners: c.a.winners,
       description: c.a.description,
@@ -907,7 +912,7 @@ export const component: Module['component'] = async (i, d) => {
           new TextInputBuilder().setCustomId('prize').setLabel('Prize').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(150).setPlaceholder('e.g. Discord Nitro Monthly'),
         ),
         new ActionRowBuilder<TextInputBuilder>().addComponents(
-          new TextInputBuilder().setCustomId('duration').setLabel('Duration (e.g. 30m, 2h, 3d)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(20).setValue('1h'),
+          new TextInputBuilder().setCustomId('duration').setLabel('Duration (e.g. 30m, 2h, 1d 12h)').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(20).setValue('1h'),
         ),
         new ActionRowBuilder<TextInputBuilder>().addComponents(
           new TextInputBuilder().setCustomId('winners').setLabel('Number of Winners (1-20)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(4).setValue('1'),
@@ -926,9 +931,9 @@ export const component: Module['component'] = async (i, d) => {
     if (!isGiveawayStaff(d, i)) return void refuse(i, '⛔ Only staff can create giveaways.');
     const prize = i.fields.getTextInputValue('prize').trim().slice(0, 200);
     const durRaw = i.fields.getTextInputValue('duration').trim();
-    const durMs = parseDurationMs(durRaw, 'm');
-    if (!durMs || durMs < 10_000) return void refuse(i, '⚠️ Duration must be at least `10s` (e.g. `15m`, `2h`, `3d`).');
-    const cappedMs = Math.min(30 * 86_400_000, durMs);
+    const durMs = parseDurationStrict(durRaw);
+    if (!durMs || durMs < MIN_GIVEAWAY_MS) return void refuse(i, `⚠️ Invalid duration. ${DURATION_HELP}`);
+    const cappedMs = Math.min(MAX_GIVEAWAY_MS, durMs);
     const winners = Math.min(20, Math.max(1, Number(i.fields.getTextInputValue('winners').trim() || 1) || 1));
     const sponsor = i.fields.getTextInputValue('sponsor').trim().slice(0, 80) || undefined;
     const description = i.fields.getTextInputValue('description').trim().slice(0, 300) || undefined;
@@ -962,8 +967,7 @@ export const component: Module['component'] = async (i, d) => {
     if (!isGiveawayStaff(d, i)) return void refuse(i, '⛔ Only staff can edit giveaways.');
     const id = a;
     const prize = i.fields.getTextInputValue('prize').trim() || undefined;
-    const addMinRaw = i.fields.getTextInputValue('add_minutes').trim();
-    const addMinutes = addMinRaw ? Number(addMinRaw) : undefined;
+    const addTime = i.fields.getTextInputValue('add_time').trim() || undefined;
     const winnersRaw = i.fields.getTextInputValue('winners').trim();
     const winners = winnersRaw ? Number(winnersRaw) : undefined;
     const sponsor = i.fields.getTextInputValue('sponsor').trim();
@@ -971,7 +975,7 @@ export const component: Module['component'] = async (i, d) => {
 
     const res = await editGiveaway(d, id, i.guildId!, {
       prize,
-      addMinutes: addMinutes && Number.isFinite(addMinutes) && addMinutes > 0 ? addMinutes : undefined,
+      addTime,
       winners: winners && Number.isFinite(winners) ? winners : undefined,
       sponsor,
       description,
@@ -1022,7 +1026,7 @@ export const component: Module['component'] = async (i, d) => {
             new TextInputBuilder().setCustomId('prize').setLabel('Prize').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(150).setValue(g.prize.slice(0, 150)),
           ),
           new ActionRowBuilder<TextInputBuilder>().addComponents(
-            new TextInputBuilder().setCustomId('add_minutes').setLabel('Extend Duration by Minutes (optional)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(8).setPlaceholder('e.g. 30'),
+            new TextInputBuilder().setCustomId('add_time').setLabel('Extend by (optional, e.g. 30m, 2h)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(20).setPlaceholder('e.g. 2h'),
           ),
           new ActionRowBuilder<TextInputBuilder>().addComponents(
             new TextInputBuilder().setCustomId('winners').setLabel('Winner Count (1-20)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(4).setValue(String(g.winners)),

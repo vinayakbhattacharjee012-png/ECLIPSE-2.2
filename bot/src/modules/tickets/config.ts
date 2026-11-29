@@ -1,5 +1,7 @@
 import type { Store } from '../../storage/store.ts';
 
+export type TranscriptFormat = 'text' | 'html' | 'both';
+export const FORMATS: TranscriptFormat[] = ['text', 'html', 'both'];
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 export const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent'];
 export const PRIORITY_ICON: Record<Priority, string> = { low: '🟢', normal: '🔵', high: '🟠', urgent: '🔴' };
@@ -7,11 +9,11 @@ export const PRIORITY_COLOR: Record<Priority, number> = { low: 0x57f287, normal:
 
 /** A ticket type = one button/option on the panel. `category` is WHERE its channels are created; `roles` are who handles it. */
 export interface TicketType { id: string; label: string; emoji?: string; description: string; category?: string; roles: string[]; reasons: string[]; welcome?: string; priority: Priority }
-export interface TicketCfg { types: Record<string, TicketType>; log?: string; transcripts?: string; maxOpen: number; closeReason: boolean; dmTranscript: boolean; namePattern: string }
+export interface TicketCfg { types: Record<string, TicketType>; log?: string; transcripts?: string; maxOpen: number; closeReason: boolean; dmTranscript: boolean; namePattern: string; transcriptFormat: TranscriptFormat }
 export interface Ticket { gid: string; owner: string; type: string; number: number; reason: string; details: string; priority: Priority; created: number; claimed?: string; msg?: string; shot?: string }
 
 export const MAX_TYPES = 25, MAX_BUTTON_TYPES = 10;
-export const freshCfg = (): TicketCfg => ({ types: {}, maxOpen: 1, closeReason: false, dmTranscript: true, namePattern: '{type}-{number}' });
+export const freshCfg = (): TicketCfg => ({ types: {}, maxOpen: 1, closeReason: false, dmTranscript: true, namePattern: '{type}-{number}', transcriptFormat: 'text' });
 export const cfgOf = (s: Store, gid: string): TicketCfg => ({ ...freshCfg(), ...(s.get<TicketCfg>('cfg:tickets', gid) ?? {}) });
 export const saveCfg = (s: Store, gid: string, c: TicketCfg) => s.set('cfg:tickets', gid, c);
 export const nextNumber = (s: Store, gid: string) => s.upd<{ n: number }>('ticketCtr', gid, () => ({ n: 0 }), (v) => { v.n++; }).n;
@@ -49,6 +51,14 @@ export interface Line { ts: string; author: string; content: string; attachments
 export function formatTranscript(header: string[], lines: Line[]): string {
   const body = lines.map((l) => `[${l.ts}] ${l.author}: ${l.content}${l.attachments.length ? ' ' + l.attachments.join(' ') : ''}`);
   return [...header, '-'.repeat(48), ...(body.length ? body : ['(no messages)'])].join('\n');
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** Self-contained HTML transcript (no scripts, everything escaped). Opens in any browser. */
+export function formatTranscriptHtml(header: string[], lines: Line[]): string {
+  const link = (u: string) => (/^https?:\/\//.test(u) ? `<a href="${esc(u)}" rel="noopener">${esc(u)}</a>` : esc(u));
+  const body = lines.map((l) => `<div class="m"><span class="t">${esc(l.ts)}</span> <b>${esc(l.author)}</b><div class="c">${esc(l.content)}${l.attachments.map((a) => `<div>📎 ${link(a)}</div>`).join('')}</div></div>`).join('\n') || '<p>(no messages)</p>';
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(header[0] ?? 'Ticket transcript')}</title><style>body{font:15px/1.5 system-ui,sans-serif;background:#1e1f22;color:#e3e5e8;margin:0;padding:24px;max-width:900px;margin-inline:auto}h1{font-size:1.2rem}pre{background:#2b2d31;padding:12px;border-radius:8px;white-space:pre-wrap}.m{padding:8px 0;border-top:1px solid #3a3c41}.t{color:#949ba4;font-size:.8rem}.c{white-space:pre-wrap;word-break:break-word}a{color:#7aa2ff}</style></head><body><h1>${esc(header[0] ?? 'Ticket transcript')}</h1><pre>${esc(header.join('\n'))}</pre>${body}</body></html>`;
 }
 
 export const PRESETS: Omit<TicketType, 'category' | 'roles'>[] = [

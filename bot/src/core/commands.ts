@@ -4,6 +4,21 @@ import type { Base, OptSpec } from '../registry/catalog.ts';
 
 const TYPE: Record<OptSpec['t'], number> = { s: T.String, i: T.Integer, n: T.Number, b: T.Boolean, u: T.User, r: T.Role, c: T.Channel, a: T.Attachment };
 export const ROOT_DESC: Record<string, string> = {
+  honeypot: 'Trap channel that punishes anyone who posts',
+  joingate: 'Screen new joins: account age and raid speed',
+  antiscam: 'Block scam links and dangerous attachments',
+  webhookguard: 'Delete webhooks made by untrusted members',
+  botguard: 'Handle unapproved bots (allow, quarantine, ban)',
+  quarantine: 'Quarantine a member (reversible)',
+  unquarantine: 'Release a quarantined member',
+  invites: 'See who a member invited',
+  'invite-leaderboard': 'Top inviters in this server',
+  invitelog: 'Log joins and leaves with the inviter',
+  sticky: 'Sticky messages that stay at the bottom',
+  autoslowmode: 'Automatic slowmode during chat spikes',
+  reactionrole: 'Role buttons on embeds',
+  'cleanup-stale': 'Prune stale giveaways, tickets and old data',
+  botstats: 'Servers, modules, uptime, RAM and storage',
   mod: 'Moderation actions, cases & channel locks',
   automod: 'Auto-moderation rules, strikes & filters',
   info: 'Server, user, role & avatar info',

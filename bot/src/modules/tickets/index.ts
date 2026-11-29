@@ -4,7 +4,7 @@ import { gate, refuse } from '../../core/guard.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { fmtDur } from '../util.ts';
-import { MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType } from './config.ts';
+import { FORMATS, MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, formatTranscriptHtml, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType, type TranscriptFormat } from './config.ts';
 
 type Lite = Pick<Deps, 'client' | 'store'>;
 const btn = (id: string, label: string, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -43,28 +43,32 @@ async function refreshCard(guild: Guild, ch: TextChannel, t: Ticket, cfg: Ticket
 }
 
 // ── transcripts + closing ────────────────────────────────────────────────────
-async function buildTranscript(ch: TextChannel, header: string[]) {
+async function buildTranscript(ch: TextChannel, header: string[], format: TranscriptFormat = 'text'): Promise<AttachmentBuilder[]> {
   const lines: Line[] = []; let before: string | undefined;
   for (let k = 0; k < 10; k++) { // up to 1000 messages
     const b = await ch.messages.fetch({ limit: 100, before }).catch(() => null); if (!b?.size) break;
     for (const m of b.values()) lines.push({ ts: m.createdAt.toISOString(), author: m.author.tag, content: m.content || (m.components.length || m.embeds.length ? '[card]' : ''), attachments: [...m.attachments.values()].map((a) => a.url) });
     before = b.last()!.id; if (b.size < 100) break;
   }
-  return new AttachmentBuilder(Buffer.from(formatTranscript(header, lines.reverse())), { name: `transcript-${ch.name}.txt` });
+  lines.reverse();
+  const files: AttachmentBuilder[] = [];
+  if (format !== 'html') files.push(new AttachmentBuilder(Buffer.from(formatTranscript(header, lines)), { name: `transcript-${ch.name}.txt` }));
+  if (format !== 'text') files.push(new AttachmentBuilder(Buffer.from(formatTranscriptHtml(header, lines)), { name: `transcript-${ch.name}.html` }));
+  return files;
 }
 const headerOf = (t: Ticket, cfg: TicketCfg, extra: string[] = []) => [`Ticket #${pad(t.number)} · ${cfg.types[t.type]?.label ?? t.type}`, `Opened by: ${t.owner}`, `Reason: ${t.reason}`, `Priority: ${t.priority}`, `Claimed by: ${t.claimed ?? '-'}`, `Opened: ${new Date(t.created).toISOString()}`, ...extra];
 
 /** Save a transcript (log channel + DM), then delete the channel. Returns whether a log channel received it. */
 async function closeTicket(d: Lite, guild: Guild, ch: TextChannel, by: string, reason: string) {
   const t = ticketOf(d.store, ch.id); if (!t) return false;
-  const cfg = cfgOf(d.store, guild.id), file = await buildTranscript(ch, headerOf(t, cfg, [`Closed by: ${by}`, `Close reason: ${reason || '-'}`]));
+  const cfg = cfgOf(d.store, guild.id), files = await buildTranscript(ch, headerOf(t, cfg, [`Closed by: ${by}`, `Close reason: ${reason || '-'}`]), cfg.transcriptFormat);
   const log = logChannel(d, guild, cfg); let logged = false;
   if (log?.isSendable()) {
     await log.send(panel({ title: `🎫 Ticket #${pad(t.number)} closed`, badge: cfg.types[t.type]?.label ?? t.type, accent: 0x747f8d, icon: 'shield',
       body: [rows([['Opened by', `<@${t.owner}>`], ['Reason', t.reason.slice(0, 100)], ['Claimed by', t.claimed ? `<@${t.claimed}>` : '—'], ['Closed by', `<@${by}>`], ['Close reason', reason ? reason.slice(0, 200) : '—'], ['Open for', fmtDur(Date.now() - t.created)]])] })).catch(() => {});
-    logged = !!(await log.send({ files: [file], allowedMentions: { parse: [] } }).catch(() => null));
+    logged = !!(await log.send({ files, allowedMentions: { parse: [] } }).catch(() => null));
   }
-  if (cfg.dmTranscript) await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `Your ticket **#${pad(t.number)}** in **${guild.name}** was closed${reason ? `: ${reason.slice(0, 200)}` : '.'} Transcript attached.`, files: [new AttachmentBuilder(file.attachment as Buffer, { name: file.name ?? 'transcript.txt' })] }).catch(() => {});
+  if (cfg.dmTranscript) await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `Your ticket **#${pad(t.number)}** in **${guild.name}** was closed${reason ? `: ${reason.slice(0, 200)}` : '.'} Transcript attached.`, files: files.map((f) => new AttachmentBuilder(f.attachment as Buffer, { name: f.name ?? 'transcript.txt' })) }).catch(() => {});
   audit(d.store, d.client, { guildId: guild.id, userId: by, feature: 'ticket.close', phase: 'ok', detail: `#${t.number} ${reason}`.slice(0, 200) });
   d.store.del('ticket', ch.id); await ch.delete(`ticket #${t.number} closed by ${by}`).catch(() => {});
   return logged;
@@ -79,7 +83,7 @@ function here(c: HCtx): { t: Ticket; ch: TextChannel; cfg: TicketCfg } | string 
 const needStaff = (c: HCtx, t: Ticket) => (staffOf(c, t) ? null : '⛔ Only ticket staff can do that.');
 const typeOr = (cfg: TicketCfg, id: unknown) => { const k = slug(String(id ?? '')); return cfg.types[k] ? { ty: cfg.types[k] } : { err: `Unknown type \`${k}\`. Types: ${Object.keys(cfg.types).map((x) => `\`${x}\``).join(', ') || 'none yet — use /ticket quicksetup'}.` }; };
 const settings = (cfg: TicketCfg) => panel({ title: 'Ticket settings', accent: 0x5865f2, icon: 'shield', ephemeral: true,
-  body: [rows([['Types', Object.keys(cfg.types).length], ['Log channel', cfg.log ? `<#${cfg.log}>` : '—'], ['Transcripts to', cfg.transcripts ? `<#${cfg.transcripts}>` : cfg.log ? 'log channel' : '—'], ['Max open per user', cfg.maxOpen], ['Close reason required', cfg.closeReason ? 'yes' : 'no'], ['DM transcript to opener', cfg.dmTranscript ? 'yes' : 'no'], ['Channel names', `\`${cfg.namePattern}\``]])] });
+  body: [rows([['Types', Object.keys(cfg.types).length], ['Log channel', cfg.log ? `<#${cfg.log}>` : '—'], ['Transcripts to', cfg.transcripts ? `<#${cfg.transcripts}>` : cfg.log ? 'log channel' : '—'], ['Max open per user', cfg.maxOpen], ['Close reason required', cfg.closeReason ? 'yes' : 'no'], ['DM transcript to opener', cfg.dmTranscript ? 'yes' : 'no'], ['Transcript format', cfg.transcriptFormat], ['Channel names', `\`${cfg.namePattern}\``]])] });
 const sendable = (ch: any) => !!ch?.isSendable?.() && ch.guild;
 
 export const H: Record<string, Handler> = {
@@ -90,6 +94,7 @@ export const H: Record<string, Handler> = {
     if (a.max_open !== undefined) cfg.maxOpen = Math.min(10, Math.max(1, Math.floor(Number(a.max_open))));
     if (a.close_reason !== undefined) cfg.closeReason = !!a.close_reason;
     if (a.dm_transcript !== undefined) cfg.dmTranscript = !!a.dm_transcript;
+    if (a.transcript_format) { const f = String(a.transcript_format).toLowerCase() as TranscriptFormat; if (!FORMATS.includes(f)) return `⛔ transcript_format: ${FORMATS.join(' | ')}`; cfg.transcriptFormat = f; }
     if (a.name_pattern) { if (!validPattern(String(a.name_pattern))) return '⛔ Name pattern must be ≤ 40 characters and include `{number}`. Tokens: `{type}` `{number}` `{user}`.'; cfg.namePattern = String(a.name_pattern); }
     saveCfg(c.store, c.guild.id, cfg); return settings(cfg);
   },
@@ -156,7 +161,7 @@ export const H: Record<string, Handler> = {
   },
   async 'ticket.transcript'(c) {
     const h = here(c); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
-    return { files: [await buildTranscript(h.ch, headerOf(h.t, h.cfg))] };
+    return { files: await buildTranscript(h.ch, headerOf(h.t, h.cfg), h.cfg.transcriptFormat) };
   },
   async 'ticket.adduser'(c) {
     const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; if (!(await c.member(c.a.user.id))) return 'That user is not in this server.';

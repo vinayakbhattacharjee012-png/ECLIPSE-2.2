@@ -1,0 +1,64 @@
+import { version as djsVersion } from 'discord.js';
+import { MODULE_NAMES } from '../../core/modules.ts';
+import { schedule } from '../../core/scheduler.ts';
+import type { Deps, Handler, Module } from '../../core/types.ts';
+import { panel, rows } from '../../ui/componentsV2.ts';
+
+export const DAY = 86_400_000, GIVEAWAY_KEEP_MS = 14 * DAY, GONE_KEEP_MS = 14 * DAY, INTERVAL_MS = 6 * 3_600_000, DB_BUDGET_MB = 500;
+export interface CleanupReport { giveaways: number; tickets: number; expired: number; goneGuilds: number; goneRecords: number }
+export const total = (r: CleanupReport) => r.giveaways + r.tickets + r.expired + r.goneRecords;
+
+/** Prune stale records. `dry` only counts. Guild data is purged only after the bot has been out of that guild for 14 days
+ * (guildDelete marker), so a Discord outage or cache gap can never erase a live server's settings. */
+export function runCleanup(d: Pick<Deps, 'client' | 'store'>, now = Date.now(), dry = false): CleanupReport {
+  const rep: CleanupReport = { giveaways: 0, tickets: 0, expired: 0, goneGuilds: 0, goneRecords: 0 };
+  const del = (c: string, k: string) => { if (!dry) d.store.del(c, k); };
+  for (const [id, g] of d.store.entries<any>('giveaway')) if ((g.ended || g.cancelled) && (g.end ?? g.startedAt ?? 0) < now - GIVEAWAY_KEEP_MS) { rep.giveaways++; del('giveaway', id); }
+  for (const [chId, t] of d.store.entries<any>('ticket')) { const g = d.client.guilds.cache.get(t.gid); if (g && g.channels.cache.size > 0 && !g.channels.cache.has(chId)) { rep.tickets++; del('ticket', chId); } }
+  const names = new Set(d.store.names());
+  for (const col of ['vchal', 'trade', 'actrade']) if (names.has(col)) for (const [k, v] of d.store.entries<any>(col)) if (v?.exp && v.exp < now) { rep.expired++; del(col, k); }
+  for (const [gid, since] of d.store.entries<number>('guildGone')) {
+    if (d.client.guilds.cache.has(gid)) { del('guildGone', gid); continue; } // the bot came back
+    if (now - since < GONE_KEEP_MS) continue;
+    for (const col of d.store.names()) {
+      if (col === 'guildGone') continue;
+      for (const [k, v] of d.store.entries<any>(col)) if (k === gid || k.startsWith(`${gid}:`) || v?.gid === gid || v?.guildId === gid) { rep.goneRecords++; del(col, k); }
+    }
+    rep.goneGuilds++; del('guildGone', gid);
+  }
+  return rep;
+}
+
+const uptime = (s: number) => `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
+const lines = (r: CleanupReport) => `> Finished giveaways: **${r.giveaways}**\n> Orphaned tickets: **${r.tickets}**\n> Expired challenges/offers: **${r.expired}**\n> Servers the bot left (14+ days): **${r.goneGuilds}** (${r.goneRecords} records)`;
+
+export const H: Record<string, Handler> = {
+  async 'cleanup-stale.cleanup-stale'(c) {
+    const before = runCleanup(c, Date.now(), true); if (!total(before)) return panel({ title: 'Cleanup', badge: '✅ Nothing to clean', accent: 0x57f287, ephemeral: true, body: ['> No stale records found.'] });
+    if (!(await c.confirm(`Delete ${total(before)} stale records?\n${lines(before).replaceAll('> ', '')}`))) return;
+    const size = c.store.approxBytes(), r = runCleanup(c); c.store.flush();
+    return panel({ title: 'Cleanup done', badge: `${total(r)} records removed`, accent: 0x57f287, ephemeral: true, body: [lines(r), `-# Saved data: ${mb(size)} → ${mb(c.store.approxBytes())}`] });
+  },
+  async 'botstats.botstats'(c) {
+    const cl = c.client, m = process.memoryUsage(), bytes = c.store.approxBytes(), off = (c.store.get<any>('cfg:cfg', c.guild.id)?.disabled ?? []).length;
+    const members = cl.guilds.cache.reduce((n, g) => n + g.memberCount, 0);
+    return panel({ title: 'Bot stats', accent: 0x5865f2, ephemeral: true, body: [
+      rows([['Servers', cl.guilds.cache.size.toLocaleString()], ['Members (all servers)', members.toLocaleString()], ['Modules', `${MODULE_NAMES.length} total · ${off} disabled here`], ['Uptime', uptime(process.uptime())], ['Latency', `${cl.ws.ping} ms`]]),
+      rows([['RAM', `${mb(m.rss)} (heap ${mb(m.heapUsed)})`], ['Cached', `${cl.channels.cache.size} channels · ${cl.users.cache.size} users`], ['Storage', `${c.store.backend} · ${mb(bytes)} (${((bytes / 1048576 / DB_BUDGET_MB) * 100).toFixed(2)}% of ${DB_BUDGET_MB} MB)`], ['Runtime', `Node ${process.version} · discord.js ${djsVersion}`]]),
+    ] });
+  },
+};
+
+export const jobs: Module['jobs'] = {
+  async cleanup(_j, d) {
+    try { const r = runCleanup(d); if (total(r)) console.log('[cleanup]', JSON.stringify(r)); }
+    finally { schedule(d, { at: Date.now() + INTERVAL_MS, kind: 'cleanup', module: 'cleanup', guildId: '*', data: {} }); }
+  },
+};
+
+export const hook: Module['hook'] = (d) => {
+  d.client.on('guildDelete', (g) => { if (g.available !== false) d.store.set('guildGone', g.id, Date.now()); }); // outages (available=false) are ignored
+  d.client.on('guildCreate', (g) => d.store.del('guildGone', g.id));
+  if (!d.store.entries<any>('jobs').some(([, j]) => j.kind === 'cleanup')) schedule(d, { at: Date.now() + INTERVAL_MS, kind: 'cleanup', module: 'cleanup', guildId: '*', data: {} }); // one recurring job, survives restarts
+};

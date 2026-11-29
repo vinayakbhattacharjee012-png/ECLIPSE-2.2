@@ -24,9 +24,17 @@ const L: Record<string, () => Promise<Module>> = {
   prefix: () => import('../modules/prefix/index.ts'),
   extra: () => import('../modules/extra.ts'),
   quick: () => import('../modules/quick/index.ts'),
+  honeypot: () => import('../modules/honeypot/index.ts'),
+  joingate: () => import('../modules/joingate/index.ts'),
+  antiscam: () => import('../modules/antiscam/index.ts'),
+  firewall: () => import('../modules/firewall/index.ts'),
+  invites: () => import('../modules/invites/index.ts'),
+  sticky: () => import('../modules/sticky/index.ts'),
+  reactionrole: () => import('../modules/reactionrole/index.ts'),
+  cleanup: () => import('../modules/cleanup/index.ts'),
   core: () => import('../modules/core.ts'),
 };
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
-export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick'];
+export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup'];
 export const loadModule = (name: string) => { const f = L[name]; if (!f) throw new Error(`unknown module ${name}`); return f(); };

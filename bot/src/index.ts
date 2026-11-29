@@ -16,10 +16,16 @@ if (!env.token) { console.error('DISCORD_TOKEN is not set. Copy .env.example to 
 
 const client = new Client({
   // MessageContent + GuildMembers are privileged intents: enable them in the Developer Portal.
-  intents: [G.Guilds, G.GuildMembers, G.GuildMessages, G.MessageContent, G.GuildModeration, G.GuildWebhooks, G.GuildMessageReactions, G.GuildVoiceStates],
+  intents: [G.Guilds, G.GuildMembers, G.GuildMessages, G.MessageContent, G.GuildModeration, G.GuildWebhooks, G.GuildMessageReactions, G.GuildVoiceStates, G.GuildInvites],
   partials: [Partials.Message, Partials.Reaction, Partials.Channel],
-  makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 50, PresenceManager: 0, ReactionManager: 0, GuildScheduledEventManager: 0, VoiceStateManager: 0 }),
-  sweepers: { ...Options.DefaultSweeperSettings, messages: { interval: 300, lifetime: 600 } },
+  makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 50, PresenceManager: 0, ReactionManager: 0, GuildScheduledEventManager: 0, VoiceStateManager: 0, GuildInviteManager: 0, GuildEmojiManager: 0, GuildStickerManager: 0, StageInstanceManager: 0, ThreadManager: 0, ThreadMemberManager: 0, ReactionUserManager: 0 }),
+  sweepers: {
+    ...Options.DefaultSweeperSettings,
+    messages: { interval: 300, lifetime: 600 },
+    // Hourly: forget cached users and members (never the bot or the owner). Features fetch what they need on demand.
+    users: { interval: 3600, filter: () => (u) => u.id !== u.client.user?.id },
+    guildMembers: { interval: 3600, filter: () => (m) => m.id !== m.client.user?.id && m.id !== m.guild.ownerId },
+  },
 });
 const deps: Deps = { client, store: new Store(`${env.dataDir}/eclipse.json`), limiter: new Limiter() };
 

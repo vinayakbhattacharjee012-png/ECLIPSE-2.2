@@ -88,8 +88,8 @@ d('backups', 'backup', 'auto', 'Auto-backup interval in hours (0 = off)', { t: 1
 d('backups', 'backup', 'delete', 'Delete a snapshot', { t: 1, risk: true, o: 'id:i!' });
 d('afk', 'afk', 'set', 'Go AFK (mentions are logged and summarised)', { cd: 5000, o: 'reason:s' });
 d('afk', 'afk', 'clear', 'Clear someone else’s AFK', { g: 3, o: 'user:u!' });
-d('giveaways', 'giveaway', 'start', 'Start a giveaway', { g: 2, risk: true, o: 'prize:s!,minutes:i!,winners:i,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,min_coins:i,entry_cost:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,claim_channel:c,channel:c,host:u,sponsor:s,description:s,accent_color:s,image_url:s,ping_role:r,dm_winner:b,duration:s', ax: axis({ minutes: [1, 5, 10, 30, 60, 180, 360, 720, 1440, 4320, 10080], winners: range(1, 10), min_level: [0, 1, 5, 10, 20, 30], bonus_entries: [1, 2, 3, 5], claim_hours: [0, 6, 24, 48, 72] }) });
-d('giveaways', 'giveaway', 'edit', 'Edit an active or paused giveaway', { g: 2, risk: true, o: 'message_id:s!,prize:s,add_minutes:i,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,accent_color:s' });
+d('giveaways', 'giveaway', 'start', 'Start a giveaway', { g: 2, risk: true, o: 'prize:s!,duration:s!,winners:i,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,min_coins:i,entry_cost:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,claim_channel:c,channel:c,host:u,sponsor:s,description:s,accent_color:s,image_url:s,ping_role:r,dm_winner:b', ax: axis({ duration: ['10m', '30m', '1h', '3h', '6h', '12h', '1d', '3d', '1w'], winners: range(1, 10), min_level: [0, 1, 5, 10, 20, 30], bonus_entries: [1, 2, 3, 5], claim_hours: [0, 6, 24, 48, 72] }) });
+d('giveaways', 'giveaway', 'edit', 'Edit an active or paused giveaway', { g: 2, risk: true, o: 'message_id:s!,prize:s,add_time:s,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,accent_color:s' });
 d('giveaways', 'giveaway', 'pause', 'Pause or resume an active giveaway', { g: 2, risk: true, o: 'message_id:s!,paused:b' });
 d('giveaways', 'giveaway', 'end', 'End a giveaway now', { g: 2, risk: true, o: 'message_id:s!' });
 d('giveaways', 'giveaway', 'reroll', 'Reroll winners', { g: 2, risk: true, o: 'message_id:s!,winners:i', ax: axis({ winners: range(1, 10) }) });
@@ -125,7 +125,7 @@ d('economy', 'embed', 'save', 'Save an embed template', { p: 'ManageMessages', o
 d('economy', 'embed', 'send', 'Send a saved embed template', { p: 'ManageMessages', o: 'name:s!,channel:c' });
 
 // ── tickets / giveaways (Bravers/Astra) ──────────────────────────────────────
-d('tickets', 'ticket', 'setup', 'Log channel, transcripts and ticket rules', { p: 'ManageGuild', risk: true, e: true, o: 'log:c,transcripts:c,max_open:i,close_reason:b,dm_transcript:b,name_pattern:s' });
+d('tickets', 'ticket', 'setup', 'Log channel, transcripts and ticket rules', { p: 'ManageGuild', risk: true, e: true, o: 'log:c,transcripts:c,max_open:i,close_reason:b,dm_transcript:b,name_pattern:s,transcript_format:s' });
 d('tickets', 'ticket', 'quicksetup', 'Add Support, Report, Appeal and Partnership types', { p: 'ManageGuild', risk: true, o: 'category:c,role:r,log:c' });
 d('tickets', 'ticket', 'type-add', 'Add a ticket type: label, where, reasons, handlers', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s!,category:c,role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s' });
 d('tickets', 'ticket', 'type-edit', 'Edit a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s,category:c,add_role:r,remove_role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s' });
@@ -224,6 +224,39 @@ d('core', 'eclipse', 'bundle', 'List or apply preset bundles', { p: 'ManageGuild
 d('prefix', 'prefix', 'set', 'Change the server command prefix', { p: 'ManageGuild', g: 1, risk: true, o: 'prefix:s!' });
 d('prefix', 'prefix', 'show', 'Show the current server command prefix');
 d('core', 'help', 'help', 'Show prefix & slash command help', { o: 'command:s' });
+
+// ── security & server-management additions ───────────────────────────────────
+d('honeypot', 'honeypot', 'setup', 'Make a channel a trap: anyone who posts is punished', { t: 1, risk: true, e: true, o: 'channel:c!' });
+d('honeypot', 'honeypot', 'action', 'Set the trap punishment', { t: 1, risk: true, e: true, o: 'action:s!' });
+d('honeypot', 'honeypot', 'disable', 'Turn the honeypot off', { t: 1, risk: true });
+d('honeypot', 'honeypot', 'status', 'Show the honeypot settings', { t: 1, e: true });
+d('joingate', 'joingate', 'enable', 'Screen new joins by account age and join speed', { t: 1, risk: true, e: true, o: 'enabled:b' });
+d('joingate', 'joingate', 'min-age', 'Flag accounts newer than this many days', { t: 1, risk: true, e: true, o: 'days:i!' });
+d('joingate', 'joingate', 'raid-threshold', 'Lock down when joins exceed N in S seconds', { t: 1, risk: true, e: true, o: 'joins:i!,seconds:i!' });
+d('joingate', 'joingate', 'unlock', 'End a raid lockdown and restore channels', { t: 1, risk: true, cd: 30000 });
+d('joingate', 'joingate', 'status', 'Show the join gate settings', { t: 1, e: true });
+d('antiscam', 'antiscam', 'enable', 'Block scam links and dangerous files', { t: 1, risk: true, e: true, o: 'enabled:b,timeout_minutes:i' });
+d('antiscam', 'antiscam', 'toggle-executables', 'Allow or block .exe/.scr/.bat/.vbs/.msi/.ps1 files', { t: 1, risk: true, e: true });
+d('antiscam', 'antiscam', 'whitelist-domain', 'Allow or un-allow a domain', { t: 1, risk: true, e: true, o: 'domain:s!,remove:b' });
+d('antiscam', 'antiscam', 'status', 'Show the anti-scam settings', { t: 1, e: true });
+d('security', 'antinuke', 'restore-snapshot', 'Recreate deleted roles and channels from the latest snapshot', { t: 0, risk: true, cd: 60000 });
+d('firewall', 'webhookguard', 'enable', 'Delete webhooks made by untrusted members at once', { t: 1, risk: true, e: true, o: 'enabled:b' });
+d('firewall', 'webhookguard', 'status', 'Show the webhook guard', { t: 1, e: true });
+d('firewall', 'botguard', 'botguard', 'What to do with unapproved bots: allow, quarantine or ban', { t: 1, risk: true, e: true, o: 'mode:s!' });
+d('invites', 'invites', 'invites', 'See who someone invited', { o: 'user:u', cd: 3000 });
+d('invites', 'invite-leaderboard', 'invite-leaderboard', 'Top inviters in this server', { cd: 5000 });
+d('invites', 'invitelog', 'invitelog', 'Log joins and leaves with who invited each member', { p: 'ManageGuild', g: 1, risk: true, e: true, o: 'channel:c!,enabled:b' });
+d('sticky', 'sticky', 'set', 'Keep a message at the bottom of a channel', { p: 'ManageMessages', g: 2, risk: true, o: 'message:s!,channel:c,title:s' });
+d('sticky', 'sticky', 'remove', 'Remove the sticky message from a channel', { p: 'ManageMessages', g: 2, o: 'channel:c' });
+d('sticky', 'sticky', 'list', 'List sticky messages', { p: 'ManageMessages', g: 2, e: true });
+d('sticky', 'autoslowmode', 'enable', 'Slow a channel down automatically during chat spikes', { p: 'ManageChannels', g: 2, risk: true, e: true, o: 'msgs_per_10s:i!' });
+d('sticky', 'autoslowmode', 'disable', 'Turn auto-slowmode off', { p: 'ManageChannels', g: 2, risk: true });
+d('reactionrole', 'embed', 'create', 'Build and post a custom embed', { p: 'ManageMessages', g: 2, risk: true, e: true, o: 'title:s!,description:s!,color:s,image:s,thumbnail:s,footer:s,channel:c' });
+d('reactionrole', 'reactionrole', 'add', 'Add a role button to one of my messages (max 5)', { p: 'ManageRoles', g: 1, risk: true, o: 'message_id:s!,role:r!,label:s,emoji:s,style:s,channel:c' });
+d('reactionrole', 'reactionrole', 'remove', 'Remove a role button', { p: 'ManageRoles', g: 1, risk: true, o: 'message_id:s!,role:r!,channel:c' });
+d('reactionrole', 'reactionrole', 'panel', 'Post an embed with up to 5 role buttons', { p: 'ManageRoles', g: 1, risk: true, e: true, o: 'title:s!,roles:s!,description:s,color:s,channel:c' });
+d('cleanup', 'cleanup-stale', 'cleanup-stale', 'Remove old giveaways, orphaned tickets and data of servers the bot left', { t: 1, risk: true, e: true, cd: 30000 });
+d('cleanup', 'botstats', 'botstats', 'Servers, modules, uptime, RAM and storage', { p: 'ManageGuild', g: 2, e: true, cd: 5000 });
 
 // ── quick top-level commands & aliases ───────────────────────────────────────
 B.push(...quickBases());

@@ -65,6 +65,11 @@ export class Store {
   entries<T = any>(c: string, prefix = ''): [string, T][] {
     return [...this.col(c)].filter(([k]) => k.startsWith(prefix)) as [string, T][];
   }
+  /** Collection names, for cleanup and diagnostics. */
+  names(): string[] { return [...this.d.keys()]; }
+  /** Size of the saved state in bytes (computed on demand; used by /botstats and cleanup). */
+  approxBytes(): number { return Buffer.byteLength(JSON.stringify(this.snapshot())); }
+  get backend(): 'supabase' | 'local' | 'memory' { return !this.file ? 'memory' : this.remote ? 'supabase' : 'local'; }
   private dirty() {
     if (!this.file || this.timer) return;
     this.timer = setTimeout(() => this.flush(), 500); this.timer.unref();

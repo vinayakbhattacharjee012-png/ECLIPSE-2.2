@@ -216,6 +216,7 @@ class EclipseRuntime {
       G.GuildWebhooks,
       G.GuildMessageReactions,
       G.GuildVoiceStates,
+      G.GuildInvites,
     ];
 
     return new Client({
@@ -228,10 +229,20 @@ class EclipseRuntime {
         ReactionManager: 0,
         GuildScheduledEventManager: 0,
         VoiceStateManager: 0,
+        GuildInviteManager: 0,
+        GuildEmojiManager: 0,
+        GuildStickerManager: 0,
+        StageInstanceManager: 0,
+        ThreadManager: 0,
+        ThreadMemberManager: 0,
+        ReactionUserManager: 0,
       }),
       sweepers: {
         ...Options.DefaultSweeperSettings,
         messages: { interval: 300, lifetime: 600 },
+        // Hourly: forget cached users and members (never the bot or the owner). Features fetch what they need on demand.
+        users: { interval: 3600, filter: () => (u) => u.id !== u.client.user?.id },
+        guildMembers: { interval: 3600, filter: () => (m) => m.id !== m.client.user?.id && m.id !== m.guild.ownerId },
       },
     });
   }
