@@ -81,6 +81,8 @@ d('security', 'antiraid', 'panic', 'Panic lockdown (lock channels, pause invites
 d('security', 'antiraid', 'recover', 'Recover / unlock', { t: 1, risk: true, cd: 30000 });
 d('verification', 'verify', 'setup', 'Post the verification gate', { t: 1, risk: true, o: 'role:r!,level:i,mode:s,channel:c,difficulty:s,failure:s,min_age:i,quarantine:r', ax: axis({ mode: ['button', 'captcha', 'hybrid'], difficulty: ['easy', 'medium', 'hard'], failure: ['silent', 'cooldown', 'quarantine', 'kick'], min_age: [1, 3, 7, 14, 30, 90] }) });
 d('verification', 'verify', 'status', 'Show verification config', { g: 2, e: true });
+d('verification', 'verify', 'config', 'Log channel, unverified role, auto-kick, tries, welcome DM', { t: 1, risk: true, o: 'log_channel:c,unverified_role:r,kick_after_hours:i,max_tries:i,welcome_dm:b', ax: axis({ kick_after_hours: [1, 6, 12, 24, 48, 72], max_tries: range(1, 10), welcome_dm: [true, false] }) });
+d('verification', 'verify', 'stats', 'Verification pass/fail statistics', { g: 2, e: true });
 d('verification', 'verify', 'override', 'Manually verify a member', { g: 2, risk: true, o: 'user:u!' });
 d('backups', 'backup', 'create', 'Snapshot roles, channels, overwrites, settings', { t: 1, risk: true, cd: 30000 });
 d('backups', 'backup', 'list', 'List snapshots', { t: 1, e: true });
@@ -248,6 +250,11 @@ d('firewall', 'botguard', 'botguard', 'What to do with unapproved bots: allow, q
 d('invites', 'invites', 'invites', 'See who someone invited', { o: 'user:u', cd: 3000 });
 d('invites', 'invite-leaderboard', 'invite-leaderboard', 'Top inviters in this server', { cd: 5000 });
 d('invites', 'invitelog', 'invitelog', 'Log joins and leaves with who invited each member', { p: 'ManageGuild', g: 1, risk: true, e: true, o: 'channel:c!,enabled:b' });
+d('appeals', 'appeal', 'setup', 'Set the channel where appeals are reviewed', { p: 'ManageGuild', g: 2, risk: true, o: 'channel:c!' });
+d('appeals', 'appeal', 'submit', 'Appeal a punishment', { o: 'type:s!', ax: axis({ type: ['ban', 'timeout', 'warn', 'jail'] }) });
+d('appeals', 'appeal', 'file', 'File an appeal on behalf of a user (e.g. banned)', { p: 'ModerateMembers', g: 2, risk: true, o: 'user:u!,type:s!,reason:s!', ax: axis({ type: ['ban', 'timeout', 'warn', 'jail'] }) });
+d('appeals', 'appeal', 'list', 'List recent appeals', { p: 'ModerateMembers', g: 2, e: true });
+d('appeals', 'appeal', 'status', 'Check your latest appeal', { e: true });
 d('sticky', 'sticky', 'set', 'Keep a message at the bottom of a channel', { p: 'ManageMessages', g: 2, risk: true, o: 'message:s!,channel:c,title:s' });
 d('sticky', 'sticky', 'remove', 'Remove the sticky message from a channel', { p: 'ManageMessages', g: 2, o: 'channel:c' });
 d('sticky', 'sticky', 'list', 'List sticky messages', { p: 'ManageMessages', g: 2, e: true });

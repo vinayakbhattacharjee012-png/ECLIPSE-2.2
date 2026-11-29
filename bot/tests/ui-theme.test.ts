@@ -93,3 +93,11 @@ test('automod links/lines/stretch', () => {
   assert.equal(evaluate('a\n'.repeat(15), 0, [], c), 'lines');
   assert.equal(evaluate('nooooooooooooooo', 0, [], c), 'stretch');
 });
+
+import { blocked } from '../src/modules/appeals/index.ts';
+test('appeal cooldown rules', () => {
+  const a = { n: 1, userId: 'u', type: 'ban', reason: '', extra: '', status: 'denied', ts: 1000 } as any;
+  assert.ok(blocked([{ ...a, status: 'open' }], 2000)?.includes('open'));
+  assert.ok(blocked([a], 2000)?.includes('again'));
+  assert.equal(blocked([a], 1000 + 25 * 3600_000), null);
+});

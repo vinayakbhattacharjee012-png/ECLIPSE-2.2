@@ -14,6 +14,7 @@ export const ROOT_DESC: Record<string, string> = {
   invites: 'See who a member invited',
   'invite-leaderboard': 'Top inviters in this server',
   invitelog: 'Log joins and leaves with the inviter',
+  appeal: 'Appeal bans, timeouts, warns and jail',
   sticky: 'Sticky messages that stay at the bottom',
   autoslowmode: 'Automatic slowmode during chat spikes',
   reactionrole: 'Role buttons on embeds',
