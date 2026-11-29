@@ -26,7 +26,7 @@ export const bullets = (emoji: string, title: string, items: string[]) => `${emo
 
 export interface V2Payload { flags: number; components: ContainerBuilder[]; files?: AttachmentBuilder[]; allowedMentions: { parse: never[] } }
 export interface PanelOpts {
-  title: string; badge?: string; accent?: number; icon?: IconName; body?: string[]; controls?: ActionRowBuilder<any>[]; footer?: string; ephemeral?: boolean; thumbnail?: boolean;
+  title: string; badge?: string; accent?: number; icon?: IconName; body?: string[]; controls?: ActionRowBuilder<any>[]; footer?: string; ephemeral?: boolean; thumbnail?: boolean; dividers?: boolean;
 }
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, Math.max(0, n - 1)) + '…' : s);
 const text = (s: string) => new TextDisplayBuilder().setContent(s);
@@ -42,7 +42,7 @@ export function panel(o: PanelOpts): V2Payload {
   if (o.thumbnail === false) c.addTextDisplayComponents(text(head));
   else c.addSectionComponents(section.setThumbnailAccessory(new ThumbnailBuilder().setURL(`attachment://${o.icon ?? 'shield'}.png`)));
   c.addSeparatorComponents(sep());
-  (o.body ?? []).forEach((b, i) => { if (i) c.addSeparatorComponents(sep(false)); c.addTextDisplayComponents(text(take(b))); });
+  (o.body ?? []).forEach((b, i) => { if (i) c.addSeparatorComponents(sep(!!o.dividers)); c.addTextDisplayComponents(text(take(b))); });
   if (o.controls?.length) { c.addSeparatorComponents(sep()); c.addActionRowComponents(...o.controls); }
   c.addTextDisplayComponents(text(take(`-# ${o.footer ?? footerText()}`)));
   return v2(c, o.thumbnail === false ? [] : iconFiles(), o.ephemeral);

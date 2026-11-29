@@ -36,6 +36,14 @@ export const dangerEmbed = (title?: string, description?: string) => make('dange
 export const logEmbed = (title?: string, description?: string) => make('neutral', title, description);
 export const embedFor = (tone: Tone, title?: string, description?: string) => make(tone, title, description);
 
+/** Stacked card in the Server Snapshot style: thumbnail, one field per line, values in code boxes (mentions/timestamps/code stay as-is). */
+export function stackedEmbed(tone: Tone, title: string, description: string, fields: [string, string | number][], thumb?: string | null): EmbedBuilder {
+  const e = new EmbedBuilder().setColor(COLOR[tone]).setTitle(title.slice(0, 256)).setDescription(description.slice(0, 2000)).setFooter({ text: 'Eclipse • Happy to help!' }).setTimestamp();
+  if (thumb) e.setThumbnail(thumb);
+  const fmt = (v: string | number) => { const s = String(v); return /^[<`]|\n/.test(s) ? s.slice(0, 1000) : `\`${s.slice(0, 900) || '—'}\``; };
+  return e.addFields(fields.slice(0, 25).map(([name, v]) => ({ name, value: fmt(v) })));
+}
+
 /** Inline fields laid out in rows of 3 (padded so a short last row stays aligned on phones). */
 export function inlineFields(e: EmbedBuilder, pairs: [string, string | number][]): EmbedBuilder {
   const f = pairs.map(([name, value]) => ({ name: name.slice(0, 256), value: String(value || '—').slice(0, 1024), inline: true }));

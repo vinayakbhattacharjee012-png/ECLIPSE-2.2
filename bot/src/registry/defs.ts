@@ -27,6 +27,16 @@ d('moderation', 'mod', 'cases', 'List cases for a user', { g: 3, p: 'ModerateMem
 d('moderation', 'mod', 'case', 'Show one case', { g: 3, p: 'ModerateMembers', o: 'id:i!' });
 d('moderation', 'mod', 'purge', 'Bulk delete recent messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i!,filter:s,user:u', ax: axis({ amount: range(1, 100), filter: ['all', 'bots', 'humans', 'links', 'attachments', 'embeds'] }) });
 d('moderation', 'mod', 'slowmode', 'Set channel slowmode', { g: 3, p: 'ManageChannels', risk: true, o: 'seconds:i!,channel:c', ax: axis({ seconds: [0, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600] }) });
+d('moderation', 'mod', 'note', 'Add a private staff note to a member', { g: 3, p: 'ModerateMembers', e: true, o: 'user:u!,text:s!' });
+d('moderation', 'mod', 'notes', 'Show a member’s staff notes', { g: 3, p: 'ModerateMembers', e: true, o: 'user:u!' });
+d('moderation', 'mod', 'history', 'Full moderation record for a member', { g: 3, p: 'ModerateMembers', e: true, o: 'user:u!' });
+d('moderation', 'mod', 'reason', 'Edit the reason of a case', { g: 2, p: 'ModerateMembers', risk: true, e: true, o: 'id:i!,reason:s!' });
+d('moderation', 'mod', 'modlog', 'Recent moderation actions (optionally by one moderator)', { g: 3, p: 'ModerateMembers', e: true, o: 'moderator:u' });
+d('moderation', 'mod', 'nick', 'Set or reset a member’s nickname', { g: 3, p: 'ManageNicknames', risk: true, o: 'user:u!,nickname:s,reason:s' });
+d('moderation', 'mod', 'role', 'Add or remove a role on a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,remove:b,reason:s' });
+d('moderation', 'mod', 'vckick', 'Disconnect a member from voice', { g: 3, p: 'MoveMembers', risk: true, o: 'user:u!,reason:s' });
+d('moderation', 'mod', 'massban', 'Ban up to 25 user IDs at once', { g: 2, p: 'BanMembers', risk: true, cd: 10000, o: 'ids:s!,reason:s' });
+d('moderation', 'mod', 'nuke', 'Wipe a channel by recreating it', { g: 2, p: 'ManageChannels', risk: true, cd: 10000, o: 'channel:c,reason:s' });
 d('moderation', 'mod', 'lock', 'Lock a channel for @everyone', { p: 'ManageChannels', risk: true, o: 'channel:c,reason:s', ax: axis({ reason: REASONS }) });
 d('moderation', 'mod', 'unlock', 'Unlock a channel', { p: 'ManageChannels', risk: true, o: 'channel:c,reason:s', ax: axis({ reason: REASONS }) });
 

@@ -116,3 +116,10 @@ test('backup file validation', () => {
   assert.match(String(parseBackup(JSON.stringify({ ...ok, roles: [{ name: 'a', perms: 'x1' }] }))), /invalid role/);
   assert.match(String(parseBackup(JSON.stringify({ v: 2 }))), /Eclipse backup/);
 });
+
+import { stackedEmbed } from '../src/ui/theme.ts';
+test('stacked card wraps plain values in code, keeps mentions', () => {
+  const e = stackedEmbed('danger', 'T', 'd', [['A', 'plain'], ['B', '<@1>'], ['C', 5]]).toJSON();
+  assert.deepEqual(e.fields!.map((f) => f.value), ['`plain`', '<@1>', '`5`']);
+  assert.equal(e.footer!.text, 'Eclipse • Happy to help!');
+});
