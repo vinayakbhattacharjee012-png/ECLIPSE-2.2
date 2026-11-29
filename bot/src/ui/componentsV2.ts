@@ -14,7 +14,12 @@ export const STATUS = { on: BADGE.armed, off: BADGE.off, lock: BADGE.lockdown, w
 /** Short names for the shared palette (values live in ui/theme.ts). */
 export const THEME = { brand: COLOR.brand, ok: COLOR.success, warn: COLOR.warn, danger: COLOR.danger, muted: COLOR.neutral } as const;
 /** `> **Key:** value` status rows. */
-export const rows = (r: [string, string | number][]) => r.map(([k, v]) => `> **${k}:** ${v}`).join('\n');
+const EMOJI: [RegExp, string][] = [[/status|state/i, '🛡️'], [/backup|snapshot/i, '🕒'], [/punish|action|failure|fail/i, '🔨'], [/whitelist|exempt|allowed|trust|staff|owner|mods?\b/i, '🔒'], [/role|rank/i, '🏷️'], [/channel/i, '💬'],
+  [/incident|alert|last/i, '🚨'], [/limit|threshold|sensitiv|surge|score|tries|timeout|escalat|age/i, '⚠️'], [/verif|pass|method|level|difficulty|open|approved|denied/i, '✅'], [/log|review/i, '📜'], [/kick|ban/i, '👢'], [/word|domain|rules|notice|dm|bot/i, '🔹'], [/giveaway|entries|winner|active/i, '🎉']];
+/** Stacked sections in the Eclipse card style: **🛡️ Title** then the value on the next line. */
+export const rows = (r: [string, string | number][]) => r.map(([k, v]) => `**${EMOJI.find(([re]) => re.test(k))?.[1] ?? '▫️'} ${k}**\n${v}`).join('\n');
+/** A titled bullet list section (“What We Watch For”). */
+export const bullets = (emoji: string, title: string, items: string[]) => `**${emoji} ${title}**\n${items.map((x) => `• ${x}`).join('\n')}`;
 
 export interface V2Payload { flags: number; components: ContainerBuilder[]; files?: AttachmentBuilder[]; allowedMentions: { parse: never[] } }
 export interface PanelOpts {
