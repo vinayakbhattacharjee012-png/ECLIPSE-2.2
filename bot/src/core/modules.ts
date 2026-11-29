@@ -31,6 +31,7 @@ const L: Record<string, () => Promise<Module>> = {
   firewall: () => import('../modules/firewall/index.ts'),
   invites: () => import('../modules/invites/index.ts'),
   appeals: () => import('../modules/appeals/index.ts'),
+  access: () => import('../modules/access/index.ts'),
   sticky: () => import('../modules/sticky/index.ts'),
   reactionrole: () => import('../modules/reactionrole/index.ts'),
   cleanup: () => import('../modules/cleanup/index.ts'),

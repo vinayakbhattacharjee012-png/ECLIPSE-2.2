@@ -123,3 +123,13 @@ test('stacked card wraps plain values in code, keeps mentions', () => {
   assert.deepEqual(e.fields!.map((f) => f.value), ['`plain`', '<@1>', '`5`']);
   assert.equal(e.footer!.text, 'Eclipse • Happy to help!');
 });
+
+import { accessGranted } from '../src/modules/access/grants.ts';
+test('access groups grant without Discord perms, never for hard-tier commands', () => {
+  const store = { get: () => ({ purge: { roles: ['R1'], users: [] }, ban: { roles: [], users: ['U9'] } }) } as any;
+  const m = (id: string, roles: string[]) => ({ id, roles: { cache: { has: (r: string) => roles.includes(r) } } });
+  assert.equal(accessGranted(store, 'g', m('u', ['R1']), { root: 'clear', name: 'bots' }), true);
+  assert.equal(accessGranted(store, 'g', m('u', ['R1']), { root: 'mod', name: 'ban' }), false);
+  assert.equal(accessGranted(store, 'g', m('U9', []), { root: 'mod', name: 'massban' }), true);
+  assert.equal(accessGranted(store, 'g', m('U9', []), { root: 'mod', name: 'ban', tier: 1 }), false);
+});

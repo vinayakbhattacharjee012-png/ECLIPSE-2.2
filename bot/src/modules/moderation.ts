@@ -1,7 +1,7 @@
 import { embedFor, inlineFields, stackedEmbed } from '../ui/theme.ts';
 import { checkRole } from '../core/hierarchy.ts';
 import { ChannelType, MessageFlags, PermissionFlagsBits as P, type GuildTextBasedChannel } from 'discord.js';
-import type { Handler, Module } from '../core/types.ts';
+import type { Handler, Module, Reply } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { addCase, auditReason, botNeeds, card, fmtDur, reasonOf, target, userCases } from './util.ts';
 import { issueWarning } from './warnings.ts';
@@ -123,6 +123,17 @@ export const H: Record<string, Handler> = {
     const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
     return { embeds: [stackedEmbed(rm ? 'warn' : 'success', rm ? '➖ Role Removed' : '➕ Role Added', `Updated **${t.member.user.tag}**.`, [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))], allowedMentions: { parse: [] } };
   },
+  async 'role.add'(c) { return roleSet(c, 'add'); }, async 'role.remove'(c) { return roleSet(c, 'remove'); }, async 'role.toggle'(c) { return roleSet(c, 'toggle'); },
+  async 'clear.user'(c) { return purgeBy(c, 'user', (m) => m.author.id === c.a.user.id); },
+  async 'clear.bots'(c) { return purgeBy(c, 'bots', (m) => m.author.bot); },
+  async 'clear.links'(c) { return purgeBy(c, 'links', (m) => /https?:\/\//i.test(m.content)); },
+  async 'clear.attachments'(c) { return purgeBy(c, 'attachments', (m) => m.attachments.size > 0); },
+  async 'clear.contains'(c) { const t = String(c.a.text).toLowerCase(); return purgeBy(c, `"${t.slice(0, 20)}"`, (m) => m.content.toLowerCase().includes(t)); },
+  async 'clear.all'(c) { return purgeBy(c, 'all', () => true); },
+  async 'clear.until'(c) {
+    const id = String(c.a.message_id).trim(); if (!/^\d{15,22}$/.test(id)) return 'Give a valid message ID.';
+    return purgeBy(c, 'since message', (m) => BigInt(m.id) > BigInt(id), 100);
+  },
   async vckick(c) {
     const need = botNeeds(c, P.MoveMembers); if (need) return need;
     const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member?.voice.channel) return 'That member is not in a voice channel.';
@@ -148,6 +159,23 @@ export const H: Record<string, Handler> = {
     await fresh.send({ embeds: [stackedEmbed('warn', '💥 Channel Nuked', 'This channel was wiped clean.', [['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]])] }).catch(() => {});
   },
 };
+async function roleSet(c: Parameters<Handler>[0], mode: 'add' | 'remove' | 'toggle'): Promise<Reply> {
+  const need = botNeeds(c, P.ManageRoles); if (need) return need;
+  const e = checkRole(c.guild as any, c.actor as any, c.a.role); if (e) return `⛔ ${e}`;
+  const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+  const has = t.member.roles.cache.has(c.a.role.id), rm = mode === 'remove' || (mode === 'toggle' && has);
+  if (mode === 'add' && has) return `${t.member} already has that role.`; if (mode === 'remove' && !has) return `${t.member} does not have that role.`;
+  await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
+  const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
+  return { embeds: [stackedEmbed(rm ? 'warn' : 'success', rm ? '➖ Role Removed' : '➕ Role Added', `Updated **${t.member.user.tag}**.`, [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))], allowedMentions: { parse: [] as never[] } };
+}
+async function purgeBy(c: Parameters<Handler>[0], label: string, pred: (m: any) => boolean, cap = 100): Promise<Reply> {
+  const need = botNeeds(c, P.ManageMessages); if (need) return need;
+  const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return 'Use this in a text channel.';
+  const n = Math.min(cap, Math.max(1, Number(c.a.amount ?? 100))), msgs = (await ch.messages.fetch({ limit: 100 })).filter((m) => !m.pinned && pred(m));
+  const del = await ch.bulkDelete([...msgs.values()].slice(0, n), true), k = addCase(c.store, c.guild.id, 'purge', c.a.user?.id ?? '-', c.actor.id, `${del.size} msgs (${label})`);
+  return { embeds: [stackedEmbed('success', '🧹 Messages Purged', 'Messages older than 14 days and pinned messages are skipped.', [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]])], flags: MessageFlags.Ephemeral };
+}
 async function setLock(c: Parameters<Handler>[0], open: boolean) {
   const need = botNeeds(c, P.ManageChannels); if (need) return need;
   const ch: any = c.a.channel ?? c.channel; if (ch?.type !== ChannelType.GuildText) return 'Pick a text channel.';

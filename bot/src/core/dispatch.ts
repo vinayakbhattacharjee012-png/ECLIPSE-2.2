@@ -3,6 +3,7 @@ import { catalog } from '../registry/defs.ts';
 import { Catalog, type Base, type Entry } from '../registry/catalog.ts';
 import { audit } from './audit.ts';
 import { authorize, staffTier } from '../modules/staff/tiers.ts';
+import { accessGranted } from '../modules/access/grants.ts';
 import { loadModule } from './modules.ts';
 import type { Deps, HCtx, Reply } from './types.ts';
 
@@ -35,7 +36,7 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
   const { guild, actor } = x, gid = guild.id, uid = actor.id, key = entry.handlerKey;
   if ((x.depth ?? 0) > 0 && NO_NEST.has(key)) return '⛔ That entry cannot be nested.';
   if (entry.module !== 'core' && guildCfg(deps, gid).disabled?.includes(entry.module)) return `⛔ Module \`${entry.module}\` is disabled on this server.`;
-  if (!authorize(entry.base, staffTier(deps.store, guild, actor), !entry.perms || actor.permissions.has(entry.perms))) { audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'deny', detail: 'missing permission/rank' }); return '⛔ Your permissions or staff rank do not allow this action.'; }
+  if (!authorize(entry.base, staffTier(deps.store, guild, actor), !entry.perms || actor.permissions.has(entry.perms)) && !accessGranted(deps.store, gid, actor, entry.base)) { audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'deny', detail: 'missing permission/rank' }); return '⛔ Your permissions or staff rank do not allow this action.'; }
   const wait = deps.limiter.cooldown(`u:${gid}:${uid}:${key}`, entry.cooldownMs);
   if (wait) return `⏳ Cooldown: try again in ${(wait / 1000).toFixed(1)}s.`;
   if (entry.base.risk && !deps.limiter.bucket(`g:${gid}`, 20, 10_000)) return '⏳ This server is running consequential actions too fast. Slow down.';

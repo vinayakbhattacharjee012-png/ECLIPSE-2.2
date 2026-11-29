@@ -268,6 +268,17 @@ d('appeals', 'appeal', 'submit', 'Appeal a punishment', { o: 'type:s!', ax: axis
 d('appeals', 'appeal', 'file', 'File an appeal on behalf of a user (e.g. banned)', { p: 'ModerateMembers', g: 2, risk: true, o: 'user:u!,type:s!,reason:s!', ax: axis({ type: ['ban', 'timeout', 'warn', 'jail'] }) });
 d('appeals', 'appeal', 'list', 'List recent appeals', { p: 'ModerateMembers', g: 2, e: true });
 d('appeals', 'appeal', 'status', 'Check your latest appeal', { e: true });
+d('access', 'access', 'panel', 'Command access panel: choose who may use each command group', { t: 0, e: true });
+d('moderation', 'role', 'add', 'Add a role to a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });
+d('moderation', 'role', 'remove', 'Remove a role from a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });
+d('moderation', 'role', 'toggle', 'Add the role if missing, remove it if present', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });
+d('moderation', 'clear', 'user', 'Delete recent messages from one member', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'user:u!,amount:i' });
+d('moderation', 'clear', 'bots', 'Delete recent bot messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i' });
+d('moderation', 'clear', 'links', 'Delete recent messages containing links', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i' });
+d('moderation', 'clear', 'attachments', 'Delete recent messages with attachments', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i' });
+d('moderation', 'clear', 'contains', 'Delete recent messages containing text', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'text:s!,amount:i' });
+d('moderation', 'clear', 'until', 'Delete every message after a message ID', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'message_id:s!' });
+d('moderation', 'clear', 'all', 'Delete the last N messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i!' });
 d('sticky', 'sticky', 'set', 'Keep a message at the bottom of a channel', { p: 'ManageMessages', g: 2, risk: true, o: 'message:s!,channel:c,title:s' });
 d('sticky', 'sticky', 'remove', 'Remove the sticky message from a channel', { p: 'ManageMessages', g: 2, o: 'channel:c' });
 d('sticky', 'sticky', 'list', 'List sticky messages', { p: 'ManageMessages', g: 2, e: true });
