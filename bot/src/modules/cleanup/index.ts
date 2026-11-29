@@ -46,7 +46,7 @@ export const H: Record<string, Handler> = {
     const members = cl.guilds.cache.reduce((n, g) => n + g.memberCount, 0);
     return panel({ title: 'Bot stats', accent: COLOR[toneFor(m.rss / 1048576 / RAM_BUDGET_MB)], ephemeral: true, body: [
       rows([['Servers', cl.guilds.cache.size.toLocaleString()], ['Members (all servers)', members.toLocaleString()], ['Modules', `${MODULE_NAMES.length} total · ${off} disabled here`], ['Uptime', uptime(process.uptime())], ['Latency', `${cl.ws.ping} ms`]]),
-      rows([['RAM', bar(m.rss / 1048576, RAM_BUDGET_MB, 8, `${mb(m.rss)} / ${RAM_BUDGET_MB} MB`)], ['Heap', mb(m.heapUsed)], ['Cached', `${cl.channels.cache.size} channels · ${cl.users.cache.size} users`], ['Storage', `${c.store.backend}\n${bar(bytes / 1048576, DB_BUDGET_MB, 8, `${mb(bytes)} / ${DB_BUDGET_MB} MB`)}`], ['Runtime', `Node ${process.version} · discord.js ${djsVersion}`]]),
+      rows([['RAM', bar(m.rss / 1048576, RAM_BUDGET_MB, 8, `${mb(m.rss)} / ${RAM_BUDGET_MB} MB`)], ['Heap', `${mb(m.heapUsed)} used · ${mb(m.heapTotal)} reserved · ${mb(m.external)} external`], ['Cached', `${cl.channels.cache.size} channels · ${cl.users.cache.size} users`], ['Storage', `${c.store.backend} · ${bar(bytes / 1048576, DB_BUDGET_MB, 8, `${mb(bytes)} / ${DB_BUDGET_MB} MB`)}`], ['Runtime', `Node ${process.version} · discord.js ${djsVersion}`]]),
     ] });
   },
 };

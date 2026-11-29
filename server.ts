@@ -303,7 +303,7 @@ async function startServer() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV === 'development') { // the Vite dev server costs ~60 MB of RAM; production hosts serve the built dist/ instead
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
