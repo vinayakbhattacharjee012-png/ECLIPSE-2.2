@@ -12,7 +12,7 @@ const L: Record<string, () => Promise<Module>> = {
   afk: () => import('../modules/afk/index.ts'),
   giveaways: () => import('../modules/giveaways/index.ts'),
   economy: () => import('../modules/economy.ts'),
-  tickets: () => import('../modules/tickets.ts'),
+  tickets: () => import('../modules/tickets/index.ts'),
   admin: () => import('../modules/admin.ts'),
   music: () => import('../modules/music.ts'),
   ai: () => import('../modules/ai.ts'),

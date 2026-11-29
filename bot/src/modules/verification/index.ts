@@ -5,26 +5,33 @@ import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { panel, rows } from '../../ui/componentsV2.ts';
 import { target } from '../util.ts';
-import { CHALLENGE_TTL, COOLDOWN_MS, MAX_TRIES, check, makeChallenge, needsChallenge, type Difficulty, type Failure, type Mode } from './challenge.ts';
+import { CHALLENGE_TTL, COOLDOWN_MS, LEVELS, MAX_TRIES, check, makeChallenge, needsChallenge, resolveLevel, type Difficulty, type Failure, type Level, type Mode } from './challenge.ts';
 
-export interface VerifyCfg { mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string }
+export interface VerifyCfg { level?: Level; mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string }
 export const cfgOf = (s: Deps['store'], gid: string) => s.get<VerifyCfg>('cfg:verify', gid);
 const label = { button: 'Button click', captcha: 'Math / code captcha', hybrid: 'Account-age + captcha' } as const;
 const failLabel = { silent: 'Silent (try again)', cooldown: 'Retry cooldown (5 min)', quarantine: 'Quarantine', kick: 'Kick' } as const;
 
-const card = (cfg: VerifyCfg) => panel({ title: 'Verification Required', badge: 'Prove you are human to gain access', accent: 0x5865f2, icon: 'shield', thumbnail: true,
-  body: [rows([['Method', label[cfg.mode]], ['Difficulty', cfg.mode === 'button' ? 'none' : cfg.difficulty], ['On failure', failLabel[cfg.failure]]]) + (cfg.mode === 'hybrid' ? `\n> **Auto-pass:** accounts older than ${cfg.minAgeDays} days` : '')],
-  controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('verification:start').setLabel('Start Verification').setStyle(ButtonStyle.Success).setEmoji('✅'))] });
+const card = (cfg: VerifyCfg, guildName: string) => {
+  const L = cfg.level ? LEVELS[cfg.level] : undefined;
+  return panel({ title: 'Verification Required', badge: L ? `🔒 Level ${cfg.level} of 3 · ${L.name}` : 'Prove you are human to gain access', accent: L?.color, icon: 'shield', thumbnail: true,
+    body: [`Welcome to **${guildName.slice(0, 80)}**. Complete verification to unlock the server.`,
+      rows([...(L ? [['Level', `${cfg.level} · ${L.name}`] as [string, string]] : []), ['Method', label[cfg.mode]], ['Difficulty', cfg.mode === 'button' ? 'none' : cfg.difficulty], ['On failure', failLabel[cfg.failure]]]) + (cfg.mode === 'hybrid' ? `\n> **Auto-pass:** accounts older than ${cfg.minAgeDays} days` : '')],
+    footer: `Posted <t:${Math.floor(Date.now() / 1000)}:R>`,
+    controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('verification:start').setLabel('Start Verification').setStyle(ButtonStyle.Success).setEmoji('✅'))] });
+};
 
 export const H: Record<string, Handler> = {
   async 'verify.setup'(c) {
     const role = c.a.role, e = checkRole(c.guild, c.actor, role) ?? (isDangerous(role) ? 'Verification role has dangerous permissions.' : null); if (e) return `⛔ ${e}`;
-    const cfg: VerifyCfg = { mode: (c.a.mode ?? 'button') as Mode, role: role.id, channel: (c.a.channel ?? c.channel)?.id, difficulty: (c.a.difficulty ?? 'easy') as Difficulty, failure: (c.a.failure ?? 'silent') as Failure, minAgeDays: Number(c.a.min_age ?? 30), quarantine: c.a.quarantine?.id };
+    const r = resolveLevel(c.a.level, { mode: c.a.mode, difficulty: c.a.difficulty, failure: c.a.failure, minAge: c.a.min_age === undefined ? undefined : Number(c.a.min_age) });
+    if (!r) return 'Level must be 1 (Basic), 2 (Standard) or 3 (Strict).';
+    const cfg: VerifyCfg = { ...r, role: role.id, channel: (c.a.channel ?? c.channel)?.id, quarantine: c.a.quarantine?.id };
     if (!(cfg.mode in label) || !['easy', 'medium', 'hard'].includes(cfg.difficulty) || !(cfg.failure in failLabel)) return 'Check mode (button|captcha|hybrid), difficulty (easy|medium|hard), failure (silent|cooldown|quarantine|kick).';
-    if (cfg.failure === 'quarantine' && !cfg.quarantine) return 'Failure action `quarantine` needs a `quarantine` role.';
-    c.store.set('cfg:verify', c.guild.id, cfg); const ch: any = c.guild.channels.cache.get(cfg.channel!); await ch.send(card(cfg)); return { content: '✅ Verification gate posted.', flags: MessageFlags.Ephemeral };
+    if (cfg.failure === 'quarantine' && !cfg.quarantine) return cfg.level === 3 && c.a.failure === undefined ? 'Level 3 quarantines people who fail, so it needs a `quarantine` role (or pass `failure:kick` / `failure:cooldown`).' : 'Failure action `quarantine` needs a `quarantine` role.';
+    c.store.set('cfg:verify', c.guild.id, cfg); const ch: any = c.guild.channels.cache.get(cfg.channel!); await ch.send(card(cfg, c.guild.name)); return { content: `✅ Verification gate posted (Level ${cfg.level}: ${LEVELS[cfg.level!].name}).`, flags: MessageFlags.Ephemeral };
   },
-  async 'verify.status'(c) { const g = cfgOf(c.store, c.guild.id); return g ? panel({ title: 'Verification', badge: '🟢 Enabled', ephemeral: true, body: [rows([['Method', label[g.mode]], ['Role', `<@&${g.role}>`], ['Difficulty', g.difficulty], ['On failure', failLabel[g.failure]], ['Gate channel', g.channel ? `<#${g.channel}>` : '—']])] }) : 'Not configured. Use `/verify setup`.'; },
+  async 'verify.status'(c) { const g = cfgOf(c.store, c.guild.id); return g ? panel({ title: 'Verification', badge: '🟢 Enabled', ephemeral: true, body: [rows([...(g.level ? [['Level', `${g.level} · ${LEVELS[g.level].name}`] as [string, string]] : []), ['Method', label[g.mode]], ['Role', `<@&${g.role}>`], ['Difficulty', g.difficulty], ['On failure', failLabel[g.failure]], ['Gate channel', g.channel ? `<#${g.channel}>` : '—']])] }) : 'Not configured. Use `/verify setup`.'; },
   async 'verify.override'(c) {
     const g = cfgOf(c.store, c.guild.id); if (!g) return 'Not configured.'; const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
     const role = c.guild.roles.cache.get(g.role); if (!role || isDangerous(role) || c.me.roles.highest.position <= role.position) return '⛔ I cannot assign the verification role.';

@@ -58,7 +58,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, 
 
 const opt = (o: OptSpec) => ({
   type: TYPE[o.t], name: o.n, description: cap(o.n), required: o.req, ...(o.ac ? { autocomplete: true } : {}),
-  ...(o.t === 'c' ? { channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.PublicThread] } : {}),
+  ...(o.t === 'c' ? { channel_types: [ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildVoice, ChannelType.PublicThread, ChannelType.GuildCategory] } : {}),
   ...(o.t === 'i' ? { min_value: 0 } : {}),
 });
 const opts = (b: Base) => [...b.opts].sort((a, c) => Number(c.req) - Number(a.req)).map(opt);

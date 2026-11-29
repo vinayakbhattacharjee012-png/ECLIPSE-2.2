@@ -77,7 +77,7 @@ d('security', 'antiraid', 'toggle', 'Turn the join shield on/off', { t: 1, risk:
 d('security', 'antiraid', 'config', 'Tune surge/age/score/action', { t: 1, risk: true, o: 'joins:i,window_sec:i,min_age:i,score_at:i,action:s', ax: axis({ joins: range(2, 30), window_sec: [5, 10, 15, 30, 60], action: ['flag', 'quarantine', 'kick'] }) });
 d('security', 'antiraid', 'panic', 'Panic lockdown (lock channels, pause invites)', { t: 1, risk: true, cd: 30000 });
 d('security', 'antiraid', 'recover', 'Recover / unlock', { t: 1, risk: true, cd: 30000 });
-d('verification', 'verify', 'setup', 'Post the verification gate', { t: 1, risk: true, o: 'mode:s!,role:r!,channel:c,difficulty:s,failure:s,min_age:i,quarantine:r', ax: axis({ mode: ['button', 'captcha', 'hybrid'], difficulty: ['easy', 'medium', 'hard'], failure: ['silent', 'cooldown', 'quarantine', 'kick'], min_age: [1, 3, 7, 14, 30, 90] }) });
+d('verification', 'verify', 'setup', 'Post the verification gate', { t: 1, risk: true, o: 'role:r!,level:i,mode:s,channel:c,difficulty:s,failure:s,min_age:i,quarantine:r', ax: axis({ mode: ['button', 'captcha', 'hybrid'], difficulty: ['easy', 'medium', 'hard'], failure: ['silent', 'cooldown', 'quarantine', 'kick'], min_age: [1, 3, 7, 14, 30, 90] }) });
 d('verification', 'verify', 'status', 'Show verification config', { g: 2, e: true });
 d('verification', 'verify', 'override', 'Manually verify a member', { g: 2, risk: true, o: 'user:u!' });
 d('backups', 'backup', 'create', 'Snapshot roles, channels, overwrites, settings', { t: 1, risk: true, cd: 30000 });
@@ -125,11 +125,25 @@ d('economy', 'embed', 'save', 'Save an embed template', { p: 'ManageMessages', o
 d('economy', 'embed', 'send', 'Send a saved embed template', { p: 'ManageMessages', o: 'name:s!,channel:c' });
 
 // ── tickets / giveaways (Bravers/Astra) ──────────────────────────────────────
-d('tickets', 'ticket', 'panel', 'Post a ticket panel', { p: 'ManageGuild', risk: true, o: 'channel:c,label:s!,category:c,support_role:r', ax: axis({ label: ['Support', 'Report', 'Appeal', 'Partnership', 'Billing', 'Bug', 'Other'] }) });
-d('tickets', 'ticket', 'claim', 'Claim this ticket', { p: 'ManageMessages' });
-d('tickets', 'ticket', 'close', 'Close this ticket (saves transcript)', { p: 'ManageMessages', risk: true });
-d('tickets', 'ticket', 'transcript', 'Post a transcript of this ticket', { p: 'ManageMessages' });
-d('tickets', 'ticket', 'adduser', 'Add a user to this ticket', { p: 'ManageMessages', o: 'user:u!' });
+d('tickets', 'ticket', 'setup', 'Log channel, transcripts and ticket rules', { p: 'ManageGuild', risk: true, e: true, o: 'log:c,transcripts:c,max_open:i,close_reason:b,dm_transcript:b,name_pattern:s' });
+d('tickets', 'ticket', 'quicksetup', 'Add Support, Report, Appeal and Partnership types', { p: 'ManageGuild', risk: true, o: 'category:c,role:r,log:c' });
+d('tickets', 'ticket', 'type-add', 'Add a ticket type: label, where, reasons, handlers', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s!,category:c,role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s' });
+d('tickets', 'ticket', 'type-edit', 'Edit a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s,category:c,add_role:r,remove_role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s' });
+d('tickets', 'ticket', 'type-remove', 'Remove a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!' });
+d('tickets', 'ticket', 'types', 'List ticket types, categories and reasons', { p: 'ManageGuild', e: true });
+d('tickets', 'ticket', 'panel', 'Post the ticket panel (buttons or select menu)', { p: 'ManageGuild', risk: true, o: 'channel:c,style:s,title:s,description:s,types:s' });
+d('tickets', 'ticket', 'claim', 'Claim this ticket');
+d('tickets', 'ticket', 'unclaim', 'Release your claim on this ticket');
+d('tickets', 'ticket', 'transfer', 'Hand this ticket to another staff member', { o: 'user:u!' });
+d('tickets', 'ticket', 'close', 'Close this ticket and save a transcript', { risk: true, o: 'reason:s' });
+d('tickets', 'ticket', 'transcript', 'Post a transcript of this ticket');
+d('tickets', 'ticket', 'adduser', 'Add a member to this ticket', { o: 'user:u!' });
+d('tickets', 'ticket', 'removeuser', 'Remove a member from this ticket', { o: 'user:u!' });
+d('tickets', 'ticket', 'rename', 'Rename this ticket channel', { o: 'name:s!' });
+d('tickets', 'ticket', 'priority', 'Set priority: low, normal, high or urgent', { o: 'level:s!' });
+d('tickets', 'ticket', 'move', 'Move this ticket to another type and category', { o: 'type:s!' });
+d('tickets', 'ticket', 'info', 'Show this ticket details', { e: true });
+d('tickets', 'ticket', 'list', 'List open tickets', { p: 'ManageMessages', e: true, o: 'type:s,user:u' });
 
 // ── admin utilities / invites ───────────────────────────────────────────────
 d('admin', 'admin', 'bulkrole', 'Add/remove a role for many members', { p: 'ManageRoles', risk: true, cd: 60000, o: 'action:s!,role:r!,filter:s', ax: axis({ action: ['add', 'remove'], filter: ['humans', 'bots', 'all'] }) });

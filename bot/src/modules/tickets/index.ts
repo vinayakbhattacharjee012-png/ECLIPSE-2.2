@@ -1,0 +1,253 @@
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, FileUploadBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type TextChannel } from 'discord.js';
+import { audit } from '../../core/audit.ts';
+import { gate, refuse } from '../../core/guard.ts';
+import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
+import { edit, panel, rows } from '../../ui/componentsV2.ts';
+import { fmtDur } from '../util.ts';
+import { MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType } from './config.ts';
+
+type Lite = Pick<Deps, 'client' | 'store'>;
+const btn = (id: string, label: string, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
+const row = (...c: any[]) => new ActionRowBuilder<any>().addComponents(...c);
+const ticketOf = (s: Lite['store'], chId: string | undefined) => (chId ? s.get<Ticket>('ticket', chId) : undefined);
+const pad = (n: number) => String(n).padStart(4, '0');
+const typeLine = (t: TicketType) => `${t.emoji ?? '🎫'} **${t.label}** (\`${t.id}\`)`;
+const logChannel = (d: Lite, g: Guild, cfg: TicketCfg): any => { const id = cfg.transcripts ?? cfg.log ?? d.store.get<any>('cfg:cfg', g.id)?.logChannel; return id ? g.channels.cache.get(id) : undefined; };
+
+// ── cards ────────────────────────────────────────────────────────────────────
+/** The public panel: one button per type (up to 10) or one select menu (up to 25). */
+export function panelPayload(cfg: TicketCfg, ids: string[], style: 'buttons' | 'select', title: string, description: string) {
+  const types = ids.map((id) => cfg.types[id]).filter(Boolean);
+  const controls = style === 'select'
+    ? [row(new StringSelectMenuBuilder().setCustomId('tickets:pick').setPlaceholder('Choose a ticket type…').addOptions(types.map((t) => ({ label: t.label, value: t.id, description: t.description || undefined, emoji: t.emoji }))))]
+    : Array.from({ length: Math.ceil(types.length / 5) }, (_, k) => row(...types.slice(k * 5, k * 5 + 5).map((t) => { const b = btn(`tickets:open:${t.id}`, t.label, ButtonStyle.Primary); if (t.emoji) b.setEmoji(t.emoji); return b; })));
+  return panel({ title, badge: style === 'select' ? 'Pick a type to open a private ticket' : 'Press a button to open a private ticket', accent: 0x5865f2, icon: 'shield',
+    body: [description, types.map((t) => `> ${typeLine(t)} — ${t.description || 'Open a ticket'}`).join('\n')], controls, footer: `${types.length} ticket type${types.length === 1 ? '' : 's'}` });
+}
+
+/** The card pinned at the top of every ticket channel. Re-rendered when claimed / re-prioritised / moved. */
+export function ticketCard(t: Ticket, ty: TicketType | undefined) {
+  const body = [
+    `<@${t.owner}>${ty?.roles.length ? ' ' + ty.roles.map((r) => `<@&${r}>`).join(' ') : ''}`,
+    rows([['Opened by', `<@${t.owner}>`], ['Type', ty ? typeLine(ty) : t.type], ['Reason', t.reason.slice(0, 100)], ['Priority', `${PRIORITY_ICON[t.priority]} ${t.priority}`], ['Claimed by', t.claimed ? `<@${t.claimed}>` : 'No one yet']]),
+    `**Details**\n${t.details.slice(0, 900)}${t.shot ? `\n> 📎 [Screenshot](${t.shot})` : ''}`,
+    ...(ty?.welcome ? [ty.welcome.slice(0, 500)] : []),
+  ];
+  return panel({ title: `🎫 Ticket #${pad(t.number)} · ${ty?.label ?? t.type}`, badge: `${PRIORITY_ICON[t.priority]} ${t.priority} priority`, accent: PRIORITY_COLOR[t.priority], icon: 'shield', body,
+    controls: [row(btn('tickets:claim', t.claimed ? 'Unclaim' : 'Claim', ButtonStyle.Success), btn('tickets:close', 'Close', ButtonStyle.Danger))], footer: `Opened <t:${Math.floor(t.created / 1000)}:R>` });
+}
+
+async function refreshCard(guild: Guild, ch: TextChannel, t: Ticket, cfg: TicketCfg) {
+  const m = t.msg ? await ch.messages.fetch(t.msg).catch(() => null) : null;
+  await (m as any)?.edit(edit(ticketCard(t, cfg.types[t.type]))).catch(() => {}); void guild;
+}
+
+// ── transcripts + closing ────────────────────────────────────────────────────
+async function buildTranscript(ch: TextChannel, header: string[]) {
+  const lines: Line[] = []; let before: string | undefined;
+  for (let k = 0; k < 10; k++) { // up to 1000 messages
+    const b = await ch.messages.fetch({ limit: 100, before }).catch(() => null); if (!b?.size) break;
+    for (const m of b.values()) lines.push({ ts: m.createdAt.toISOString(), author: m.author.tag, content: m.content || (m.components.length || m.embeds.length ? '[card]' : ''), attachments: [...m.attachments.values()].map((a) => a.url) });
+    before = b.last()!.id; if (b.size < 100) break;
+  }
+  return new AttachmentBuilder(Buffer.from(formatTranscript(header, lines.reverse())), { name: `transcript-${ch.name}.txt` });
+}
+const headerOf = (t: Ticket, cfg: TicketCfg, extra: string[] = []) => [`Ticket #${pad(t.number)} · ${cfg.types[t.type]?.label ?? t.type}`, `Opened by: ${t.owner}`, `Reason: ${t.reason}`, `Priority: ${t.priority}`, `Claimed by: ${t.claimed ?? '-'}`, `Opened: ${new Date(t.created).toISOString()}`, ...extra];
+
+/** Save a transcript (log channel + DM), then delete the channel. Returns whether a log channel received it. */
+async function closeTicket(d: Lite, guild: Guild, ch: TextChannel, by: string, reason: string) {
+  const t = ticketOf(d.store, ch.id); if (!t) return false;
+  const cfg = cfgOf(d.store, guild.id), file = await buildTranscript(ch, headerOf(t, cfg, [`Closed by: ${by}`, `Close reason: ${reason || '-'}`]));
+  const log = logChannel(d, guild, cfg); let logged = false;
+  if (log?.isSendable()) {
+    await log.send(panel({ title: `🎫 Ticket #${pad(t.number)} closed`, badge: cfg.types[t.type]?.label ?? t.type, accent: 0x747f8d, icon: 'shield',
+      body: [rows([['Opened by', `<@${t.owner}>`], ['Reason', t.reason.slice(0, 100)], ['Claimed by', t.claimed ? `<@${t.claimed}>` : '—'], ['Closed by', `<@${by}>`], ['Close reason', reason ? reason.slice(0, 200) : '—'], ['Open for', fmtDur(Date.now() - t.created)]])] })).catch(() => {});
+    logged = !!(await log.send({ files: [file], allowedMentions: { parse: [] } }).catch(() => null));
+  }
+  if (cfg.dmTranscript) await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `Your ticket **#${pad(t.number)}** in **${guild.name}** was closed${reason ? `: ${reason.slice(0, 200)}` : '.'} Transcript attached.`, files: [new AttachmentBuilder(file.attachment as Buffer, { name: file.name ?? 'transcript.txt' })] }).catch(() => {});
+  audit(d.store, d.client, { guildId: guild.id, userId: by, feature: 'ticket.close', phase: 'ok', detail: `#${t.number} ${reason}`.slice(0, 200) });
+  d.store.del('ticket', ch.id); await ch.delete(`ticket #${t.number} closed by ${by}`).catch(() => {});
+  return logged;
+}
+
+// ── helpers for slash handlers ───────────────────────────────────────────────
+const staffOf = (c: HCtx, t: Ticket) => isStaff([...c.actor.roles.cache.keys()], cfgOf(c.store, c.guild.id).types[t.type], c.actor.permissions.has(P.ManageMessages));
+function here(c: HCtx): { t: Ticket; ch: TextChannel; cfg: TicketCfg } | string {
+  const t = ticketOf(c.store, c.channel?.id); if (!t || t.gid !== c.guild.id) return 'Run this inside a ticket channel.';
+  return { t, ch: c.channel as TextChannel, cfg: cfgOf(c.store, c.guild.id) };
+}
+const needStaff = (c: HCtx, t: Ticket) => (staffOf(c, t) ? null : '⛔ Only ticket staff can do that.');
+const typeOr = (cfg: TicketCfg, id: unknown) => { const k = slug(String(id ?? '')); return cfg.types[k] ? { ty: cfg.types[k] } : { err: `Unknown type \`${k}\`. Types: ${Object.keys(cfg.types).map((x) => `\`${x}\``).join(', ') || 'none yet — use /ticket quicksetup'}.` }; };
+const settings = (cfg: TicketCfg) => panel({ title: 'Ticket settings', accent: 0x5865f2, icon: 'shield', ephemeral: true,
+  body: [rows([['Types', Object.keys(cfg.types).length], ['Log channel', cfg.log ? `<#${cfg.log}>` : '—'], ['Transcripts to', cfg.transcripts ? `<#${cfg.transcripts}>` : cfg.log ? 'log channel' : '—'], ['Max open per user', cfg.maxOpen], ['Close reason required', cfg.closeReason ? 'yes' : 'no'], ['DM transcript to opener', cfg.dmTranscript ? 'yes' : 'no'], ['Channel names', `\`${cfg.namePattern}\``]])] });
+const sendable = (ch: any) => !!ch?.isSendable?.() && ch.guild;
+
+export const H: Record<string, Handler> = {
+  // ── configuration ──
+  async 'ticket.setup'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), a = c.a;
+    for (const [k, v] of [['log', a.log], ['transcripts', a.transcripts]] as const) if (v) { if (!sendable(v)) return `⛔ \`${k}\` must be a text channel I can send in.`; cfg[k] = v.id; }
+    if (a.max_open !== undefined) cfg.maxOpen = Math.min(10, Math.max(1, Math.floor(Number(a.max_open))));
+    if (a.close_reason !== undefined) cfg.closeReason = !!a.close_reason;
+    if (a.dm_transcript !== undefined) cfg.dmTranscript = !!a.dm_transcript;
+    if (a.name_pattern) { if (!validPattern(String(a.name_pattern))) return '⛔ Name pattern must be ≤ 40 characters and include `{number}`. Tokens: `{type}` `{number}` `{user}`.'; cfg.namePattern = String(a.name_pattern); }
+    saveCfg(c.store, c.guild.id, cfg); return settings(cfg);
+  },
+  async 'ticket.quicksetup'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), cat = c.a.category; if (cat && cat.type !== ChannelType.GuildCategory) return '⛔ `category` must be a Category channel.';
+    const added: string[] = [];
+    for (const p of PRESETS) { if (cfg.types[p.id] || Object.keys(cfg.types).length >= MAX_TYPES) continue; cfg.types[p.id] = { ...p, category: cat?.id, roles: c.a.role ? [c.a.role.id] : [] }; added.push(p.label); }
+    if (c.a.log) { if (!sendable(c.a.log)) return '⛔ `log` must be a text channel I can send in.'; cfg.log = c.a.log.id; }
+    saveCfg(c.store, c.guild.id, cfg); return added.length ? `✅ Added ${added.join(', ')}. Post a panel with \`/ticket panel\`.` : 'All preset types already exist.';
+  },
+  async 'ticket.type-add'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), a = c.a, id = slug(String(a.id)); if (cfg.types[id]) return `⛔ Type \`${id}\` already exists. Use /ticket type-edit.`;
+    if (Object.keys(cfg.types).length >= MAX_TYPES) return `⛔ Limit of ${MAX_TYPES} types reached.`;
+    if (a.category && a.category.type !== ChannelType.GuildCategory) return '⛔ `category` must be a Category channel (it is where this type\'s tickets are created).';
+    if (a.role && a.role.id === c.guild.id) return '⛔ @everyone cannot be a handler role.';
+    const t: TicketType = { id, label: String(a.label).trim(), emoji: a.emoji ? String(a.emoji).trim() : undefined, description: String(a.description ?? '').trim(), category: a.category?.id, roles: a.role ? [a.role.id] : [], reasons: parseReasons(a.reasons), welcome: a.welcome ? String(a.welcome) : undefined, priority: (a.priority ?? 'normal') as Priority };
+    const err = validateType(t); if (err) return `⛔ ${err}`;
+    cfg.types[id] = t; saveCfg(c.store, c.guild.id, cfg); return `✅ Added ${typeLine(t)}${t.reasons.length ? ` with ${t.reasons.length} reason(s)` : ''}.`;
+  },
+  async 'ticket.type-edit'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), a = c.a, r = typeOr(cfg, a.id); if (!r.ty) return `⛔ ${r.err}`; const t = { ...r.ty };
+    if (a.label) t.label = String(a.label).trim(); if (a.emoji) t.emoji = String(a.emoji).trim(); if (a.description !== undefined) t.description = String(a.description).trim();
+    if (a.category) { if (a.category.type !== ChannelType.GuildCategory) return '⛔ `category` must be a Category channel.'; t.category = a.category.id; }
+    if (a.add_role) { if (a.add_role.id === c.guild.id) return '⛔ @everyone cannot be a handler role.'; t.roles = [...new Set([...t.roles, a.add_role.id])].slice(0, 10); }
+    if (a.remove_role) t.roles = t.roles.filter((x) => x !== a.remove_role.id);
+    if (a.reasons !== undefined) t.reasons = parseReasons(a.reasons); if (a.welcome !== undefined) t.welcome = String(a.welcome) || undefined; if (a.priority) t.priority = a.priority;
+    const err = validateType(t); if (err) return `⛔ ${err}`; cfg.types[t.id] = t; saveCfg(c.store, c.guild.id, cfg); return `✅ Updated ${typeLine(t)}. Re-post the panel to show label changes.`;
+  },
+  async 'ticket.type-remove'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), r = typeOr(cfg, c.a.id); if (!r.ty) return `⛔ ${r.err}`; delete cfg.types[r.ty.id]; saveCfg(c.store, c.guild.id, cfg);
+    return `🗑️ Removed \`${r.ty.id}\`. Open tickets stay open; panels that still show it will say the type no longer exists.`;
+  },
+  async 'ticket.types'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), l = Object.values(cfg.types);
+    return panel({ title: 'Ticket types', badge: `${l.length} of ${MAX_TYPES}`, accent: 0x5865f2, icon: 'shield', ephemeral: true,
+      body: [l.map((t) => `${typeLine(t)}\n> **Where:** ${t.category ? `<#${t.category}>` : 'no category'} · **Handlers:** ${t.roles.length ? t.roles.map((r) => `<@&${r}>`).join(' ') : 'Manage Messages'} · **Priority:** ${t.priority}\n> **Reasons:** ${t.reasons.length ? t.reasons.join(' · ') : 'free text'}`).join('\n') || 'No types yet. Run `/ticket quicksetup` or `/ticket type-add`.'] });
+  },
+  async 'ticket.panel'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), ch: any = c.a.channel ?? c.channel; if (!sendable(ch)) return '⛔ Pick a text channel I can send in.';
+    const ids = c.a.types ? String(c.a.types).split(/[|,\s]+/).filter(Boolean).map(slug) : Object.keys(cfg.types), bad = ids.filter((i) => !cfg.types[i]);
+    if (bad.length) return `⛔ Unknown type(s): ${bad.map((b) => `\`${b}\``).join(', ')}.`; if (!ids.length) return '⛔ No ticket types yet. Run `/ticket quicksetup` first.';
+    const style = String(c.a.style ?? (ids.length > MAX_BUTTON_TYPES ? 'select' : 'buttons')); if (style !== 'buttons' && style !== 'select') return '⛔ style: buttons | select.';
+    if (style === 'buttons' && ids.length > MAX_BUTTON_TYPES) return `⛔ Buttons fit ${MAX_BUTTON_TYPES} types. Use \`style:select\` or pick fewer types.`;
+    if (ids.length > MAX_TYPES) return `⛔ At most ${MAX_TYPES} types per panel.`;
+    await ch.send(panelPayload(cfg, ids, style, String(c.a.title ?? '🎫 Support').slice(0, 100), String(c.a.description ?? 'Need help? Open a private ticket and our team will reply here.').slice(0, 500)));
+    return { content: `✅ Panel posted in ${ch}.`, flags: MessageFlags.Ephemeral };
+  },
+  // ── inside a ticket ──
+  async 'ticket.claim'(c) { const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; return claimTicket(c, h, c.actor.id); },
+  async 'ticket.unclaim'(c) {
+    const h = here(c); if (typeof h === 'string') return h; if (!h.t.claimed) return 'Nobody has claimed this ticket.';
+    if (h.t.claimed !== c.actor.id && !c.actor.permissions.has(P.ManageGuild)) return '⛔ Only the claimer or a server manager can unclaim.';
+    return claimTicket(c, h, undefined);
+  },
+  async 'ticket.transfer'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; const m = await c.member(c.a.user.id);
+    if (!m || !isStaff([...m.roles.cache.keys()], h.cfg.types[h.t.type], m.permissions.has(P.ManageMessages))) return '⛔ That person is not staff for this ticket type.'; return claimTicket(c, h, m.id);
+  },
+  async 'ticket.close'(c) {
+    const h = here(c); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can close this ticket.';
+    const reason = String(c.a.reason ?? '').trim().slice(0, 300); if (h.cfg.closeReason && !reason) return '⛔ This server requires a close reason: `/ticket close reason:…`.';
+    if (!(await c.confirm('Close this ticket and save a transcript?'))) return;
+    const logged = await closeTicket(c, c.guild, h.ch, c.actor.id, reason); return logged ? undefined : 'Closed. No log channel is set, so the transcript was only sent to the opener (if DMs are on). Set one with `/ticket setup`.';
+  },
+  async 'ticket.transcript'(c) {
+    const h = here(c); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
+    return { files: [await buildTranscript(h.ch, headerOf(h.t, h.cfg))] };
+  },
+  async 'ticket.adduser'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; if (!(await c.member(c.a.user.id))) return 'That user is not in this server.';
+    await h.ch.permissionOverwrites.edit(c.a.user.id, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true }); return `✅ Added ${c.a.user}.`;
+  },
+  async 'ticket.removeuser'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; const id = c.a.user.id;
+    if (id === h.t.owner) return '⛔ You cannot remove the ticket opener.'; if (id === c.client.user?.id) return '⛔ I stay in the ticket.';
+    const m = await c.member(id); if (m && isStaff([...m.roles.cache.keys()], h.cfg.types[h.t.type], m.permissions.has(P.ManageMessages))) return '⛔ That person is staff for this ticket.';
+    await h.ch.permissionOverwrites.delete(id); return `✅ Removed ${c.a.user}.`;
+  },
+  async 'ticket.rename'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; const n = sanitizeName(String(c.a.name)); if (!n) return '⛔ Use letters, numbers, `-` or `_`.';
+    await h.ch.setName(n, `renamed by ${c.actor.user.tag}`); return `✅ Renamed to \`${n}\`.`;
+  },
+  async 'ticket.priority'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; if (!isPriority(c.a.level)) return `⛔ level: ${PRIORITIES.join(' | ')}.`;
+    h.t.priority = c.a.level; c.store.set('ticket', h.ch.id, h.t); await refreshCard(c.guild, h.ch, h.t, h.cfg); return `${PRIORITY_ICON[h.t.priority]} Priority set to **${h.t.priority}**.`;
+  },
+  async 'ticket.move'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; const r = typeOr(h.cfg, c.a.type); if (!r.ty) return `⛔ ${r.err}`;
+    const cat = r.ty.category && c.guild.channels.cache.get(r.ty.category); if (cat && cat.type !== ChannelType.GuildCategory) return '⛔ That type\'s category no longer exists. Fix it with /ticket type-edit.';
+    if (cat) await h.ch.setParent(cat.id, { lockPermissions: false });
+    for (const rid of r.ty.roles.filter((x) => c.guild.roles.cache.has(x))) await h.ch.permissionOverwrites.edit(rid, { ViewChannel: true, SendMessages: true, ManageMessages: true, ReadMessageHistory: true, AttachFiles: true });
+    h.t.type = r.ty.id; c.store.set('ticket', h.ch.id, h.t); await refreshCard(c.guild, h.ch, h.t, h.cfg); return `✅ Moved to ${typeLine(r.ty)}${cat ? ` (${cat})` : ''}.`;
+  },
+  async 'ticket.info'(c) {
+    const h = here(c); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
+    const ty = h.cfg.types[h.t.type]; return panel({ title: `Ticket #${pad(h.t.number)}`, badge: `${PRIORITY_ICON[h.t.priority]} ${h.t.priority}`, accent: PRIORITY_COLOR[h.t.priority], ephemeral: true,
+      body: [rows([['Opened by', `<@${h.t.owner}>`], ['Type', ty ? typeLine(ty) : h.t.type], ['Reason', h.t.reason.slice(0, 100)], ['Claimed by', h.t.claimed ? `<@${h.t.claimed}>` : '—'], ['Open for', fmtDur(Date.now() - h.t.created)]]), `**Details**\n${h.t.details.slice(0, 900)}`] });
+  },
+  async 'ticket.list'(c) {
+    const cfg = cfgOf(c.store, c.guild.id), only = c.a.type ? slug(String(c.a.type)) : undefined;
+    const l = c.store.entries<Ticket>('ticket').filter(([, t]) => t.gid === c.guild.id && (!only || t.type === only) && (!c.a.user || t.owner === c.a.user.id)).sort((a, b) => a[1].number - b[1].number);
+    return panel({ title: 'Open tickets', badge: `${l.length} open`, accent: 0x5865f2, icon: 'shield', ephemeral: true,
+      body: [l.slice(0, 20).map(([ch, t]) => `> ${PRIORITY_ICON[t.priority]} **#${pad(t.number)}** <#${ch}> · ${cfg.types[t.type]?.label ?? t.type} · <@${t.owner}> · ${t.claimed ? `claimed by <@${t.claimed}>` : '**unclaimed**'}`).join('\n') || '> No open tickets.'] });
+  },
+};
+
+async function claimTicket(c: Pick<HCtx, 'client' | 'store' | 'guild'>, h: { t: Ticket; ch: TextChannel; cfg: TicketCfg }, by: string | undefined) {
+  h.t.claimed = by; c.store.set('ticket', h.ch.id, h.t); await refreshCard(c.guild, h.ch, h.t, h.cfg);
+  return by ? `🙋 <@${by}> is handling this ticket.` : '↩️ Ticket unclaimed.';
+}
+
+// ── buttons, selects, modals ─────────────────────────────────────────────────
+function openModal(ty: TicketType) {
+  const reason = ty.reasons.length
+    ? new LabelBuilder().setLabel('Reason').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('reason').setPlaceholder('Pick a reason').addOptions(ty.reasons.map((r) => ({ label: r, value: r }))))
+    : new LabelBuilder().setLabel('Reason').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(true));
+  return new ModalBuilder().setCustomId(`tickets:modal:${ty.id}`).setTitle(`${ty.label} ticket`.slice(0, 45)).addLabelComponents(reason,
+    new LabelBuilder().setLabel('Tell us what is going on').setTextInputComponent(new TextInputBuilder().setCustomId('details').setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(true)),
+    new LabelBuilder().setLabel('Screenshot (optional, images only)').setFileUploadComponent(new FileUploadBuilder().setCustomId('shot').setFileTypes('image').setMinValues(0).setMaxValues(1).setRequired(false)));
+}
+const closeModal = (required: boolean) => new ModalBuilder().setCustomId('tickets:closem').setTitle('Close ticket').addLabelComponents(
+  new LabelBuilder().setLabel(required ? 'Reason for closing' : 'Reason for closing (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setMaxLength(300).setRequired(required)));
+
+export const component: Module['component'] = async (i, d) => {
+  const [, kind, arg] = i.customId.split(':'), cfg = cfgOf(d.store, i.guildId);
+  if (kind === 'open' || kind === 'pick' || kind === 'modal') {
+    const why = gate(d, i, { feature: 'ticket.open', module: 'tickets', ms: kind === 'modal' ? 500 : 2500 }); if (why) return void refuse(i, why);
+    const ty = cfg.types[kind === 'pick' ? i.values?.[0] : arg]; if (!ty) return void refuse(i, 'That ticket type no longer exists. Ask staff to re-post the panel.');
+    if (openCount(d.store, i.guildId, i.user.id) >= cfg.maxOpen) return void refuse(i, `You already have ${cfg.maxOpen === 1 ? 'an open ticket' : `${cfg.maxOpen} open tickets`}. Close ${cfg.maxOpen === 1 ? 'it' : 'one'} first.`);
+    if (!i.guild.members.me.permissions.has(P.ManageChannels)) return void refuse(i, 'I need the Manage Channels permission to open tickets.');
+    if (kind !== 'modal') return void i.showModal(openModal(ty));
+    const reason = (ty.reasons.length ? i.fields.getStringSelectValues('reason')[0] : i.fields.getTextInputValue('reason'))?.trim();
+    if (!reason || (ty.reasons.length && !ty.reasons.includes(reason))) return void refuse(i, 'Please pick a valid reason.');
+    const details = i.fields.getTextInputValue('details').trim(), file = i.fields.getUploadedFiles('shot', false)?.first(), shot = file?.contentType?.startsWith('image/') ? file.url : undefined;
+    const cat = ty.category && i.guild.channels.cache.get(ty.category), n = nextNumber(d.store, i.guildId);
+    const base = { allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles] };
+    const ow: any[] = [{ id: i.guild.id, deny: [P.ViewChannel] }, { id: i.user.id, ...base }, { id: i.client.user.id, allow: [P.ViewChannel, P.SendMessages, P.ManageChannels, P.ManageMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks] },
+      ...ty.roles.filter((r) => i.guild.roles.cache.has(r)).map((id) => ({ id, allow: [...base.allow, P.ManageMessages] }))];
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    const ch = await i.guild.channels.create({ name: ticketName(cfg.namePattern, ty.id, n, i.user.username), type: ChannelType.GuildText, parent: cat && cat.type === ChannelType.GuildCategory ? cat.id : undefined, permissionOverwrites: ow, topic: `Ticket #${pad(n)} · ${ty.label} · ${i.user.tag}`.slice(0, 1000), reason: `ticket #${n} opened by ${i.user.tag}` }).catch((e: Error) => e);
+    if (ch instanceof Error) return void i.editReply({ content: `⚠️ Could not create the ticket channel: ${ch.message.slice(0, 150)}. Check my permissions and the type's category.` });
+    const t: Ticket = { gid: i.guildId, owner: i.user.id, type: ty.id, number: n, reason: reason.slice(0, 100), details, priority: ty.priority, created: Date.now(), shot };
+    const msg = await ch.send({ ...ticketCard(t, ty), allowedMentions: { users: [i.user.id], roles: ty.roles } }); t.msg = msg.id; d.store.set('ticket', ch.id, t);
+    audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: 'ticket.open', phase: 'ok', detail: `#${n} ${ty.id}: ${t.reason}` });
+    return void i.editReply({ content: `🎫 Your ticket is ready: ${ch}` });
+  }
+  const t = ticketOf(d.store, i.channelId); if (!t || t.gid !== i.guildId) return void refuse(i, 'This is not an open ticket.');
+  const staff = isStaff([...i.member.roles.cache.keys()], cfg.types[t.type], i.member.permissions.has(P.ManageMessages));
+  const why = gate(d, i, { feature: `ticket.${kind}`, module: 'tickets', ms: 800 }); if (why) return void refuse(i, why);
+  if (kind === 'claim') {
+    if (!staff) return void refuse(i, '⛔ Only ticket staff can claim.');
+    if (t.claimed && t.claimed !== i.user.id && !i.member.permissions.has(P.ManageGuild)) return void refuse(i, `Already claimed by <@${t.claimed}>. Use /ticket transfer to hand it over.`);
+    t.claimed = t.claimed === i.user.id ? undefined : i.user.id; d.store.set('ticket', i.channelId, t);
+    return void i.update(edit(ticketCard(t, cfg.types[t.type])));
+  }
+  if (kind === 'close') { if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can close this ticket.'); return void i.showModal(closeModal(cfg.closeReason)); }
+  if (kind === 'closem' && i.isModalSubmit()) {
+    if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can close this ticket.');
+    await i.reply({ content: '🔒 Closing this ticket…', flags: MessageFlags.Ephemeral }); await closeTicket(d, i.guild, i.channel, i.user.id, i.fields.getTextInputValue('reason').trim());
+  }
+};
