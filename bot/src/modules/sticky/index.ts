@@ -23,7 +23,7 @@ async function repost(d: Pick<Deps, 'client' | 'store'>, ch: any) {
   const prev = lastId.get(ch.id);
   if (prev) await ch.messages.delete(prev).catch(() => {});
   else for (const m of (await ch.messages.fetch({ limit: 15 }).catch(() => null))?.values() ?? []) if (m.author.id === d.client.user?.id && m.embeds[0]?.footer?.text === STICKY_FOOTER) await m.delete().catch(() => {});
-  const sent = await ch.send({ embeds: [new EmbedBuilder().setTitle(s.title ?? '📌 Pinned').setDescription(s.text).setColor(0x5865f2).setFooter({ text: STICKY_FOOTER })], allowedMentions: { parse: [] } }).catch(() => null);
+  const sent = await ch.send({ embeds: [new EmbedBuilder().setTitle(s.title ?? '📌 Pinned').setDescription(s.text).setColor(0x6366f1).setFooter({ text: STICKY_FOOTER })], allowedMentions: { parse: [] } }).catch(() => null);
   if (sent) lastId.set(ch.id, sent.id);
 }
 
@@ -43,13 +43,13 @@ export const H: Record<string, Handler> = {
     else for (const m of (await ch.messages.fetch({ limit: 15 }).catch(() => null))?.values() ?? []) if (m.author.id === c.client.user?.id && m.embeds[0]?.footer?.text === STICKY_FOOTER) await m.delete().catch(() => {});
     return '🗑️ Sticky message removed.';
   },
-  async 'sticky.list'(c) { return panel({ title: 'Sticky messages', accent: 0x5865f2, ephemeral: true, body: [c.store.entries<Sticky>('sticky', `${c.guild.id}:`).map(([k, s]) => `> <#${k.split(':')[1]}> — ${s.text.slice(0, 80)}`).join('\n') || '> None. Use `/sticky set`.'] }); },
+  async 'sticky.list'(c) { return panel({ title: 'Sticky messages', accent: 0x6366f1, ephemeral: true, body: [c.store.entries<Sticky>('sticky', `${c.guild.id}:`).map(([k, s]) => `> <#${k.split(':')[1]}> — ${s.text.slice(0, 80)}`).join('\n') || '> None. Use `/sticky set`.'] }); },
 
   async 'autoslowmode.enable'(c) {
     const n = Math.floor(Number(c.a.msgs_per_10s)); if (!(n >= 3 && n <= 200)) return '⛔ msgs_per_10s must be 3-200.';
     if (!c.me.permissions.has(P.ManageChannels)) return '⛔ I need **Manage Channels** to change slowmode.';
     c.store.set('cfg:autoslow', c.guild.id, { on: true, threshold: n } as AutoSlow);
-    return panel({ title: 'Auto-slowmode', badge: STATUS.on, accent: 0x57f287, ephemeral: true, body: [rows([['Trigger', `more than ${n} messages in 10 s in one channel`], ['Slowmode', `5 s → 15 s → 30 s as the spike grows`], ['Reset', 'after 60 s of calm (only slowmodes I set)']])] });
+    return panel({ title: 'Auto-slowmode', badge: STATUS.on, accent: 0x10b981, ephemeral: true, body: [rows([['Trigger', `more than ${n} messages in 10 s in one channel`], ['Slowmode', `5 s → 15 s → 30 s as the spike grows`], ['Reset', 'after 60 s of calm (only slowmodes I set)']])] });
   },
   async 'autoslowmode.disable'(c) {
     c.store.set('cfg:autoslow', c.guild.id, { on: false, threshold: slowCfg(c.store, c.guild.id).threshold } as AutoSlow);

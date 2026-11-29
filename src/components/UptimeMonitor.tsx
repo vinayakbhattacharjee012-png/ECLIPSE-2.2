@@ -81,26 +81,26 @@ export function UptimeMonitor({
   return (
     <section
       aria-label="Uptime Monitor"
-      className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+      className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6 space-y-6"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
         <div>
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-slate-700 shrink-0" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-slate-900">Uptime Monitor</h2>
+            <Activity className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
+            <h2 className="text-lg font-semibold text-slate-100">Uptime Monitor</h2>
           </div>
-          <p className="mt-0.5 text-sm text-slate-600">
+          <p className="mt-0.5 text-sm text-slate-400">
             Continuous online duration since the last stop, downtime tracking, and session history.
           </p>
         </div>
 
         <div className="flex items-center gap-4 shrink-0">
-          <div className="text-xs text-slate-600 flex items-center gap-2">
+          <div className="text-xs text-slate-400 flex items-center gap-2">
             <span
               className={
                 isOnline
-                  ? 'font-medium text-emerald-700'
-                  : 'font-medium text-amber-700'
+                  ? 'font-medium text-emerald-400'
+                  : 'font-medium text-amber-400'
               }
             >
               {loading ? 'Checking...' : isOnline ? 'Online' : 'Offline'}
@@ -108,7 +108,7 @@ export function UptimeMonitor({
             {isOnline && botStatus?.pingMs !== null && botStatus?.pingMs !== undefined && (
               <>
                 <span aria-hidden="true" className="text-slate-300">·</span>
-                <span className="font-mono tabular-nums text-slate-600">
+                <span className="font-mono tabular-nums text-slate-400">
                   {botStatus.pingMs} ms ping
                 </span>
               </>
@@ -118,7 +118,7 @@ export function UptimeMonitor({
           <button
             type="button"
             onClick={onRefreshStatus}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Sync</span>
@@ -129,15 +129,15 @@ export function UptimeMonitor({
       {/* Primary Uptime Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
         <div>
-          <div className="text-xs font-medium text-slate-500">Online Since Last Stop</div>
+          <div className="text-xs font-medium text-slate-400">Online Since Last Stop</div>
           <div
             className={`mt-1.5 text-2xl font-semibold font-mono tabular-nums ${
-              isOnline ? 'text-emerald-700' : 'text-slate-900'
+              isOnline ? 'text-emerald-400' : 'text-slate-100'
             }`}
           >
             {isOnline ? formatDurationClock(liveSessionMs) : '0m 00s (Offline)'}
           </div>
-          <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+          <div className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
             {isOnline && onlineSinceTs
               ? `Started ${formatDateTime(onlineSinceTs)}`
               : liveDowntimeMs !== null
@@ -147,11 +147,11 @@ export function UptimeMonitor({
         </div>
 
         <div>
-          <div className="text-xs font-medium text-slate-500">Last Stop</div>
-          <div className="mt-1.5 text-base font-semibold font-mono tabular-nums text-slate-900">
+          <div className="text-xs font-medium text-slate-400">Last Stop</div>
+          <div className="mt-1.5 text-base font-semibold font-mono tabular-nums text-slate-100">
             {lastStoppedAt ? formatDateTime(lastStoppedAt) : 'No stops recorded'}
           </div>
-          <div className="mt-1 text-xs text-slate-500">
+          <div className="mt-1 text-xs text-slate-400">
             {lastStoppedAt
               ? `${formatRelativeAgo(lastStoppedAt, now)}${lastStopReason ? ` · ${lastStopReason}` : ''}`
               : 'Continuous runtime since first start'}
@@ -159,25 +159,25 @@ export function UptimeMonitor({
         </div>
 
         <div>
-          <div className="text-xs font-medium text-slate-500">Total Online Time</div>
-          <div className="mt-1.5 text-base font-semibold font-mono tabular-nums text-slate-900">
+          <div className="text-xs font-medium text-slate-400">Total Online Time</div>
+          <div className="mt-1.5 text-base font-semibold font-mono tabular-nums text-slate-100">
             {liveCumulativeMs > 0 ? formatDurationClock(liveCumulativeMs) : '0m 00s'}
           </div>
-          <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+          <div className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
             Best streak: {liveLongestMs > 0 ? formatDurationClock(liveLongestMs) : '—'}
           </div>
         </div>
 
         <div>
-          <div className="text-xs font-medium text-slate-500">Availability &amp; Sessions</div>
-          <div className="mt-1.5 text-base font-semibold font-mono tabular-nums text-slate-900">
+          <div className="text-xs font-medium text-slate-400">Availability &amp; Sessions</div>
+          <div className="mt-1.5 text-base font-semibold font-mono tabular-nums text-slate-100">
             {monitor?.availabilityPct !== null && monitor?.availabilityPct !== undefined
               ? `${monitor.availabilityPct.toFixed(2)}%`
               : isOnline
                 ? '100.00%'
                 : '—'}
           </div>
-          <div className="mt-1 text-xs text-slate-500 font-mono tabular-nums">
+          <div className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
             {monitor ? `${monitor.totalSessions} sessions · ${monitor.totalStops} stops` : '0 sessions · 0 stops'}
           </div>
         </div>
@@ -185,13 +185,13 @@ export function UptimeMonitor({
 
       {/* Session History Table */}
       {showHistoryTable && (
-        <div className="pt-5 border-t border-slate-100">
+        <div className="pt-5 border-t border-white/[0.06]">
           <div className="flex items-center justify-between gap-4 mb-3">
-            <div className="flex items-center gap-2 text-sm font-medium text-slate-800">
-              <History className="w-4 h-4 text-slate-500 shrink-0" aria-hidden="true" />
+            <div className="flex items-center gap-2 text-sm font-medium text-slate-200">
+              <History className="w-4 h-4 text-slate-400 shrink-0" aria-hidden="true" />
               <span>Recent Online Sessions</span>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-slate-500 font-mono tabular-nums">
+            <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono tabular-nums">
               <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
                 {monitor?.firstTrackedAt
@@ -201,10 +201,10 @@ export function UptimeMonitor({
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+          <div className="overflow-x-auto border border-white/[0.08] rounded-lg">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+                <tr className="bg-transparent border-b border-white/[0.08] text-xs font-medium text-slate-400">
                   <th className="py-2.5 px-3.5">Session</th>
                   <th className="py-2.5 px-3.5">Online From</th>
                   <th className="py-2.5 px-3.5">Stopped At</th>
@@ -215,7 +215,7 @@ export function UptimeMonitor({
               <tbody className="divide-y divide-slate-100 text-xs">
                 {recentSessions.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="py-6 px-4 text-center text-slate-500">
+                    <td colSpan={5} className="py-6 px-4 text-center text-slate-400">
                       No session history recorded yet. Connect the bot to start live uptime monitoring.
                     </td>
                   </tr>
@@ -224,24 +224,24 @@ export function UptimeMonitor({
                     const isCurrent = sess.stoppedAt === null;
                     const durMs = isCurrent ? liveSessionMs : sess.durationMs;
                     return (
-                      <tr key={`${sess.startedAt}-${idx}`} className="hover:bg-slate-50/80">
+                      <tr key={`${sess.startedAt}-${idx}`} className="hover:bg-white/[0.06]/80">
                         <td
                           className={`py-2.5 px-3.5 font-medium whitespace-nowrap ${
-                            isCurrent ? 'text-emerald-700' : 'text-slate-700'
+                            isCurrent ? 'text-emerald-400' : 'text-slate-300'
                           }`}
                         >
                           {isCurrent ? 'Current (Online)' : 'Completed'}
                         </td>
-                        <td className="py-2.5 px-3.5 font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3.5 font-mono text-slate-300 tabular-nums whitespace-nowrap">
                           {formatDateTime(sess.startedAt)}
                         </td>
-                        <td className="py-2.5 px-3.5 font-mono text-slate-600 tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3.5 font-mono text-slate-400 tabular-nums whitespace-nowrap">
                           {isCurrent ? 'Active now' : formatDateTime(sess.stoppedAt)}
                         </td>
-                        <td className="py-2.5 px-3.5 text-right font-mono font-medium text-slate-900 tabular-nums whitespace-nowrap">
+                        <td className="py-2.5 px-3.5 text-right font-mono font-medium text-slate-100 tabular-nums whitespace-nowrap">
                           {formatDurationClock(durMs)}
                         </td>
-                        <td className="py-2.5 px-3.5 text-slate-600">
+                        <td className="py-2.5 px-3.5 text-slate-400">
                           {isCurrent ? 'Running since last stop' : sess.reason || 'Stopped'}
                         </td>
                       </tr>

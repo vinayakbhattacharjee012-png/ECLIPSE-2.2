@@ -79,7 +79,7 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
   }
 }
 
-async function confirmUI(i: any, text: string): Promise<boolean> {
+export async function confirmUI(i: any, text: string): Promise<boolean> {
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId('cf:ok').setLabel('Confirm').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));

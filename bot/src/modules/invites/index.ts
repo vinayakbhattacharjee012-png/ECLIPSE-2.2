@@ -23,17 +23,17 @@ export const H: Record<string, Handler> = {
     const ch: any = c.a.channel; if (!ch?.isSendable?.() || !ch.guild) return '⛔ Pick a text channel I can send in.';
     const cfg = cfgOf(c.store, c.guild.id); cfg.on = c.a.enabled === undefined ? true : !!c.a.enabled; cfg.log = ch.id; c.store.set('cfg:invites', c.guild.id, cfg);
     const ok = cfg.on ? await snapshot(c.guild) : true;
-    return panel({ title: 'Invite tracker', badge: cfg.on ? STATUS.on : STATUS.off, accent: cfg.on ? 0x57f287 : 0x747f8d, ephemeral: true,
+    return panel({ title: 'Invite tracker', badge: cfg.on ? STATUS.on : STATUS.off, accent: cfg.on ? 0x10b981 : 0x1e1f22, ephemeral: true,
       body: [rows([['Log channel', `<#${ch.id}>`], ['Tracking', cfg.on ? 'joins and leaves, with who invited each member' : 'off']]), ok ? '> Invite codes are tracked from now on; older joins are unknown.' : '> ⚠️ I need **Manage Server** to read invites. Tracking will not work until I have it.'] });
   },
   async 'invites.invites'(c) {
     const u = c.a.user ?? c.actor.user, s = stats(c.store, c.guild.id)[u.id] ?? { j: 0, l: 0, f: 0, r: 0 }, by = (c.store.get('invmap', c.guild.id) ?? {})[u.id] as string | undefined;
-    return panel({ title: `Invites · ${u.username}`, accent: 0x5865f2, body: [rows([['Joined through them', s.j], ['Still in the server', active(s)], ['Left', s.l], ['Left within 10 min (fake)', s.f], ['Rejoins', s.r]]), by ? `> Invited by ${who(by)}` : '> Who invited this member is unknown.'] });
+    return panel({ title: `Invites · ${u.username}`, accent: 0x6366f1, body: [rows([['Joined through them', s.j], ['Still in the server', active(s)], ['Left', s.l], ['Left within 10 min (fake)', s.f], ['Rejoins', s.r]]), by ? `> Invited by ${who(by)}` : '> Who invited this member is unknown.'] });
   },
   async 'invite-leaderboard.invite-leaderboard'(c) {
     const st = stats(c.store, c.guild.id), top = Object.entries(st).filter(([id]) => !id.startsWith('~')).sort((a, b) => active(b[1]) - active(a[1]) || b[1].j - a[1].j).slice(0, 10);
     const v = st[PSEUDO.vanity], un = st[PSEUDO.unknown];
-    return panel({ title: 'Invite leaderboard', accent: 0x5865f2, body: [top.map(([id, s], i) => `> **${i + 1}.** <@${id}> · ${active(s)} active · ${s.j} joined · ${s.l} left`).join('\n') || '> No tracked invites yet. Turn it on with `/invitelog`.', `-# Vanity URL: ${v?.j ?? 0} joins · Unknown invites: ${un?.j ?? 0} joins`] });
+    return panel({ title: 'Invite leaderboard', accent: 0x6366f1, body: [top.map(([id, s], i) => `> **${i + 1}.** <@${id}> · ${active(s)} active · ${s.j} joined · ${s.l} left`).join('\n') || '> No tracked invites yet. Turn it on with `/invitelog`.', `-# Vanity URL: ${v?.j ?? 0} joins · Unknown invites: ${un?.j ?? 0} joins`] });
   },
 };
 
@@ -59,7 +59,7 @@ export const hook: Module['hook'] = (d) => {
     d.store.set('invstats', g.id, st); d.store.set('invmap', g.id, map);
     const ageDays = (Date.now() - m.user.createdTimestamp) / 86_400_000, flags = [rejoin && 'rejoin', ageDays < 3 && 'new account (possible alt)'].filter(Boolean).join(' · ');
     const ch: any = cfg.log && g.channels.cache.get(cfg.log);
-    if (ch?.isSendable()) await ch.send(panel({ title: '📥 Member joined', accent: 0x57f287, thumbnail: false, body: [rows([['Member', `<@${m.id}> (${m.user.tag})`], ['Invited by', who(by)], ...(code ? [['Code', `\`${code}\``] as [string, string]] : []), ['Account created', `<t:${Math.floor(m.user.createdTimestamp / 1000)}:R>`]]) + (flags ? `\n> ⚠️ ${flags}` : '')] })).catch(() => {});
+    if (ch?.isSendable()) await ch.send(panel({ title: '📥 Member joined', accent: 0x10b981, thumbnail: false, body: [rows([['Member', `<@${m.id}> (${m.user.tag})`], ['Invited by', who(by)], ...(code ? [['Code', `\`${code}\``] as [string, string]] : []), ['Account created', `<t:${Math.floor(m.user.createdTimestamp / 1000)}:R>`]]) + (flags ? `\n> ⚠️ ${flags}` : '')] })).catch(() => {});
   });
 
   d.client.on('guildMemberRemove', async (m) => {
@@ -67,6 +67,6 @@ export const hook: Module['hook'] = (d) => {
     const by = (d.store.get('invmap', g.id) ?? {})[m.id] as string | undefined; if (!by) return;
     const st = stats(d.store, g.id); bump(st, by, 'l'); if (m.joinedTimestamp && Date.now() - m.joinedTimestamp < 600_000) bump(st, by, 'f'); d.store.set('invstats', g.id, st);
     const ch: any = cfg.log && g.channels.cache.get(cfg.log);
-    if (ch?.isSendable()) await ch.send(panel({ title: '📤 Member left', accent: 0xed4245, thumbnail: false, body: [rows([['Member', `<@${m.id}> (${m.user.tag})`], ['Was invited by', who(by)]])] })).catch(() => {});
+    if (ch?.isSendable()) await ch.send(panel({ title: '📤 Member left', accent: 0xef4444, thumbnail: false, body: [rows([['Member', `<@${m.id}> (${m.user.tag})`], ['Was invited by', who(by)]])] })).catch(() => {});
   });
 };

@@ -100,7 +100,7 @@ test('honeypot: deletes and punishes non-staff, ignores staff and other channels
   const hi = memberFor({ id: 'u6', bannable: false }); store.set('cfg:honeypot', 'g1', { on: true, channel: 'trap', action: 'ban' }); await run(hi.m); assert.deepEqual(hi.calls, [], 'never acts above the bot role');
 });
 test('join gate: friendly commands drive the existing anti-raid config', async () => {
-  const store = new Store(null), c = (a: any): any => ({ store, guild: { id: 'g1' }, actor: { id: 'u' }, a, client: {}, me: {} });
+  const store = new Store(null), c = (a: any): any => ({ store, guild: { id: 'g1' }, actor: { id: 'u' }, a, client: {}, me: {}, confirm: async () => true });
   await joingateH['joingate.enable'](c({})); assert.deepEqual([raidCfg(store, 'g1').on, raidCfg(store, 'g1').ageGate], [true, true]);
   await joingateH['joingate.min-age'](c({ days: 3 })); assert.equal(raidCfg(store, 'g1').minAgeDays, 3); assert.match(String(await joingateH['joingate.min-age'](c({ days: 999 }))), /0-365/);
   await joingateH['joingate.raid-threshold'](c({ joins: 12, seconds: 20 })); assert.deepEqual([raidCfg(store, 'g1').joins, raidCfg(store, 'g1').windowSec], [12, 20]); assert.match(String(await joingateH['joingate.raid-threshold'](c({ joins: 1, seconds: 5 }))), /2-100/);

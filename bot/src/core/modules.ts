@@ -24,6 +24,7 @@ const L: Record<string, () => Promise<Module>> = {
   prefix: () => import('../modules/prefix/index.ts'),
   extra: () => import('../modules/extra.ts'),
   quick: () => import('../modules/quick/index.ts'),
+  help: () => import('../modules/help/index.ts'),
   honeypot: () => import('../modules/honeypot/index.ts'),
   joingate: () => import('../modules/joingate/index.ts'),
   antiscam: () => import('../modules/antiscam/index.ts'),

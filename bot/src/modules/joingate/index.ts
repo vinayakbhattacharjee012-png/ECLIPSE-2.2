@@ -3,7 +3,7 @@ import { recover } from '../security/lockdown.ts';
 import { raidCfg, saveRaid } from '../security/raid.ts';
 import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
 
-const card = (r: ReturnType<typeof raidCfg>) => panel({ title: 'Join gate', badge: r.active ? STATUS.lock : r.on ? STATUS.on : STATUS.off, accent: r.active ? 0xed4245 : r.on ? 0x57f287 : 0x747f8d, icon: 'radar', ephemeral: true,
+const card = (r: ReturnType<typeof raidCfg>) => panel({ title: 'Join gate', badge: r.active ? STATUS.lock : r.on ? STATUS.on : STATUS.off, accent: r.active ? 0xef4444 : r.on ? 0x10b981 : 0x1e1f22, icon: 'radar', ephemeral: true,
   body: [rows([['Account age gate', r.ageGate ? `accounts under **${r.minAgeDays}** days → ${r.action}` : 'off'], ['Raid trigger', `${r.joins} joins in ${r.windowSec}s → auto-lockdown ${r.autoLock ? 'on' : 'off'}`], ['Risk score threshold', r.scoreAt], ['Lockdown', r.active ? 'ACTIVE' : 'no']]), '> Change what happens to flagged accounts with `/antiraid config action:flag|quarantine|kick`.'] });
 
 /** Friendly front-end over the existing anti-raid engine (same config, same hooks: nothing runs twice). */
@@ -19,6 +19,7 @@ export const H: Record<string, Handler> = {
     const r = raidCfg(c.store, c.guild.id); r.joins = joins; r.windowSec = secs; saveRaid(c.store, c.guild.id, r); return card(r);
   },
   async 'joingate.unlock'(c) {
+    if (!(await c.confirm('End raid mode? Channels are restored and invites resume.'))) return;
     const r = raidCfg(c.store, c.guild.id); r.active = false; saveRaid(c.store, c.guild.id, r);
     const l = await recover(c, c.guild, c.actor.id); return l.ok ? '✅ Unlocked: channels restored, invites resumed, raid mode off.' : `✅ Raid mode off. ${l.why}`;
   },

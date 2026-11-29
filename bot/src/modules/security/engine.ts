@@ -20,6 +20,10 @@ export const GUARDS: Record<string, Guard> = {
   ban: { label: 'Mass ban', audit: A.MemberBanAdd, limit: 3, windowSec: 10, severity: 'high' },
   kick: { label: 'Mass kick', audit: A.MemberKick, limit: 3, windowSec: 10, severity: 'high' },
   unban: { label: 'Mass unban', audit: A.MemberBanRemove, limit: 3, windowSec: 10, severity: 'high' },
+  emojiDelete: { label: 'Emoji delete', audit: A.EmojiDelete, limit: 4, windowSec: 10, severity: 'high' },
+  stickerDelete: { label: 'Sticker delete', audit: A.StickerDelete, limit: 3, windowSec: 10, severity: 'high' },
+  overwrite: { label: 'Permission overwrite edits', audit: A.ChannelOverwriteUpdate, limit: 6, windowSec: 10, severity: 'high' },
+  guildEdit: { label: 'Server name/icon change', audit: A.GuildUpdate, limit: 2, windowSec: 60, severity: 'high' },
   botAdd: { label: 'Unapproved bot add', audit: A.BotAdd, limit: 0, windowSec: 60, severity: 'high', immediate: true },
   vanity: { label: 'Vanity URL change', audit: A.GuildUpdate, limit: 0, windowSec: 300, severity: 'high', immediate: true },
 };

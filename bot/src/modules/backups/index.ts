@@ -49,10 +49,10 @@ export const H: Record<string, Handler> = {
   async 'backup.create'(c) { const n = takeSnapshot(c, c.guild); const s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!; return `💾 Snapshot **#${n}**: ${s.roles.length} roles, ${s.channels.length} channels.`; },
   async 'backup.list'(c) {
     const cfg = cfgOf(c.store, c.guild.id), l = listSnaps(c.store, c.guild.id);
-    return panel({ title: 'Backups', badge: cfg.hours ? `${STATUS.on} · auto every ${cfg.hours}h` : `${STATUS.off} · auto-backup`, accent: 0x57f287, ephemeral: true,
+    return panel({ title: 'Backups', badge: cfg.hours ? `${STATUS.on} · auto every ${cfg.hours}h` : `${STATUS.off} · auto-backup`, accent: 0x10b981, ephemeral: true,
       body: [rows([['Snapshots', `${l.length}/${cfg.keep}`], ['Auto-backup', cfg.hours ? `every ${cfg.hours}h` : 'off']]), l.slice(0, 10).map((x) => `> **#${x.id}** <t:${Math.floor(x.snap.ts / 1000)}:R> — ${x.snap.roles.length} roles · ${x.snap.channels.length} channels`).join('\n') || '> No snapshots yet. Use `/backup create`.'] });
   },
-  async 'backup.diff'(c) { const s = c.store.get<Snap>('snap', `${c.guild.id}:${idOf(c)}`); if (!s) return 'No such snapshot.'; const d = diff(s, c.guild as any); return panel({ title: `Diff vs #${idOf(c)}`, accent: 0xfee75c, ephemeral: true, body: [summarize(d), `> **Missing roles:** ${d.missingRoles.slice(0, 15).map((r) => r.name).join(', ') || '—'}\n> **Missing channels:** ${d.missingChannels.slice(0, 15).map((x) => x.name).join(', ') || '—'}`] }); },
+  async 'backup.diff'(c) { const s = c.store.get<Snap>('snap', `${c.guild.id}:${idOf(c)}`); if (!s) return 'No such snapshot.'; const d = diff(s, c.guild as any); return panel({ title: `Diff vs #${idOf(c)}`, accent: 0xf59e0b, ephemeral: true, body: [summarize(d), `> **Missing roles:** ${d.missingRoles.slice(0, 15).map((r) => r.name).join(', ') || '—'}\n> **Missing channels:** ${d.missingChannels.slice(0, 15).map((x) => x.name).join(', ') || '—'}`] }); },
   async 'backup.restore'(c) {
     const s = c.store.get<Snap>('snap', `${c.guild.id}:${idOf(c)}`); if (!s || s.v !== 1) return 'No such snapshot.';
     const d = diff(s, c.guild as any); if (!d.missingRoles.length && !d.missingChannels.length) return '✅ Nothing is missing; nothing to restore.';

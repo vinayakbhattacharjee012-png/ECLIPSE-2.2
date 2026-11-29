@@ -48,42 +48,4 @@ export const H: Record<string, Handler> = {
     if (!b.apply) return 'This pack has no config to apply; its presets are runnable via `/eclipse run`.'; if (!(await c.confirm(`Apply bundle **${n}**? It overwrites current ${b.modules[0]} settings.`))) return;
     return `✅ ${b.apply(c)}`;
   },
-  'help.help': async (c) => {
-    const prefix = c.store.get<string>('cfg:prefix', c.guild.id) ?? 'e.';
-    const query = c.a.command ? String(c.a.command).toLowerCase().replace(/^[/!]+/, '') : '';
-    if (query) {
-      const [r, sub] = query.split(/\s+/);
-      const matches = catalog.bases.filter((b) => b.root === r && (!sub || b.name === sub));
-      if (!matches.length) return `No command group found for \`${query}\`. Run \`${prefix}help\` to see all commands.`;
-      const lines = matches.slice(0, 15).map((b) => {
-        const direct = b.root === b.name;
-        const head = direct ? `${prefix}${b.root}` : `${prefix}${b.root} ${b.name}`;
-        const args = b.opts.map((o) => (o.req ? `<${o.n}>` : `[${o.n}]`)).join(' ');
-        return `> \`${head}${args ? ` ${args}` : ''}\` — ${b.desc}`;
-      });
-      return panel({
-        title: `Command Help · ${r}`,
-        badge: `${matches.length} command(s) · Slash & Prefix (${prefix})`,
-        accent: 0x5865f2,
-        icon: 'shield',
-        body: [lines.join('\n')],
-        footer: `Tip: Replace ${prefix} with / for slash commands.`,
-      });
-    }
-    const roots = [...new Set(catalog.bases.map((b) => b.root))].sort();
-    return panel({
-      title: 'Eclipse Help & Prefix Commands',
-      badge: `Prefix: ${prefix} · ${roots.length} Commands`,
-      accent: 0x5865f2,
-      icon: 'shield',
-      body: [
-        rows([
-          ['Server Prefix', `\`${prefix}\` (change via \`${prefix}prefix set <new>\`)`],
-          ['Slash Commands', `Every command also works via \`/\``],
-        ]),
-        `**Command Groups (${roots.length})**\n${roots.map((r) => `\`${prefix}${r}\``).join(' · ')}`,
-      ],
-      footer: `Run ${prefix}help <command> (e.g. ${prefix}help jail) for full subcommands & arguments.`,
-    });
-  },
 };

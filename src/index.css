@@ -2,15 +2,16 @@
 
 @layer base {
   :root {
-    --font-display: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   }
 
   html {
     font-family: var(--font-sans);
-    background-color: #f8fafc;
-    color: #0f172a;
+    background-color: #090A0F;
+    color: #e2e8f0;
+    color-scheme: dark;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
@@ -28,3 +29,6 @@
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
+
+body{background:radial-gradient(900px 500px at 15% -10%,rgba(99,102,241,.22),transparent 60%),radial-gradient(800px 500px at 90% 0%,rgba(139,92,246,.16),transparent 60%),#090A0F;background-attachment:fixed}
+input,textarea,select{color-scheme:dark}

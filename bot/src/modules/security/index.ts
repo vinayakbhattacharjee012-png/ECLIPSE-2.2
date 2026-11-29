@@ -1,3 +1,4 @@
+import { BADGE, inlineFields, successEmbed, warnEmbed } from '../../ui/theme.ts';
 import { ActionRowBuilder, AuditLogEvent as A, ButtonBuilder, ButtonStyle, ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
 import { audit, resolveLogChannelId } from '../../core/audit.ts';
 import { done, gate, refuse } from '../../core/guard.ts';
@@ -9,6 +10,8 @@ import { listSnaps, restoreMissing, takeSnapshot, cfgOf as backupCfg } from '../
 import { staffTier, type Tier } from '../staff/tiers.ts';
 import { target } from '../util.ts';
 import { isTab, render, type Tab } from './dashboard.ts';
+import { applyToggle, isToggleKey } from './controlcenter.ts';
+import { confirmUI } from '../../core/dispatch.ts';
 import { GUARDS, cfgOf, isWhitelisted, saveSec, slide, tripped, type Punish } from './engine.ts';
 import { lockdown, recover } from './lockdown.ts';
 import { raidCfg, saveRaid, scoreJoin, surge, type RaidAction } from './raid.ts';
@@ -23,7 +26,7 @@ export async function incident(d: Lite, g: Guild, guard: string, by: string, not
   audit(d.store, d.client, { guildId: g.id, userId: by, feature: `incident.${guard}`, phase: 'ok', detail: note.slice(0, 300) });
   const ch = logChannel(d, g); if (!ch?.isSendable()) return;
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('security:panic:alert').setLabel('Panic Lockdown').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId('security:recover:alert').setLabel('Recover / Unlock').setStyle(ButtonStyle.Success));
-  await ch.send(panel({ title: opts.title ?? '🚨 Security incident', badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: 0xed4245, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
+  await ch.send(panel({ title: opts.title ?? '🚨 Security incident', badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: 0xef4444, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
 }
 
 /** Quarantine = remember + strip every removable role, then add the quarantine role. Reversible via release(). */
@@ -41,9 +44,9 @@ export async function release(d: Lite, g: Guild, m: GuildMember): Promise<string
   const skipped = (rec?.roles.length ?? 0) - back.length; return `Restored ${back.length} role(s)${skipped ? `; ${skipped} dangerous/unavailable role(s) were NOT restored — grant manually if intended` : ''}.`;
 }
 
-async function contain(d: Lite, g: Guild, m: GuildMember, guard: string) {
+async function contain(d: Lite, g: Guild, m: GuildMember, guard: string, detail = 'threshold exceeded') {
   const c = cfgOf(d.store, g.id), me = g.members.me!, why = `anti-nuke: ${guard}`;
-  if (m.id === g.ownerId || me.roles.highest.position <= m.roles.highest.position) return incident(d, g, guard, m.id, 'threshold exceeded; CANNOT contain (owner or above bot role)');
+  if (m.id === g.ownerId || me.roles.highest.position <= m.roles.highest.position) return incident(d, g, guard, m.id, `${detail}; CANNOT contain (owner or above bot role)`);
   let note = '';
   if (c.punish === 'ban' && me.permissions.has(P.BanMembers)) { await m.ban({ reason: why }).catch(() => {}); note = 'banned'; }
   else if (c.punish === 'kick' && me.permissions.has(P.KickMembers)) { await m.kick(why).catch(() => {}); note = 'kicked'; }
@@ -53,7 +56,7 @@ async function contain(d: Lite, g: Guild, m: GuildMember, guard: string) {
     else { await m.roles.remove(strip, why).catch(() => {}); note = `stripped ${strip.size} dangerous role(s)`; }
   }
   if (c.autoRestore) { const latest = listSnaps(d.store, g.id)[0]; if (latest) { const r = await restoreMissing(g, latest.snap).catch(() => null); note += r ? `; auto-restored ${r.roles} roles/${r.channels} channels from #${latest.id}` : '; auto-restore failed'; } else note += '; auto-restore skipped (no snapshot)'; }
-  await incident(d, g, guard, m.id, `threshold exceeded; ${note}`);
+  await incident(d, g, guard, m.id, `${detail}; ${note}`);
 }
 
 const win = new Map<string, number[]>();
@@ -66,10 +69,10 @@ export async function watch(d: Deps, g: Guild, key: string, x: Extra = {}) {
   const tier = staffTier(d.store, g, m); if (isWhitelisted(c, m.id, [...m.roles.cache.keys()]) || tier <= 1) return;
   if (x.rollback) await x.rollback().catch(() => {}); // automatic permission rollback happens even before the threshold
   const k = `${g.id}:${m.id}:${key}`, arr = win.get(k) ?? []; win.set(k, arr);
-  if (!tripped(key, slide(arr, Date.now(), (c.limits[key]?.windowSec ?? GUARDS[key].windowSec) * 1000), tier, c)) return;
+  const L = c.limits[key] ?? GUARDS[key], n = slide(arr, Date.now(), L.windowSec * 1000); if (!tripped(key, n, tier, c)) return;
   arr.length = 0;
   if (key === 'webhook' && x.channel?.fetchWebhooks) for (const w of (await x.channel.fetchWebhooks().catch(() => [])).values()) if (w.owner?.id === m.id) await w.delete('anti-nuke').catch(() => {});
-  await contain(d, g, m, key);
+  await contain(d, g, m, key, `${n} actions in ${L.windowSec}s (limit ${L.limit})`);
 }
 
 export const H: Record<string, Handler> = {
@@ -87,11 +90,16 @@ export const H: Record<string, Handler> = {
     const id = c.a.user?.id ?? c.a.role?.id; if (!id) return 'Provide a user or a role.'; const s = cfgOf(c.store, c.guild.id);
     s.trusted = c.a.remove ? s.trusted.filter((x) => x !== id) : [...new Set([...s.trusted, id])].slice(0, 100); saveSec(c.store, c.guild.id, s); return `✅ ${c.a.remove ? 'Removed from' : 'Added to'} the anti-nuke whitelist.`;
   },
-  async 'antinuke.incidents'(c) { const s = cfgOf(c.store, c.guild.id); return panel({ title: 'Security incidents', ephemeral: true, accent: 0xed4245, body: [s.incidents.slice(-10).reverse().map((x) => `> <t:${Math.floor(x.ts / 1000)}:R> **${GUARDS[x.guard]?.label ?? x.guard}** — <@${x.by}>: ${x.note.slice(0, 120)}`).join('\n') || '> None.'] }); },
+  async 'antinuke.incidents'(c) { const s = cfgOf(c.store, c.guild.id); return panel({ title: 'Security incidents', ephemeral: true, accent: 0xef4444, body: [s.incidents.slice(-10).reverse().map((x) => `> <t:${Math.floor(x.ts / 1000)}:R> **${GUARDS[x.guard]?.label ?? x.guard}** — <@${x.by}>: ${x.note.slice(0, 120)}`).join('\n') || '> None.'] }); },
   async 'antinuke.approvebot'(c) { const s = cfgOf(c.store, c.guild.id); s.approvedBots = [...new Set([...s.approvedBots, String(c.a.botid)])]; saveSec(c.store, c.guild.id, s); return '✅ Bot approved to be added.'; },
   async 'antinuke.role'(c) { const r = c.a.role; if (isDangerous(r) || r.managed) return '⛔ Quarantine role must be unmanaged and have no dangerous permissions.'; const s = cfgOf(c.store, c.guild.id); s.quarantine = r.id; saveSec(c.store, c.guild.id, s); return `✅ Quarantine role: ${r}. Make sure it cannot see your channels.`; },
-  async 'antinuke.quarantine'(c) { const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.'; const e = await quarantine(c, c.guild, t.member, `quarantine by ${c.actor.user.tag}: ${c.a.reason ?? 'no reason'}`); return e ? `⚠️ ${e}` : `🔒 ${t.member} quarantined.`; },
-  async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return `🔓 ${await release(c, c.guild, m)}`; },
+  async 'antinuke.quarantine'(c) {
+    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+    const why = String(c.a.reason ?? 'no reason'), e = await quarantine(c, c.guild, t.member, `quarantine by ${c.actor.user.tag}: ${why}`);
+    if (e) return { embeds: [warnEmbed('⚠️ Could not quarantine', e)] };
+    return { embeds: [inlineFields(warnEmbed(BADGE.quarantined, `<@${t.member.id}> lost their roles and can only see the quarantine area.\nUndo with \`/unquarantine\`.`), [['Member', `<@${t.member.id}>`], ['By', `<@${c.actor.id}>`], ['Reason', why.slice(0, 200)]])], allowedMentions: { parse: [] } };
+  },
+  async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return { embeds: [successEmbed('🔓 Released', `<@${m.id}>: ${await release(c, c.guild, m)}`)], allowedMentions: { parse: [] } }; },
   async 'antinuke.lockdown'(c) { if (!(await c.confirm('Lock every text channel and pause invites?'))) return; const r = await lockdown(c, c.guild, c.actor.id, String(c.a.reason ?? 'manual')); return r.ok ? `🚨 Lockdown active on ${r.n} channels.` : `⚠️ ${r.why}`; },
   async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },
   async 'antinuke.restore-snapshot'(c) {
@@ -110,7 +118,7 @@ export const H: Record<string, Handler> = {
     if (c.a.action) { if (!RAID_ACTIONS.includes(c.a.action)) return `action: ${RAID_ACTIONS.join(' | ')}`; r.action = c.a.action; } saveRaid(c.store, c.guild.id, r); return `✅ Shield: ${r.joins} joins/${r.windowSec}s · age gate ${r.minAgeDays}d · score ≥ ${r.scoreAt} → ${r.action}.`;
   },
   async 'antiraid.panic'(c) { return panic(c, c.guild, c.actor.id, 'slash'); },
-  async 'antiraid.recover'(c) { return unpanic(c, c.guild, c.actor.id); },
+  async 'antiraid.recover'(c) { if (!(await c.confirm('End raid mode? Channels are restored and invites resume.'))) return; return unpanic(c, c.guild, c.actor.id); },
 };
 async function panic(d: Lite, g: Guild, by: string, src: string) { const r = raidCfg(d.store, g.id); r.active = true; r.since = Date.now(); saveRaid(d.store, g.id, r); const l = await lockdown(d, g, by, `panic (${src})`); await incident(d, g, 'raid', by, `Panic lockdown (${src})${l.ok ? `: ${l.n} channels locked, invites paused` : ` — ${l.why}`}`); return l.ok ? `🚨 Panic lockdown: ${l.n} channels locked, invites paused.` : `🚨 Raid mode on. ${l.why}`; }
 async function unpanic(d: Lite, g: Guild, by: string) { const r = raidCfg(d.store, g.id); r.active = false; saveRaid(d.store, g.id, r); const l = await recover(d, g, by); return l.ok ? '✅ Unlocked; invites resumed; raid mode off.' : `✅ Raid mode off. ${l.why}`; }
@@ -127,6 +135,10 @@ export const component: Module['component'] = async (i, d) => {
   const alert = tabArg === 'alert' || what === 'alert';
   if (kind === 'tab') return void show(i.values[0] as Tab);
   if (kind === 'refresh') return void show(tab);
+  if (kind === 'tg' && isToggleKey(what) && what !== 'nuke' && what !== 'raid') {
+    const err = applyToggle(d, g, what); if (err) return void refuse(i, `⚠️ ${err}`);
+    done(d, i, `dashboard.toggle.${what}`); return void show(tab);
+  }
   if (kind === 'tg') {
     if (what === 'nuke') { const s = cfgOf(d.store, g.id); s.on = !s.on; saveSec(d.store, g.id, s); } else if (what === 'restore') { const s = cfgOf(d.store, g.id); s.autoRestore = !s.autoRestore; saveSec(d.store, g.id, s); } else if (what === 'raid') { const r = raidCfg(d.store, g.id); r.on = !r.on; saveRaid(d.store, g.id, r); }
     done(d, i, `dashboard.toggle.${what}`); return void show(tab);
@@ -135,8 +147,13 @@ export const component: Module['component'] = async (i, d) => {
     if (what === 'now') takeSnapshot(d, g); else { const b = backupCfg(d.store, g.id); b.hours = b.hours ? 0 : 24; d.store.set('cfg:backup', g.id, b); const { jobId } = b; if (jobId) d.store.del('jobs', jobId); if (b.hours) { const { schedule } = await import('../../core/scheduler.ts'); b.jobId = schedule(d, { at: Date.now() + 24 * 3600_000, kind: 'autobackup', module: 'backups', guildId: g.id, data: {} }); } else b.jobId = undefined; d.store.set('cfg:backup', g.id, b); }
     done(d, i, `dashboard.backup.${what}`); return void show(tab);
   }
-  if (kind === 'panic' || kind === 'recover') {
-    await i.deferReply({ flags: 64 }); const msg = kind === 'panic' ? await panic(d, g, i.user.id, 'button') : await unpanic(d, g, i.user.id); done(d, i, `dashboard.${kind}`);
+  if (kind === 'recover') { // ending a lockdown reopens the server, so ask first
+    if (!(await confirmUI(i, 'End the lockdown? Channels are restored to their previous permissions and invites resume.'))) return;
+    const msg = await unpanic(d, g, i.user.id); done(d, i, 'dashboard.recover');
+    if (!alert) await i.message.edit(edit(render(tab, d, g, tier))).catch(() => {}); return void i.editReply({ content: msg, components: [] });
+  }
+  if (kind === 'panic') {
+    await i.deferReply({ flags: 64 }); const msg = await panic(d, g, i.user.id, 'button'); done(d, i, 'dashboard.panic');
     if (!alert) await i.message.edit(edit(render(tab, d, g, tier))).catch(() => {}); return void i.editReply({ content: msg });
   }
   if (kind === 'cfg' && what === 'nuke') { const s = cfgOf(d.store, g.id), first = Object.keys(GUARDS)[0]; return void i.showModal(new ModalBuilder().setCustomId(`security:mn:${tab}`).setTitle('Anti-Nuke thresholds').addLabelComponents(choice('guard', 'Guard', Object.keys(GUARDS), first), field('limit', 'Max actions per window (0-25)', String(s.limits[first].limit)), field('win', 'Window seconds (1-300)', String(s.limits[first].windowSec)), choice('punish', 'Punishment', PUNISH, s.punish))); }
@@ -163,7 +180,10 @@ export const hook: Module['hook'] = (d) => {
   c.on('webhooksUpdate', (ch) => 'guild' in ch && void watch(d, ch.guild, 'webhook', { channel: ch }));
   c.on('guildBanAdd', (b) => void watch(d, b.guild, 'ban'));
   c.on('guildBanRemove', (b) => void watch(d, b.guild, 'unban'));
-  c.on('guildUpdate', (o, n) => { if (o.vanityURLCode !== n.vanityURLCode) void watch(d, n, 'vanity'); });
+  c.on('guildUpdate', (o, n) => { if (o.vanityURLCode !== n.vanityURLCode) void watch(d, n, 'vanity'); if (o.name !== n.name || o.icon !== n.icon || o.banner !== n.banner) void watch(d, n, 'guildEdit'); });
+  c.on('emojiDelete', (e) => void watch(d, e.guild, 'emojiDelete'));
+  c.on('stickerDelete', (s) => s.guild && void watch(d, s.guild, 'stickerDelete'));
+  c.on('channelUpdate', (o, n) => { if ('guild' in n && 'permissionOverwrites' in o && o.permissionOverwrites.cache.size + n.permissionOverwrites.cache.size > 0 && !o.permissionOverwrites.cache.equals(n.permissionOverwrites.cache)) void watch(d, n.guild, 'overwrite'); });
   c.on('guildMemberRemove', (m) => void watch(d, m.guild, 'kick'));
   c.on('guildMemberUpdate', (o, n) => { // dangerous role handed to someone: take it back
     const added = n.roles.cache.filter((r) => !o.roles.cache.has(r.id) && isDangerous(r)); if (!added.size || !on(n.guild)) return;

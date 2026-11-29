@@ -5,7 +5,7 @@ export const FORMATS: TranscriptFormat[] = ['text', 'html', 'both'];
 export type Priority = 'low' | 'normal' | 'high' | 'urgent';
 export const PRIORITIES: Priority[] = ['low', 'normal', 'high', 'urgent'];
 export const PRIORITY_ICON: Record<Priority, string> = { low: '🟢', normal: '🔵', high: '🟠', urgent: '🔴' };
-export const PRIORITY_COLOR: Record<Priority, number> = { low: 0x57f287, normal: 0x5865f2, high: 0xfaa61a, urgent: 0xed4245 };
+export const PRIORITY_COLOR: Record<Priority, number> = { low: 0x10b981, normal: 0x6366f1, high: 0xf59e0b, urgent: 0xef4444 };
 
 /** A ticket type = one button/option on the panel. `category` is WHERE its channels are created; `roles` are who handles it. */
 export interface TicketType { id: string; label: string; emoji?: string; description: string; category?: string; roles: string[]; reasons: string[]; welcome?: string; priority: Priority }

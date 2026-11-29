@@ -1,5 +1,6 @@
 import { ActionRowBuilder, AttachmentBuilder, ContainerBuilder, MessageFlags, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, ThumbnailBuilder } from 'discord.js';
 import { readFileSync } from 'node:fs';
+import { BADGE, COLOR, footerText } from './theme.ts';
 
 /** Discord Components V2 hard limits (enforced here so a bad payload fails in tests, not in production). */
 export const LIMITS = { total: 40, top: 10, text: 4000 } as const;
@@ -9,7 +10,9 @@ const icons = Object.fromEntries((['shield', 'radar'] as IconName[]).map((n) => 
 /** Fresh AttachmentBuilders each call (a builder is consumed on send). */
 export const iconFiles = () => (Object.keys(icons) as IconName[]).map((n) => new AttachmentBuilder(icons[n], { name: `${n}.png` }));
 
-export const STATUS = { on: '🟢 Enabled', off: '⚫ Disabled', lock: '🔴 Lockdown Active', warn: '🟡 Attention' } as const;
+export const STATUS = { on: BADGE.armed, off: BADGE.off, lock: BADGE.lockdown, warn: BADGE.alert } as const;
+/** Short names for the shared palette (values live in ui/theme.ts). */
+export const THEME = { brand: COLOR.brand, ok: COLOR.success, warn: COLOR.warn, danger: COLOR.danger, muted: COLOR.neutral } as const;
 /** `> **Key:** value` status rows. */
 export const rows = (r: [string, string | number][]) => r.map(([k, v]) => `> **${k}:** ${v}`).join('\n');
 
@@ -26,14 +29,14 @@ export function panel(o: PanelOpts): V2Payload {
   let budget = LIMITS.text - 20; const take = (s: string) => { const t = clip(s, Math.max(0, budget)); budget -= t.length; return t; };
   const head = take(`## ${o.title}${o.badge ? `\n${o.badge}` : ''}`);
   const c = new ContainerBuilder();
-  if (o.accent !== undefined) c.setAccentColor(o.accent);
+  c.setAccentColor(o.accent ?? COLOR.brand);
   const section = new SectionBuilder().addTextDisplayComponents(text(head));
   if (o.thumbnail === false) c.addTextDisplayComponents(text(head));
   else c.addSectionComponents(section.setThumbnailAccessory(new ThumbnailBuilder().setURL(`attachment://${o.icon ?? 'shield'}.png`)));
   c.addSeparatorComponents(sep());
   (o.body ?? []).forEach((b, i) => { if (i) c.addSeparatorComponents(sep(false)); c.addTextDisplayComponents(text(take(b))); });
   if (o.controls?.length) { c.addSeparatorComponents(sep()); c.addActionRowComponents(...o.controls); }
-  if (o.footer) c.addTextDisplayComponents(text(take(`-# ${o.footer}`)));
+  c.addTextDisplayComponents(text(take(`-# ${o.footer ?? footerText()}`)));
   return v2(c, o.thumbnail === false ? [] : iconFiles(), o.ephemeral);
 }
 

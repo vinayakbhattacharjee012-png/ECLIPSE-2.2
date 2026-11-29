@@ -3,8 +3,9 @@ import { MODULE_NAMES } from '../../core/modules.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { panel, rows } from '../../ui/componentsV2.ts';
+import { bar, COLOR, toneFor } from '../../ui/theme.ts';
 
-export const DAY = 86_400_000, GIVEAWAY_KEEP_MS = 14 * DAY, GONE_KEEP_MS = 14 * DAY, INTERVAL_MS = 6 * 3_600_000, DB_BUDGET_MB = 500;
+export const RAM_BUDGET_MB = 356, DAY = 86_400_000, GIVEAWAY_KEEP_MS = 14 * DAY, GONE_KEEP_MS = 14 * DAY, INTERVAL_MS = 6 * 3_600_000, DB_BUDGET_MB = 500;
 export interface CleanupReport { giveaways: number; tickets: number; expired: number; goneGuilds: number; goneRecords: number }
 export const total = (r: CleanupReport) => r.giveaways + r.tickets + r.expired + r.goneRecords;
 
@@ -35,17 +36,17 @@ const lines = (r: CleanupReport) => `> Finished giveaways: **${r.giveaways}**\n>
 
 export const H: Record<string, Handler> = {
   async 'cleanup-stale.cleanup-stale'(c) {
-    const before = runCleanup(c, Date.now(), true); if (!total(before)) return panel({ title: 'Cleanup', badge: '✅ Nothing to clean', accent: 0x57f287, ephemeral: true, body: ['> No stale records found.'] });
+    const before = runCleanup(c, Date.now(), true); if (!total(before)) return panel({ title: 'Cleanup', badge: '✅ Nothing to clean', accent: 0x10b981, ephemeral: true, body: ['> No stale records found.'] });
     if (!(await c.confirm(`Delete ${total(before)} stale records?\n${lines(before).replaceAll('> ', '')}`))) return;
     const size = c.store.approxBytes(), r = runCleanup(c); c.store.flush();
-    return panel({ title: 'Cleanup done', badge: `${total(r)} records removed`, accent: 0x57f287, ephemeral: true, body: [lines(r), `-# Saved data: ${mb(size)} → ${mb(c.store.approxBytes())}`] });
+    return panel({ title: 'Cleanup done', badge: `${total(r)} records removed`, accent: 0x10b981, ephemeral: true, body: [lines(r), `-# Saved data: ${mb(size)} → ${mb(c.store.approxBytes())}`] });
   },
   async 'botstats.botstats'(c) {
     const cl = c.client, m = process.memoryUsage(), bytes = c.store.approxBytes(), off = (c.store.get<any>('cfg:cfg', c.guild.id)?.disabled ?? []).length;
     const members = cl.guilds.cache.reduce((n, g) => n + g.memberCount, 0);
-    return panel({ title: 'Bot stats', accent: 0x5865f2, ephemeral: true, body: [
+    return panel({ title: 'Bot stats', accent: COLOR[toneFor(m.rss / 1048576 / RAM_BUDGET_MB)], ephemeral: true, body: [
       rows([['Servers', cl.guilds.cache.size.toLocaleString()], ['Members (all servers)', members.toLocaleString()], ['Modules', `${MODULE_NAMES.length} total · ${off} disabled here`], ['Uptime', uptime(process.uptime())], ['Latency', `${cl.ws.ping} ms`]]),
-      rows([['RAM', `${mb(m.rss)} (heap ${mb(m.heapUsed)})`], ['Cached', `${cl.channels.cache.size} channels · ${cl.users.cache.size} users`], ['Storage', `${c.store.backend} · ${mb(bytes)} (${((bytes / 1048576 / DB_BUDGET_MB) * 100).toFixed(2)}% of ${DB_BUDGET_MB} MB)`], ['Runtime', `Node ${process.version} · discord.js ${djsVersion}`]]),
+      rows([['RAM', bar(m.rss / 1048576, RAM_BUDGET_MB, 8, `${mb(m.rss)} / ${RAM_BUDGET_MB} MB`)], ['Heap', mb(m.heapUsed)], ['Cached', `${cl.channels.cache.size} channels · ${cl.users.cache.size} users`], ['Storage', `${c.store.backend}\n${bar(bytes / 1048576, DB_BUDGET_MB, 8, `${mb(bytes)} / ${DB_BUDGET_MB} MB`)}`], ['Runtime', `Node ${process.version} · discord.js ${djsVersion}`]]),
     ] });
   },
 };

@@ -1,3 +1,4 @@
+import { COLOR } from '../src/ui/theme.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Collection } from 'discord.js';
@@ -191,7 +192,7 @@ test('giveaway eligibility, bypass role, maxEntries, pause/resume, edit & coin r
   });
   assert.equal(editedRes.ok, true);
   assert.equal(s.get<Gw>('giveaway', 'gw1')!.prize, 'Super VIP Pass');
-  assert.equal(s.get<Gw>('giveaway', 'gw1')!.accentColor, 0x57f287);
+  assert.equal(s.get<Gw>('giveaway', 'gw1')!.accentColor, COLOR.success); // 'emerald' is the palette's success green
 
   // Cancel refunds entryCost (50 coins) back to u1
   await giveawayH['giveaway.cancel']({

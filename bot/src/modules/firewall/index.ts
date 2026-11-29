@@ -9,7 +9,7 @@ export type BotMode = 'allow' | 'quarantine' | 'ban';
 export interface FirewallCfg { webhooks: boolean; bot: BotMode }
 export const BOT_MODES: BotMode[] = ['allow', 'quarantine', 'ban'];
 export const cfgOf = (s: any, gid: string): FirewallCfg => ({ webhooks: false, bot: 'allow', ...(s.get('cfg:firewall', gid) ?? {}) });
-const card = (c: FirewallCfg) => panel({ title: 'Webhook & bot firewall', badge: c.webhooks || c.bot !== 'allow' ? STATUS.on : STATUS.off, accent: c.webhooks || c.bot !== 'allow' ? 0x57f287 : 0x747f8d, ephemeral: true,
+const card = (c: FirewallCfg) => panel({ title: 'Webhook & bot firewall', badge: c.webhooks || c.bot !== 'allow' ? STATUS.on : STATUS.off, accent: c.webhooks || c.bot !== 'allow' ? 0x10b981 : 0x1e1f22, ephemeral: true,
   body: [rows([['Webhook guard', c.webhooks ? 'on: unauthorized webhooks are deleted at once' : 'off'], ['Bot guard', c.bot === 'allow' ? 'allow (anti-nuke rules still apply)' : `${c.bot}: unapproved bots and the member who added them`]]), '> Trusted: the owner, Extra Owners and anti-nuke-whitelisted members. Approve a bot first with `/antinuke approvebot`.'] });
 
 export const H: Record<string, Handler> = {

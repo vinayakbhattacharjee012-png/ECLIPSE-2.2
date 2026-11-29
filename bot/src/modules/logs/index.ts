@@ -21,11 +21,11 @@ import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { botNeeds } from '../util.ts';
 
 export const LOG_CATEGORIES: { key: LogCategory; label: string; channelName: string; desc: string; accent: number }[] = [
-  { key: 'moderation', label: 'Moderation', channelName: 'mod-logs', desc: 'Bans, kicks, timeouts, warns, jails & purges', accent: 0xed4245 },
-  { key: 'messages', label: 'Messages', channelName: 'message-logs', desc: 'Message edits, deletes & bulk purges', accent: 0x5865f2 },
-  { key: 'members', label: 'Members', channelName: 'member-logs', desc: 'Joins, leaves, nicknames, roles & giveaways', accent: 0x57f287 },
-  { key: 'server', label: 'Server & Channels', channelName: 'server-logs', desc: 'Channel, role, voice & server structure updates', accent: 0xfee75c },
-  { key: 'security', label: 'Security & Anti-Nuke', channelName: 'security-logs', desc: 'Anti-nuke, anti-raid, invites, webhooks & denies', accent: 0xe67e22 },
+  { key: 'moderation', label: 'Moderation', channelName: 'mod-logs', desc: 'Bans, kicks, timeouts, warns, jails & purges', accent: 0xef4444 },
+  { key: 'messages', label: 'Messages', channelName: 'message-logs', desc: 'Message edits, deletes & bulk purges', accent: 0x6366f1 },
+  { key: 'members', label: 'Members', channelName: 'member-logs', desc: 'Joins, leaves, nicknames, roles & giveaways', accent: 0x10b981 },
+  { key: 'server', label: 'Server & Channels', channelName: 'server-logs', desc: 'Channel, role, voice & server structure updates', accent: 0xf59e0b },
+  { key: 'security', label: 'Security & Anti-Nuke', channelName: 'security-logs', desc: 'Anti-nuke, anti-raid, invites, webhooks & denies', accent: 0xf59e0b },
 ];
 
 const CAT_MAP = Object.fromEntries(LOG_CATEGORIES.map((c) => [c.key, c])) as Record<LogCategory, (typeof LOG_CATEGORIES)[number]>;
@@ -323,7 +323,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: '5-Category Logs Ready',
       badge: `Created ${res.created} new channel(s) · Segregated Mode Active`,
-      accent: 0x57f287,
+      accent: 0x10b981,
       icon: 'radar',
       ephemeral: true,
       body: [
@@ -428,7 +428,7 @@ export const hook: Module['hook'] = (d) => {
     if (m.attachments?.size) {
       fields.push(['Attachments', [...m.attachments.values()].slice(0, 5).map((a) => a.name ?? 'file').join(', ')]);
     }
-    void emitLog(d, m.guild, 'messages', '🗑️ Message Deleted', fields, 0xed4245);
+    void emitLog(d, m.guild, 'messages', '🗑️ Message Deleted', fields, 0xef4444);
   });
 
   c.on('messageDeleteBulk', (msgs, ch) => {
@@ -439,7 +439,7 @@ export const hook: Module['hook'] = (d) => {
     void emitLog(d, guild, 'messages', '🧹 Bulk Message Delete', [
       ['Channel', `<#${ch.id}>`],
       ['Messages Deleted', msgs.size],
-    ], 0xed4245);
+    ], 0xef4444);
   });
 
   c.on('messageUpdate', (oldM, newM) => {
@@ -454,7 +454,7 @@ export const hook: Module['hook'] = (d) => {
       ['Before', (oldM.content || '_uncached_').slice(0, 350)],
       ['After', (newM.content || '_empty_').slice(0, 350)],
       ...(newM.url ? [['Jump', `[View Message](${newM.url})`] as [string, string]] : []),
-    ], 0x5865f2);
+    ], 0x6366f1);
   });
 
   c.on('guildMemberAdd', (m) => {
@@ -465,7 +465,7 @@ export const hook: Module['hook'] = (d) => {
       ['Account Age', `${ageDays} day(s)${ageDays < 3 ? ' ⚠️ New account' : ''}`],
       ['Member Count', m.guild.memberCount],
     ];
-    void emitLog(d, m.guild, 'members', '📥 Member Joined', fields, ageDays < 3 ? 0xfee75c : 0x57f287);
+    void emitLog(d, m.guild, 'members', '📥 Member Joined', fields, ageDays < 3 ? 0xf59e0b : 0x10b981);
   });
 
   c.on('guildMemberRemove', async (m) => {
@@ -480,7 +480,7 @@ export const hook: Module['hook'] = (d) => {
         ['Staff Actor', `${kickAudit.executorTag} (<@${kickAudit.executorId}>)`],
         ['Reason', kickAudit.reason ?? 'No reason provided'],
         ['Member Count', m.guild.memberCount],
-      ], 0xe67e22);
+      ], 0xf59e0b);
       return;
     }
     const fields: [string, string | number][] = [
@@ -488,7 +488,7 @@ export const hook: Module['hook'] = (d) => {
       ['Member Count', m.guild.memberCount],
     ];
     if (rolesList) fields.push(['Previous Roles', rolesList.slice(0, 350)]);
-    await emitLog(d, m.guild, 'members', '📤 Member Left', fields, 0xe67e22);
+    await emitLog(d, m.guild, 'members', '📤 Member Left', fields, 0xf59e0b);
   });
 
   c.on('guildMemberUpdate', async (oldM, newM) => {
@@ -514,7 +514,7 @@ export const hook: Module['hook'] = (d) => {
           ...(isActive ? [['Expires', `<t:${Math.floor(newTimeout / 1000)}:R>`] as [string, string]] : []),
           ...(actor?.reason ? [['Reason', actor.reason] as [string, string]] : []),
         ],
-        isActive ? 0xfee75c : 0x57f287,
+        isActive ? 0xf59e0b : 0x10b981,
       );
     }
 
@@ -527,7 +527,7 @@ export const hook: Module['hook'] = (d) => {
     if (nickChanged) fields.push(['Nickname', `${oldM.nickname ?? '_none_'} → ${newM.nickname ?? '_none_'}`]);
     if (added.size) fields.push(['Roles Added', [...added.values()].map((r) => `<@&${r.id}>`).join(', ').slice(0, 400)]);
     if (removed.size) fields.push(['Roles Removed', [...removed.values()].map((r) => `<@&${r.id}>`).join(', ').slice(0, 400)]);
-    void emitLog(d, newM.guild, 'members', '🪪 Member Updated', fields, 0x5865f2);
+    void emitLog(d, newM.guild, 'members', '🪪 Member Updated', fields, 0x6366f1);
   });
 
   c.on('channelCreate', async (ch) => {
@@ -537,7 +537,7 @@ export const hook: Module['hook'] = (d) => {
       ['Channel', `<#${ch.id}> (#${ch.name})`],
       ['Type', ChannelType[ch.type] ?? String(ch.type)],
       ...(actor ? [['Created By', `${actor.executorTag} (<@${actor.executorId}>)`] as [string, string]] : []),
-    ], 0x57f287);
+    ], 0x10b981);
   });
 
   c.on('channelDelete', async (ch) => {
@@ -547,7 +547,7 @@ export const hook: Module['hook'] = (d) => {
       ['Channel', `#${ch.name} (${ch.id})`],
       ['Type', ChannelType[ch.type] ?? String(ch.type)],
       ...(actor ? [['Deleted By', `${actor.executorTag} (<@${actor.executorId}>)`] as [string, string]] : []),
-    ], 0xed4245);
+    ], 0xef4444);
   });
 
   c.on('channelUpdate', async (oldCh, newCh) => {
@@ -565,7 +565,7 @@ export const hook: Module['hook'] = (d) => {
       ['Channel', `<#${newCh.id}>`],
       ['Changes', changes.join(' · ').slice(0, 400)],
       ...(actor ? [['Updated By', `${actor.executorTag} (<@${actor.executorId}>)`] as [string, string]] : []),
-    ], 0xfee75c);
+    ], 0xf59e0b);
   });
 
   c.on('roleCreate', async (r) => {
@@ -575,7 +575,7 @@ export const hook: Module['hook'] = (d) => {
       ['Role', `<@&${r.id}> (${r.name})`],
       ['Color', r.hexColor],
       ...(actor ? [['Created By', `${actor.executorTag} (<@${actor.executorId}>)`] as [string, string]] : []),
-    ], 0x57f287);
+    ], 0x10b981);
   });
 
   c.on('roleDelete', async (r) => {
@@ -584,7 +584,7 @@ export const hook: Module['hook'] = (d) => {
     await emitLog(d, r.guild, 'server', '🗑️ Role Deleted', [
       ['Role', `${r.name} (${r.id})`],
       ...(actor ? [['Deleted By', `${actor.executorTag} (<@${actor.executorId}>)`] as [string, string]] : []),
-    ], 0xed4245);
+    ], 0xef4444);
   });
 
   c.on('roleUpdate', async (oldR, newR) => {
@@ -600,7 +600,7 @@ export const hook: Module['hook'] = (d) => {
       ['Role', `<@&${newR.id}>`],
       ['Changes', diffs.join(' · ').slice(0, 400)],
       ...(actor ? [['Updated By', `${actor.executorTag} (<@${actor.executorId}>)`] as [string, string]] : []),
-    ], 0xfee75c);
+    ], 0xf59e0b);
   });
 
   c.on('voiceStateUpdate', (oldS, newS) => {
@@ -612,11 +612,11 @@ export const hook: Module['hook'] = (d) => {
     if (isIgnoredCh(cfg, oldS.channelId) && isIgnoredCh(cfg, newS.channelId)) return;
     const who = newS.member ? `${newS.member.user.tag} (<@${newS.id}>)` : `<@${newS.id}>`;
     if (!oldS.channelId && newS.channelId) {
-      void emitLog(d, guild, 'server', '🔊 Joined Voice', [['Member', who], ['Channel', `<#${newS.channelId}>`]], 0x57f287);
+      void emitLog(d, guild, 'server', '🔊 Joined Voice', [['Member', who], ['Channel', `<#${newS.channelId}>`]], 0x10b981);
     } else if (oldS.channelId && !newS.channelId) {
-      void emitLog(d, guild, 'server', '🔇 Left Voice', [['Member', who], ['Channel', `<#${oldS.channelId}>`]], 0xe67e22);
+      void emitLog(d, guild, 'server', '🔇 Left Voice', [['Member', who], ['Channel', `<#${oldS.channelId}>`]], 0xf59e0b);
     } else if (oldS.channelId && newS.channelId) {
-      void emitLog(d, guild, 'server', '🔁 Moved Voice', [['Member', who], ['From', `<#${oldS.channelId}>`], ['To', `<#${newS.channelId}>`]], 0x5865f2);
+      void emitLog(d, guild, 'server', '🔁 Moved Voice', [['Member', who], ['From', `<#${oldS.channelId}>`], ['To', `<#${newS.channelId}>`]], 0x6366f1);
     }
   });
 
@@ -628,14 +628,14 @@ export const hook: Module['hook'] = (d) => {
       ['Channel', inv.channelId ? `<#${inv.channelId}>` : 'Unknown'],
       ['Creator', inv.inviter ? `${inv.inviter.tag} (<@${inv.inviter.id}>)` : 'Unknown'],
       ['Max Uses', inv.maxUses ? String(inv.maxUses) : 'Unlimited'],
-    ], 0xe67e22);
+    ], 0xf59e0b);
   });
 
   c.on('webhooksUpdate', (ch) => {
     if (!('guild' in ch) || !ch.guild || !activeCfg(ch.guild.id)) return;
     void emitLog(d, ch.guild, 'security', '🪝 Webhooks Updated', [
       ['Channel', `<#${ch.id}>`],
-    ], 0xe67e22);
+    ], 0xf59e0b);
   });
 
   c.on('guildBanAdd', async (b) => {
@@ -645,7 +645,7 @@ export const hook: Module['hook'] = (d) => {
       ['User', `${b.user.tag} (<@${b.user.id}>)`],
       ['Staff Actor', actor ? `${actor.executorTag} (<@${actor.executorId}>)` : 'Unknown'],
       ['Reason', b.reason ?? actor?.reason ?? 'No reason provided'],
-    ], 0xed4245);
+    ], 0xef4444);
   });
 
   c.on('guildBanRemove', async (b) => {
@@ -654,6 +654,6 @@ export const hook: Module['hook'] = (d) => {
     await emitLog(d, b.guild, 'moderation', '🔓 Member Unbanned', [
       ['User', `${b.user.tag} (<@${b.user.id}>)`],
       ['Staff Actor', actor ? `${actor.executorTag} (<@${actor.executorId}>)` : 'Unknown'],
-    ], 0x57f287);
+    ], 0x10b981);
   });
 };

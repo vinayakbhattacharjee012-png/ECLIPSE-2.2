@@ -19,9 +19,9 @@ export const MAX_TRIES = 3, COOLDOWN_MS = 5 * 60_000, CHALLENGE_TTL = 5 * 60_000
 
 /** Three ready-made setups. An explicit option always wins over the level's default. */
 export const LEVELS = {
-  1: { name: 'Basic', mode: 'button', difficulty: 'easy', failure: 'silent', minAgeDays: 0, color: 0x57f287, blurb: 'One click. Stops drive-by joins.' },
-  2: { name: 'Standard', mode: 'hybrid', difficulty: 'medium', failure: 'cooldown', minAgeDays: 7, color: 0xfee75c, blurb: 'Older accounts pass; new accounts solve a puzzle.' },
-  3: { name: 'Strict', mode: 'captcha', difficulty: 'hard', failure: 'quarantine', minAgeDays: 0, color: 0xed4245, blurb: 'Everyone solves a hard puzzle. Failures are quarantined.' },
+  1: { name: 'Basic', mode: 'button', difficulty: 'easy', failure: 'silent', minAgeDays: 0, color: 0x10b981, blurb: 'One click. Stops drive-by joins.' },
+  2: { name: 'Standard', mode: 'hybrid', difficulty: 'medium', failure: 'cooldown', minAgeDays: 7, color: 0xf59e0b, blurb: 'Older accounts pass; new accounts solve a puzzle.' },
+  3: { name: 'Strict', mode: 'captcha', difficulty: 'hard', failure: 'quarantine', minAgeDays: 0, color: 0xef4444, blurb: 'Everyone solves a hard puzzle. Failures are quarantined.' },
 } as const;
 export type Level = keyof typeof LEVELS;
 export const isLevel = (n: unknown): n is Level => n === 1 || n === 2 || n === 3;

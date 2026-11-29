@@ -5,7 +5,7 @@ import { GUARDS } from '../modules/security/engine.ts';
 const range = (a: number, b: number, step = 1) => Array.from({ length: Math.floor((b - a) / step) + 1 }, (_, i) => a + i * step);
 const REASONS = ['spam', 'harassment', 'raid', 'nsfw', 'advertising', 'toxicity', 'scam', 'impersonation', 'ban-evasion', 'off-topic', 'threats', 'other'];
 const SEVERITY = range(1, 5), DAYS = range(0, 7), MIN = range(1, 1440), HOURS = range(1, 720);
-const BET = range(1, 1000), RULES = ['spam', 'duplicates', 'mentions', 'invites', 'caps', 'zalgo', 'emoji', 'profanity'];
+const BET = range(1, 1000), RULES = ['spam', 'duplicates', 'mentions', 'invites', 'links', 'lines', 'stretch', 'caps', 'zalgo', 'emoji', 'profanity'];
 const DIFF = ['easy', 'medium', 'hard'];
 const LOG_CATS = ['moderation', 'messages', 'members', 'server', 'security'];
 const CATS = ['general', 'science', 'history', 'geography', 'tech', 'games', 'anime', 'music'];
@@ -34,6 +34,8 @@ d('moderation', 'mod', 'unlock', 'Unlock a channel', { p: 'ManageChannels', risk
 d('automod', 'automod', 'rule', 'Enable/disable a rule and set its threshold', { p: 'ManageGuild', o: 'rule:s!,enabled:b,threshold:i,action:s', ax: axis({ rule: RULES, enabled: [true, false], threshold: range(1, 50), action: ['delete', 'warn', 'timeout', 'kick'] }) });
 d('automod', 'automod', 'status', 'Show automod config', { p: 'ManageGuild' });
 d('automod', 'automod', 'escalate', 'Strike counts that trigger timeout/kick/ban', { p: 'ManageGuild', o: 'timeout_at:i!,kick_at:i!,ban_at:i!', ax: axis({ timeout_at: range(1, 10), kick_at: range(2, 15), ban_at: range(3, 20) }) });
+d('automod', 'automod', 'exempt', 'Exempt a channel/role from automod', { p: 'ManageGuild', o: 'channel:c,role:r,remove:b' });
+d('automod', 'automod', 'config', 'Timeout length, notices and allowed link domains', { p: 'ManageGuild', o: 'timeout_minutes:i,notify:b,domain:s,remove:b', ax: axis({ timeout_minutes: [1, 5, 10, 30, 60, 1440], notify: [true, false] }) });
 d('automod', 'automod', 'strikes', 'Show a user’s strikes', { p: 'ModerateMembers', o: 'user:u!' });
 d('automod', 'automod', 'clearstrikes', 'Clear a user’s strikes', { p: 'ModerateMembers', risk: true, o: 'user:u!' });
 d('automod', 'automod', 'wordadd', 'Add a profanity word', { p: 'ManageGuild', o: 'word:s!' });
@@ -88,7 +90,7 @@ d('backups', 'backup', 'auto', 'Auto-backup interval in hours (0 = off)', { t: 1
 d('backups', 'backup', 'delete', 'Delete a snapshot', { t: 1, risk: true, o: 'id:i!' });
 d('afk', 'afk', 'set', 'Go AFK (mentions are logged and summarised)', { cd: 5000, o: 'reason:s' });
 d('afk', 'afk', 'clear', 'Clear someone else’s AFK', { g: 3, o: 'user:u!' });
-d('giveaways', 'giveaway', 'start', 'Start a giveaway', { g: 2, risk: true, o: 'prize:s!,duration:s!,winners:i,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,min_coins:i,entry_cost:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,claim_channel:c,channel:c,host:u,sponsor:s,description:s,accent_color:s,image_url:s,ping_role:r,dm_winner:b', ax: axis({ duration: ['10m', '30m', '1h', '3h', '6h', '12h', '1d', '3d', '1w'], winners: range(1, 10), min_level: [0, 1, 5, 10, 20, 30], bonus_entries: [1, 2, 3, 5], claim_hours: [0, 6, 24, 48, 72] }) });
+d('giveaways', 'giveaway', 'start', 'Start a giveaway', { g: 2, risk: true, o: 'prize:s!,duration:s!,winners:i,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,claim_channel:c,channel:c,host:u,sponsor:s,description:s,accent_color:s,image_url:s,ping_role:r,dm_winner:b', ax: axis({ duration: ['10m', '30m', '1h', '3h', '6h', '12h', '1d', '3d', '1w'], winners: range(1, 10), min_level: [0, 1, 5, 10, 20, 30], bonus_entries: [1, 2, 3, 5], claim_hours: [0, 6, 24, 48, 72] }) });
 d('giveaways', 'giveaway', 'edit', 'Edit an active or paused giveaway', { g: 2, risk: true, o: 'message_id:s!,prize:s,add_time:s,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,accent_color:s' });
 d('giveaways', 'giveaway', 'pause', 'Pause or resume an active giveaway', { g: 2, risk: true, o: 'message_id:s!,paused:b' });
 d('giveaways', 'giveaway', 'end', 'End a giveaway now', { g: 2, risk: true, o: 'message_id:s!' });
@@ -223,7 +225,7 @@ d('core', 'eclipse', 'module', 'Enable/disable a module for this server', { p: '
 d('core', 'eclipse', 'bundle', 'List or apply preset bundles', { p: 'ManageGuild', risk: true, o: 'name:s,apply:b' });
 d('prefix', 'prefix', 'set', 'Change the server command prefix', { p: 'ManageGuild', g: 1, risk: true, o: 'prefix:s!' });
 d('prefix', 'prefix', 'show', 'Show the current server command prefix');
-d('core', 'help', 'help', 'Show prefix & slash command help', { o: 'command:s' });
+d('help', 'help', 'help', 'Show prefix & slash command help', { o: 'command:s' });
 
 // ── security & server-management additions ───────────────────────────────────
 d('honeypot', 'honeypot', 'setup', 'Make a channel a trap: anyone who posts is punished', { t: 1, risk: true, e: true, o: 'channel:c!' });

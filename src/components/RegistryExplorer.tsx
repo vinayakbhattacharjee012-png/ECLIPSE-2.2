@@ -47,25 +47,25 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
   const moduleEntries = catalog ? Object.entries(catalog.perModule).sort((a, b) => b[1] - a[1]) : [];
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-slate-100">
+    <section className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-5 border-b border-white/[0.06]">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900">Feature Registry & Slash Commands</h2>
-          <p className="mt-1 text-sm text-slate-600">
+          <h2 className="text-lg font-semibold text-slate-100">Feature Registry & Slash Commands</h2>
+          <p className="mt-1 text-sm text-slate-400">
             {catalog
               ? `${catalog.totalEntries.toLocaleString()} indexed preset entries across ${catalog.baseHandlers} handlers and ${catalog.commandCount} Discord commands.`
               : 'Loading Eclipse command registry...'}
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg shrink-0">
+        <div className="flex items-center gap-1 p-1 bg-white/[0.06] rounded-lg shrink-0">
           <button
             type="button"
             onClick={() => setViewMode('entries')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               viewMode === 'entries'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white/[0.04] backdrop-blur-xl text-slate-100 shadow-sm'
+                : 'text-slate-400 hover:text-slate-900'
             }`}
           >
             Indexed Entries
@@ -75,8 +75,8 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
             onClick={() => setViewMode('commands')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               viewMode === 'commands'
-                ? 'bg-white text-slate-900 shadow-sm'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white/[0.04] backdrop-blur-xl text-slate-100 shadow-sm'
+                : 'text-slate-400 hover:text-slate-900'
             }`}
           >
             Discord Commands ({catalog?.commandCount ?? 30})
@@ -98,7 +98,7 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by module, command, or preset parameter (e.g. tempban advertising 718)"
                 aria-label="Search Eclipse feature registry"
-                className="w-full pl-10 pr-4 py-2.5 text-sm bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                className="w-full pl-10 pr-4 py-2.5 text-sm bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
               />
             </div>
           </div>
@@ -110,8 +110,8 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
                 onClick={() => setSelectedModule('all')}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   selectedModule === 'all'
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    ? 'bg-indigo-500 text-white'
+                    : 'bg-white/[0.06] text-slate-300 hover:bg-slate-200'
                 }`}
               >
                 All Modules
@@ -123,8 +123,8 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
                   onClick={() => setSelectedModule(mod)}
                   className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     selectedModule === mod
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      ? 'bg-indigo-500 text-white'
+                      : 'bg-white/[0.06] text-slate-300 hover:bg-slate-200'
                   }`}
                 >
                   {mod} <span className="opacity-70 tabular-nums">({count.toLocaleString()})</span>
@@ -134,15 +134,15 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
           )}
 
           {error && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-4 py-3">
+            <div className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3">
               {error}
             </div>
           )}
 
-          <div className="overflow-x-auto border border-slate-200 rounded-lg">
+          <div className="overflow-x-auto border border-white/[0.08] rounded-lg">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+                <tr className="bg-transparent border-b border-white/[0.08] text-xs font-medium text-slate-400">
                   <th className="py-2.5 px-3.5 w-20 text-right tabular-nums">ID</th>
                   <th className="py-2.5 px-3.5">Entry Key</th>
                   <th className="py-2.5 px-3.5">Description</th>
@@ -154,47 +154,47 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
                   Array.from({ length: 6 }).map((_, idx) => (
                     <tr key={idx} className="h-10">
                       <td className="px-3.5 py-2.5">
-                        <div className="h-3.5 bg-slate-100 rounded w-12 ml-auto animate-pulse" />
+                        <div className="h-3.5 bg-white/[0.06] rounded w-12 ml-auto animate-pulse" />
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <div className="h-3.5 bg-slate-100 rounded w-56 animate-pulse" />
+                        <div className="h-3.5 bg-white/[0.06] rounded w-56 animate-pulse" />
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <div className="h-3.5 bg-slate-100 rounded w-64 animate-pulse" />
+                        <div className="h-3.5 bg-white/[0.06] rounded w-64 animate-pulse" />
                       </td>
                       <td className="px-3.5 py-2.5">
-                        <div className="h-3.5 bg-slate-100 rounded w-12 ml-auto animate-pulse" />
+                        <div className="h-3.5 bg-white/[0.06] rounded w-12 ml-auto animate-pulse" />
                       </td>
                     </tr>
                   ))
                 ) : items.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-8 px-4 text-center text-sm text-slate-500">
+                    <td colSpan={4} className="py-8 px-4 text-center text-sm text-slate-400">
                       No registry entries matched that filter. Try clearing the search term or choosing another module.
                     </td>
                   </tr>
                 ) : (
                   items.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
-                      <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-500 tabular-nums">
+                    <tr key={item.id} className="hover:bg-white/[0.06]/80 transition-colors">
+                      <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-400 tabular-nums">
                         #{item.id}
                       </td>
                       <td className="py-2.5 px-3.5">
-                        <div className="font-mono text-xs text-slate-900 break-all">{item.name}</div>
-                        <div className="mt-0.5 text-xs text-slate-500">
+                        <div className="font-mono text-xs text-slate-100 break-all">{item.name}</div>
+                        <div className="mt-0.5 text-xs text-slate-400">
                           {item.module}
                           <span aria-hidden="true"> · </span>
                           {item.path}
                           {item.risk && (
                             <>
                               <span aria-hidden="true"> · </span>
-                              <span className="text-amber-700">consequential</span>
+                              <span className="text-amber-400">consequential</span>
                             </>
                           )}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3.5 text-slate-700 text-xs">{item.desc}</td>
-                      <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-3.5 text-slate-300 text-xs">{item.desc}</td>
+                      <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-400 tabular-nums whitespace-nowrap">
                         {(item.cooldownMs / 1000).toFixed(1)}s
                       </td>
                     </tr>
@@ -205,10 +205,10 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
           </div>
         </div>
       ) : (
-        <div className="mt-5 overflow-x-auto border border-slate-200 rounded-lg">
+        <div className="mt-5 overflow-x-auto border border-white/[0.08] rounded-lg">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+              <tr className="bg-transparent border-b border-white/[0.08] text-xs font-medium text-slate-400">
                 <th className="py-2.5 px-3.5">Command</th>
                 <th className="py-2.5 px-3.5">Description</th>
                 <th className="py-2.5 px-3.5 text-right tabular-nums">Subcommands</th>
@@ -216,12 +216,12 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {(catalog?.commands ?? []).map((cmd) => (
-                <tr key={cmd.name} className="hover:bg-slate-50/80 transition-colors">
-                  <td className="py-2.5 px-3.5 font-mono text-xs font-medium text-slate-900 whitespace-nowrap">
+                <tr key={cmd.name} className="hover:bg-white/[0.06]/80 transition-colors">
+                  <td className="py-2.5 px-3.5 font-mono text-xs font-medium text-slate-100 whitespace-nowrap">
                     /{cmd.name}
                   </td>
-                  <td className="py-2.5 px-3.5 text-xs text-slate-700">{cmd.description}</td>
-                  <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-600 tabular-nums">
+                  <td className="py-2.5 px-3.5 text-xs text-slate-300">{cmd.description}</td>
+                  <td className="py-2.5 px-3.5 text-right font-mono text-xs text-slate-400 tabular-nums">
                     {cmd.subcommandCount}
                   </td>
                 </tr>

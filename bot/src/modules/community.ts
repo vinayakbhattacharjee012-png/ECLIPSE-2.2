@@ -1,22 +1,37 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
+import { bar, BADGE, brandEmbed, inlineFields } from '../ui/theme.ts';
+import { armedBar, toggleStates } from './security/controlcenter.ts';
+import { staffTier, TIER_NAMES } from './staff/tiers.ts';
+import { activePoints, renderWarningsPanel, warnMax } from './warnings.ts';
 
 const ts = (d?: Date | number | null) => (d ? `<t:${Math.floor(+d / 1000)}:R>` : 'n/a');
 const roleIds = (s: string) => [...new Set([...s.matchAll(/<@&(\d+)>/g)].map((m) => m[1]))].slice(0, 25);
 
 export const H: Record<string, Handler> = {
   async server(c) {
-    const g = c.guild; await g.members.fetch().catch(() => {});
-    return { embeds: [card(g.name, `**Owner:** <@${g.ownerId}>\n**Members:** ${g.memberCount}\n**Channels:** ${g.channels.cache.size} · **Roles:** ${g.roles.cache.size}\n**Boost tier:** ${g.premiumTier} (${g.premiumSubscriptionCount ?? 0})\n**Created:** ${ts(g.createdAt)}`).setThumbnail(g.iconURL())] };
+    const g = c.guild, sec = armedBar(toggleStates(c.store, g.id)), ch = g.channels.cache, voice = ch.filter((x) => x.isVoiceBased()).size;
+    const e = inlineFields(brandEmbed(g.name, `${BADGE.protected} ${sec}`).setThumbnail(g.iconURL()), [
+      ['Owner', `<@${g.ownerId}>`], ['Members', g.memberCount.toLocaleString()], ['Created', ts(g.createdAt)],
+      ['Channels', `${ch.size - voice} text · ${voice} voice`], ['Roles', g.roles.cache.size], ['Verification', String(g.verificationLevel)],
+      ['Boost level', bar(g.premiumTier, 3, 3, `Tier ${g.premiumTier} · ${g.premiumSubscriptionCount ?? 0} boosts`)]]);
+    return { embeds: [e], allowedMentions: { parse: [] } };
   },
   async user(c) {
-    const u = c.a.user ?? c.actor.user, m = await c.member(u.id);
-    return { embeds: [card(u.tag, `**ID:** ${u.id}\n**Created:** ${ts(u.createdAt)}\n**Joined:** ${ts(m?.joinedAt)}\n**Top role:** ${m?.roles.highest ?? 'n/a'}\n**Roles:** ${m ? m.roles.cache.size - 1 : 0}`).setThumbnail(u.displayAvatarURL({ size: 256 }))], allowedMentions: { parse: [] } };
+    const u = c.a.user ?? c.actor.user, m = await c.member(u.id), gid = c.guild.id;
+    const tier = m ? staffTier(c.store, c.guild, m) : 4, pts = activePoints(c.store, gid, u.id), quar = !!c.store.get('quar', `${gid}:${u.id}`);
+    const e = inlineFields(brandEmbed(u.tag, quar ? BADGE.quarantined : tier <= 3 ? `${BADGE.protected} ${TIER_NAMES[tier]}` : undefined).setThumbnail(u.displayAvatarURL({ size: 256 })), [
+      ['ID', `\`${u.id}\``], ['Created', ts(u.createdAt)], ['Joined', ts(m?.joinedAt)],
+      ['Top role', m ? String(m.roles.highest) : 'n/a'], ['Roles', m ? m.roles.cache.size - 1 : 0], ['Warnings', bar(pts, warnMax(c.store, gid))]]);
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(`community:ui:avatar:${u.id}`).setLabel('Avatar').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId(`community:ui:warns:${u.id}`).setLabel('Warnings').setStyle(ButtonStyle.Secondary));
+    return { embeds: [e], components: [row], allowedMentions: { parse: [] } };
   },
-  async role(c) { const r = c.a.role; return { embeds: [card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || 0x5865f2)] }; },
+  async role(c) { const r = c.a.role; return { embeds: [card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || 0x6366f1)] }; },
   async avatar(c) { const u = c.a.user ?? c.actor.user; return { embeds: [card(`${u.tag}`).setImage(u.displayAvatarURL({ size: 1024 }))] }; },
   async poll(c) {
     const opts = String(c.a.options).split('|').map((s) => s.trim()).filter(Boolean).slice(0, 5);
@@ -61,7 +76,13 @@ async function toggle(i: any, roleId: string, add?: boolean) {
 }
 
 export const component: Module['component'] = async (i, deps) => {
-  const [, kind, arg] = i.customId.split(':');
+  const [, kind, arg, arg2] = i.customId.split(':');
+  if (kind === 'ui') { // quick actions on /userinfo
+    const u = await i.client.users.fetch(arg2).catch(() => null); if (!u) return void i.reply(eph('That user could not be found.'));
+    if (arg === 'avatar') return void i.reply({ embeds: [brandEmbed(u.tag).setImage(u.displayAvatarURL({ size: 1024 }))], flags: MessageFlags.Ephemeral });
+    if (!i.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) return void i.reply(eph('⛔ Only moderators can view warnings.'));
+    return void i.reply(renderWarningsPanel(deps.store, i.guild, u, true));
+  }
   if (kind === 'rp') return void i.reply(eph(await toggle(i, arg)));
   if (kind === 'rps') {
     const opts: string[] = i.component.options.map((o: any) => o.value);

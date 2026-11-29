@@ -8,7 +8,7 @@ import { attachmentFlag, normalizeDomain, scamReason } from './scan.ts';
 export interface ScamCfg { on: boolean; executables: boolean; whitelist: string[]; timeoutMin: number }
 export const cfgOf = (s: any, gid: string): ScamCfg => ({ on: false, executables: true, whitelist: [], timeoutMin: 10, ...(s.get('cfg:antiscam', gid) ?? {}) });
 const save = (s: any, gid: string, c: ScamCfg) => s.set('cfg:antiscam', gid, c);
-const card = (c: ScamCfg) => panel({ title: 'Anti-scam filter', badge: c.on ? STATUS.on : STATUS.off, accent: c.on ? 0x57f287 : 0x747f8d, ephemeral: true,
+const card = (c: ScamCfg) => panel({ title: 'Anti-scam filter', badge: c.on ? STATUS.on : STATUS.off, accent: c.on ? 0x10b981 : 0x1e1f22, ephemeral: true,
   body: [rows([['Scam & lookalike links', 'blocked'], ['Dangerous attachments', c.executables ? 'blocked (.exe .scr .bat .vbs .msi .ps1 …)' : 'allowed'], ['Punishment', `delete message + timeout ${c.timeoutMin} min`], ['Whitelisted domains', c.whitelist.length ? c.whitelist.slice(0, 15).join(', ') : '—']]), '> Staff and whitelisted members are never filtered.'] });
 
 export const H: Record<string, Handler> = {

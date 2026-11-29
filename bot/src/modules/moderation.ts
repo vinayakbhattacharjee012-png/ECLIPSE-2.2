@@ -1,3 +1,4 @@
+import { embedFor, inlineFields } from '../ui/theme.ts';
 import { ChannelType, MessageFlags, PermissionFlagsBits as P, type GuildTextBasedChannel } from 'discord.js';
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
@@ -22,7 +23,7 @@ async function removal(c: Parameters<Handler>[0], kind: 'ban' | 'kick' | 'softba
     }
   }
   const k = addCase(c.store, c.guild.id, kind, u.id, c.actor.id, reasonOf(c));
-  return { embeds: [card(`Case #${k.n} · ${kind}`, `**User:** ${u.tag} (${u.id})\n**Reason:** ${k.reason}`, 0xed4245)] };
+  return { embeds: [card(`Case #${k.n} · ${kind}`, `**User:** ${u.tag} (${u.id})\n**Reason:** ${k.reason}`, 0xef4444)] };
 }
 
 export const H: Record<string, Handler> = {
@@ -56,7 +57,10 @@ export const H: Record<string, Handler> = {
   },
   async case(c) {
     const k = c.store.get<any>('cases', `${c.guild.id}:${c.a.id}`);
-    return k ? { embeds: [card(`Case #${k.n} · ${k.type}`, `**User:** <@${k.userId}>\n**Mod:** <@${k.modId}>\n**Reason:** ${k.reason}\n<t:${Math.floor(k.ts / 1000)}:F>`)], allowedMentions: { parse: [] } } : 'No such case.';
+    if (!k) return 'No such case.';
+    const tone = /^(ban|kick|softban|tempban|jail)/.test(k.type) ? 'danger' : /^(unban|unmute|release)/.test(k.type) ? 'success' : 'warn';
+    const e = inlineFields(embedFor(tone, `Case #${k.n} · ${String(k.type).toUpperCase()}`, `**Reason**\n${String(k.reason).slice(0, 900)}`), [['User', `<@${k.userId}>`], ['Moderator', `<@${k.modId}>`], ['When', `<t:${Math.floor(k.ts / 1000)}:R>`]]);
+    return { embeds: [e], allowedMentions: { parse: [] } };
   },
   async purge(c) {
     const need = botNeeds(c, P.ManageMessages); if (need) return need;

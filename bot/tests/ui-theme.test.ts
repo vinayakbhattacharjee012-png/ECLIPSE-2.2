@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { ButtonStyle } from 'discord.js';
+import { Store } from '../src/storage/store.ts';
+import { catalog } from '../src/registry/defs.ts';
+import { CATS, PER_PAGE, catById, categoryOf, helpView, inviteUrl, pagesFor, rootsIn, supportUrl } from '../src/modules/help/index.ts';
+import { TOGGLES, applyToggle, armedBar, armedCount, toggleRows, toggleStates } from '../src/modules/security/controlcenter.ts';
+import { render } from '../src/modules/security/dashboard.ts';
+import { auditV2, mixesLegacy, STATUS } from '../src/ui/componentsV2.ts';
+import { BADGE, COLOR, bar, brandEmbed, dangerEmbed, footerText, inlineFields, logEmbed, successEmbed, toneFor, warnEmbed } from '../src/ui/theme.ts';
+
+const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []; });
+
+test('Obsidian Eclipse palette, badges and footer are exact', () => {
+  assert.deepEqual(COLOR, { brand: 0x6366f1, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x1e1f22 });
+  assert.deepEqual(Object.values(BADGE), ['🟢 ARMED', '⚫ OFF', '🟡 QUARANTINED', '🔴 LOCKDOWN', '🛡️ PROTECTED', '🟡 ALERT']);
+  assert.equal(footerText(), 'Eclipse Security • v2.0'); assert.equal(STATUS.on, BADGE.armed); assert.equal(STATUS.lock, BADGE.lockdown);
+});
+test('no module defines its own colour: every colour literal in the bot is a palette value', () => {
+  const allowed = new Set(Object.values(COLOR).map((n) => `0x${n.toString(16).padStart(6, '0')}`)), bad: string[] = [];
+  for (const f of walk(new URL('../src', import.meta.url).pathname)) { if (f.endsWith('ui/theme.ts')) continue; for (const m of readFileSync(f, 'utf8').matchAll(/0x[0-9a-fA-F]{6}\b/g)) if (!allowed.has(m[0].toLowerCase())) bad.push(`${f.split('/src/')[1]}: ${m[0]}`); }
+  assert.deepEqual(bad, []);
+});
+test('progress bars: ■■■□□ 3/5, clamped, non-zero always visible', () => {
+  assert.equal(bar(3, 5), '■■■□□ 3/5'); assert.equal(bar(0, 5), '□□□□□ 0/5'); assert.equal(bar(5, 5), '■■■■■ 5/5'); assert.equal(bar(9, 5), '■■■■■ 9/5');
+  assert.equal(bar(1, 1000, 8), '■□□□□□□□ 1/1000'); assert.equal(bar(118, 356, 8, '118 / 356 MB'), '■■■□□□□□ 118 / 356 MB'); assert.equal(bar(-2, 5), '□□□□□ -2/5'); assert.equal(bar(1, 0, 4), '■■■■ 1/0');
+  assert.deepEqual([0.1, 0.7, 0.95].map((r) => toneFor(r)), ['success', 'warn', 'danger']);
+});
+test('embed builders: tone colour, uniform footer + timestamp, safe lengths, rows of three', () => {
+  for (const [mk, c] of [[brandEmbed, COLOR.brand], [successEmbed, COLOR.success], [warnEmbed, COLOR.warn], [dangerEmbed, COLOR.danger], [logEmbed, COLOR.neutral]] as const) {
+    const j = mk('T'.repeat(300), 'D'.repeat(5000)).toJSON(); assert.equal(j.color, c); assert.equal(j.footer?.text, 'Eclipse Security • v2.0'); assert.ok(j.timestamp); assert.equal(j.title!.length, 256); assert.equal(j.description!.length, 4000);
+  }
+  const f = inlineFields(brandEmbed('x'), [['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', '']]).toJSON().fields!;
+  assert.equal(f.length, 6); assert.ok(f.every((x) => x.inline)); assert.equal(f[4].value, '—'); assert.equal(f[5].name, '​');
+});
+
+test('help explorer: every command group sits in exactly one category and every page fits Components V2', () => {
+  const roots = [...new Set(catalog.bases.map((b) => b.root))], seen = CATS.flatMap(rootsIn);
+  assert.deepEqual([...seen].sort(), [...roots].sort()); assert.equal(new Set(seen).size, seen.length);
+  assert.deepEqual(CATS.map((c) => c.label), ['Security & Anti-Nuke', 'Moderation & Cases', 'Verification & Join Gate', 'Tickets & Utility', 'Voice & Engagement']);
+  assert.equal(categoryOf('antinuke').id, 'sec'); assert.equal(categoryOf('verify').id, 'ver'); assert.equal(categoryOf('does-not-exist').id, 'util');
+  for (const cat of CATS) for (let p = 0; p < pagesFor(rootsIn(cat).length); p++) {
+    const v: any = helpView(cat, p, 'e.', { invite: 'https://discord.com/x', support: 'https://discord.gg/y' }), a = auditV2(v.components);
+    assert.deepEqual(a.problems, [], `${cat.id} p${p}: ${a.problems}`); assert.equal(mixesLegacy(v), false);
+    const ids = [...JSON.stringify(v.components.map((c: any) => c.toJSON())).matchAll(/"custom_id":"([^"]+)"/g)].map((m) => m[1]); assert.ok(ids.every((i) => i.length <= 100));
+  }
+});
+test('help explorer: pagination buttons, category select and link row', () => {
+  const sec = catById('sec'), pages = pagesFor(rootsIn(sec).length); assert.ok(pages >= 2, 'security spans several pages'); assert.equal(PER_PAGE, 6);
+  const json = (v: any) => JSON.stringify(v.components.map((c: any) => c.toJSON()));
+  const first = json(helpView(sec, 0, 'e.', {})), mid = json(helpView(sec, 1, 'e.', {})), last = json(helpView(sec, pages - 1, 'e.', {}));
+  assert.match(first, new RegExp(`Page 1/${pages}`)); assert.match(first, /"label":"◀ Prev"[^}]*"disabled":true/); assert.match(mid, /"label":"◀ Prev"(?![^}]*"disabled":true)/); assert.match(last, /"label":"Next ▶"[^}]*"disabled":true/);
+  assert.equal((first.match(/"default":true/g) ?? []).length, 1); assert.equal((first.match(/"value":"(sec|mod|ver|util|eng)"/g) ?? []).length, 5);
+  assert.doesNotMatch(first, /Invite Eclipse|"Support"|"label":"Support"/, 'no link row when nothing is configured');
+  assert.match(json(helpView(sec, 0, 'e.', { invite: 'https://discord.com/oauth2/authorize?x=1', support: 'https://discord.gg/abc' })), /"label":"Support"[^}]*"url":"https:\/\/discord\.gg\/abc"/);
+});
+test('invite link is derived from the public client id, never invented', () => {
+  assert.match(inviteUrl({ clientId: '123456789012345678' }, undefined)!, /^https:\/\/discord\.com\/oauth2\/authorize\?client_id=123456789012345678&permissions=\d+&scope=bot%20applications\.commands$/);
+  assert.equal(inviteUrl({ clientId: '' }, undefined), undefined); assert.equal(inviteUrl({ clientId: 'abc' }, undefined), undefined);
+  assert.equal(inviteUrl({ clientId: '1' }, 'https://example.com/invite'), 'https://example.com/invite'); assert.equal(inviteUrl({}, 'javascript:alert(1)'), undefined);
+  assert.equal(supportUrl('https://discord.gg/x'), 'https://discord.gg/x'); assert.equal(supportUrl('discord.gg/x'), undefined); assert.equal(supportUrl(undefined), undefined);
+});
+
+const guild = (perms: Record<string, boolean> = {}) => ({ id: 'g1', ownerId: 'o', members: { me: { permissions: { has: (p: bigint) => perms.all ?? perms[String(p)] ?? false } } } }) as any;
+test('control center: six toggles, green when ON and grey when OFF, each guarded by what it needs', () => {
+  const s = new Store(null), d = { client: {} as any, store: s }, g = guild({ all: true });
+  assert.deepEqual(TOGGLES.map((t) => t.label), ['Anti-Nuke', 'Join Gate', 'Anti-Scam', 'Honeypot', 'Webhook Guard', 'AutoMod']); assert.equal(armedCount(toggleStates(s, 'g1')), 0);
+  assert.equal(armedBar(toggleStates(s, 'g1')), '□□□□□□ 0/6 armed');
+  for (const k of ['nuke', 'raid', 'scam', 'webhook', 'automod'] as const) assert.equal(applyToggle(d, g, k), null, k);
+  assert.match(applyToggle(d, g, 'honeypot')!, /\/honeypot setup/); s.set('cfg:honeypot', 'g1', { on: false, channel: 'c1', action: 'ban' }); assert.equal(applyToggle(d, g, 'honeypot'), null);
+  const on = toggleStates(s, 'g1'); assert.deepEqual(Object.values(on), [true, true, true, true, true, true]); assert.equal(armedBar(on), '■■■■■■ 6/6 armed');
+  assert.deepEqual(Object.entries(s.get<any>('cfg:automod', 'g1').rules).filter(([, r]: any) => r.on).map(([k]) => k).sort(), ['invites', 'mentions', 'spam'], 'AutoMod ON = the relaxed bundle');
+  const rows = toggleRows(on, 'overview').map((r: any) => r.toJSON().components), flat = rows.flat(); assert.equal(rows.length, 2); assert.equal(flat.length, 6); assert.ok(flat.every((b: any) => b.style === ButtonStyle.Success && /· ON$/.test(b.label)));
+  for (const k of ['nuke', 'raid', 'scam', 'webhook', 'automod', 'honeypot'] as const) assert.equal(applyToggle(d, g, k), null); // everything off again
+  const off = toggleRows(toggleStates(s, 'g1'), 'overview').flatMap((r: any) => r.toJSON().components); assert.ok(off.every((b: any) => b.style === ButtonStyle.Secondary && /· OFF$/.test(b.label))); assert.equal(off[0].custom_id, 'security:tg:nuke:overview');
+  assert.equal(s.get<any>('cfg:automod', 'g1').rules.spam.on, false);
+  const bare = guild({}); assert.match(applyToggle(d, bare, 'scam')!, /Manage Messages/); assert.match(applyToggle(d, bare, 'webhook')!, /Manage Webhooks/);
+});
+test('the overview tab is the Control Center and stays inside Components V2 limits', () => {
+  const s = new Store(null), p: any = render('overview', { store: s }, { id: 'g1', ownerId: 'o' } as any, 0), j = JSON.stringify(p.components.map((c: any) => c.toJSON()));
+  assert.match(j, /Control Center/); assert.equal((j.match(/security:tg:(nuke|raid|scam|honeypot|webhook|automod):overview/g) ?? []).length, 6); assert.match(j, /0\/6 armed|□□□□□□/); assert.deepEqual(auditV2(p.components).problems, []);
+});
+
+import { DEFAULTS, evaluate } from '../src/modules/automod.ts';
+import { GUARDS as G2 } from '../src/modules/security/engine.ts';
+test('new anti-nuke guards exist', () => { for (const k of ['emojiDelete', 'stickerDelete', 'overwrite', 'guildEdit']) assert.ok(G2[k], k); });
+test('automod links/lines/stretch', () => {
+  const c = structuredClone(DEFAULTS); for (const r of ['links', 'lines', 'stretch']) c.rules[r].on = true; c.allow = ['youtube.com'];
+  assert.equal(evaluate('see https://evil.xyz/a', 0, [], c), 'links');
+  assert.equal(evaluate('see https://www.youtube.com/x', 0, [], c), null);
+  assert.equal(evaluate('a\n'.repeat(15), 0, [], c), 'lines');
+  assert.equal(evaluate('nooooooooooooooo', 0, [], c), 'stretch');
+});

@@ -41,9 +41,9 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
 
   if (!sessionToken) {
     return (
-      <section className="bg-white border border-slate-200 rounded-xl p-6">
-        <h2 className="text-lg font-semibold text-slate-900">Runtime Logs & Audit Trail</h2>
-        <p className="mt-1.5 text-sm text-slate-600">
+      <section className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+        <h2 className="text-lg font-semibold text-slate-100">Runtime Logs & Audit Trail</h2>
+        <p className="mt-1.5 text-sm text-slate-400">
           Unlock the Operator Console with your secret key to inspect live Discord gateway logs and consequential command audit records.
         </p>
       </section>
@@ -52,18 +52,18 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
 
   return (
     <div className="space-y-6">
-      <section className="bg-white border border-slate-200 rounded-xl p-6">
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <section className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+        <div className="flex items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Gateway & Runtime Logs</h2>
-            <p className="mt-0.5 text-sm text-slate-600">
+            <h2 className="text-lg font-semibold text-slate-100">Gateway & Runtime Logs</h2>
+            <p className="mt-0.5 text-sm text-slate-400">
               Live output from the Eclipse runtime process on this host.
             </p>
           </div>
           <button
             type="button"
             onClick={onRefreshStatus}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Refresh</span>
@@ -76,7 +76,7 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
           ) : (
             logs.map((entry, idx) => (
               <div key={`${entry.ts}-${idx}`} className="flex items-start gap-3 py-0.5">
-                <span className="text-slate-500 shrink-0 tabular-nums">
+                <span className="text-slate-400 shrink-0 tabular-nums">
                   {new Date(entry.ts).toLocaleTimeString()}
                 </span>
                 <span
@@ -97,11 +97,11 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
         </div>
       </section>
 
-      <section className="bg-white border border-slate-200 rounded-xl p-6">
-        <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100">
+      <section className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+        <div className="flex items-center justify-between gap-4 pb-4 border-b border-white/[0.06]">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Consequential Action Audit</h2>
-            <p className="mt-0.5 text-sm text-slate-600">
+            <h2 className="text-lg font-semibold text-slate-100">Consequential Action Audit</h2>
+            <p className="mt-0.5 text-sm text-slate-400">
               Recorded by Eclipse dispatch before and after privileged moderation, security, or workflow actions.
             </p>
           </div>
@@ -109,7 +109,7 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
             type="button"
             onClick={fetchAudit}
             disabled={auditLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-slate-200 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             <span>{auditLoading ? 'Loading...' : 'Refresh Audit'}</span>
@@ -117,15 +117,15 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
         </div>
 
         {auditError && (
-          <p className="mt-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+          <p className="mt-4 text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3.5 py-2.5">
             {auditError}
           </p>
         )}
 
-        <div className="mt-4 overflow-x-auto border border-slate-200 rounded-lg">
+        <div className="mt-4 overflow-x-auto border border-white/[0.08] rounded-lg">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-medium text-slate-600">
+              <tr className="bg-transparent border-b border-white/[0.08] text-xs font-medium text-slate-400">
                 <th className="py-2.5 px-3.5">Time</th>
                 <th className="py-2.5 px-3.5">Phase</th>
                 <th className="py-2.5 px-3.5">Feature</th>
@@ -136,32 +136,32 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
             <tbody className="divide-y divide-slate-100 text-xs">
               {auditItems.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 px-4 text-center text-slate-500">
+                  <td colSpan={5} className="py-8 px-4 text-center text-slate-400">
                     No consequential command audit events recorded yet. Events appear here once commands run in a Discord server.
                   </td>
                 </tr>
               ) : (
                 auditItems.map((rec, idx) => (
-                  <tr key={`${rec.ts}-${idx}`} className="hover:bg-slate-50/80">
-                    <td className="py-2.5 px-3.5 font-mono text-slate-500 tabular-nums whitespace-nowrap">
+                  <tr key={`${rec.ts}-${idx}`} className="hover:bg-white/[0.06]/80">
+                    <td className="py-2.5 px-3.5 font-mono text-slate-400 tabular-nums whitespace-nowrap">
                       {new Date(rec.ts).toLocaleString()}
                     </td>
                     <td
                       className={`py-2.5 px-3.5 font-mono font-medium whitespace-nowrap ${
                         rec.phase === 'ok'
-                          ? 'text-emerald-700'
+                          ? 'text-emerald-400'
                           : rec.phase === 'fail' || rec.phase === 'deny'
-                            ? 'text-red-700'
-                            : 'text-amber-700'
+                            ? 'text-red-400'
+                            : 'text-amber-400'
                       }`}
                     >
                       {rec.phase}
                     </td>
-                    <td className="py-2.5 px-3.5 font-mono text-slate-900">{rec.feature}</td>
-                    <td className="py-2.5 px-3.5 font-mono text-slate-600 tabular-nums">
+                    <td className="py-2.5 px-3.5 font-mono text-slate-100">{rec.feature}</td>
+                    <td className="py-2.5 px-3.5 font-mono text-slate-400 tabular-nums">
                       {rec.userId} · {rec.guildId}
                     </td>
-                    <td className="py-2.5 px-3.5 text-slate-600 max-w-xs truncate">
+                    <td className="py-2.5 px-3.5 text-slate-400 max-w-xs truncate">
                       {rec.detail || '—'}
                     </td>
                   </tr>

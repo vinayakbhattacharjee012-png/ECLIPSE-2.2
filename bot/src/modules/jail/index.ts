@@ -147,7 +147,7 @@ export async function setupJailSystem(
       guild.roles.cache.find((r) => r.name.toLowerCase() === 'jailed' && !r.managed && !isDangerous(r)) ??
       (await guild.roles.create({
         name: 'jail',
-        color: 0x4f545c,
+        color: 0x1e1f22,
         permissions: [],
         reason: 'Eclipse jail system setup',
       }));
@@ -313,8 +313,8 @@ export async function jailMember(
     ['Saved Roles', savedRoles.length],
     ['Reason', record.reason],
   ];
-  await emitLog(d, guild, 'moderation', '🔒 Member Jailed', logFields, 0xed4245);
-  await postDedicatedJailLog(d, guild, cfg, '🔒 Member Jailed', logFields, 0xed4245);
+  await emitLog(d, guild, 'moderation', '🔒 Member Jailed', logFields, 0xef4444);
+  await postDedicatedJailLog(d, guild, cfg, '🔒 Member Jailed', logFields, 0xef4444);
 
   return { ok: true, record };
 }
@@ -381,8 +381,8 @@ export async function unjailMember(
     ['Roles Restored', `${restorable.length}/${saved.length}`],
     ['Reason', cleanReason],
   ];
-  await emitLog(d, guild, 'moderation', '🔓 Member Unjailed', logFields, 0x57f287);
-  await postDedicatedJailLog(d, guild, cfg, '🔓 Member Unjailed', logFields, 0x57f287);
+  await emitLog(d, guild, 'moderation', '🔓 Member Unjailed', logFields, 0x10b981);
+  await postDedicatedJailLog(d, guild, cfg, '🔓 Member Unjailed', logFields, 0x10b981);
 
   return { ok: true, restored: restorable.length, skipped: saved.length - restorable.length };
 }
@@ -412,7 +412,7 @@ export function renderJailPanel(store: Store, guild: Guild, ephemeral = true) {
   return panel({
     title: 'Jail System Control Panel',
     badge: `${guild.name} · ${inmates.length} Active Inmate(s)`,
-    accent: roleOk && chOk ? 0x5865f2 : 0xfee75c,
+    accent: roleOk && chOk ? 0x6366f1 : 0xf59e0b,
     icon: 'shield',
     ephemeral,
     body: [
@@ -449,7 +449,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Jail System Configured',
       badge: `Synced ${res.synced} channel overwrites`,
-      accent: 0x57f287,
+      accent: 0x10b981,
       icon: 'shield',
       ephemeral: true,
       body: [
@@ -514,8 +514,8 @@ export const H: Record<string, Handler> = {
         ['Staff Actor', `${c.actor.user.tag} (<@${c.actor.id}>)`],
         ['Reason', reason.slice(0, 350)],
       ];
-      await emitLog(c, c.guild, 'moderation', '🔓 Jail Record Cleared', fields, 0x57f287);
-      await postDedicatedJailLog(c, c.guild, cfg, '🔓 Jail Record Cleared', fields, 0x57f287);
+      await emitLog(c, c.guild, 'moderation', '🔓 Jail Record Cleared', fields, 0x10b981);
+      await postDedicatedJailLog(c, c.guild, cfg, '🔓 Jail Record Cleared', fields, 0x10b981);
       return `🔓 Cleared jail record for <@${c.a.user.id}> (user is no longer in server).`;
     }
     const res = await unjailMember(c, c.guild, c.actor.id, m, reason, c.actor.user.tag);
@@ -531,7 +531,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Jailed Members',
       badge: `${list.length} active`,
-      accent: 0xed4245,
+      accent: 0xef4444,
       icon: 'shield',
       ephemeral: true,
       body: [
@@ -551,7 +551,7 @@ export const H: Record<string, Handler> = {
     const hist = c.store.get<JailHistoryItem[]>('jailHist', `${c.guild.id}:${u.id}`) ?? [];
     return panel({
       title: `Jail Status · ${u.tag}`,
-      accent: rec ? 0xed4245 : 0x57f287,
+      accent: rec ? 0xef4444 : 0x10b981,
       icon: 'shield',
       ephemeral: true,
       body: [
@@ -647,7 +647,7 @@ export const hook: Module['hook'] = (d) => {
     void emitLog(d, m.guild, 'security', '🚨 Jail Evasion Blocked', [
       ['Member', `${m.user.tag} (<@${m.id}>)`],
       ['Action', 'Re-applied jail role after rejoin'],
-    ], 0xe67e22);
+    ], 0xf59e0b);
   });
 
   // Anti-tamper: re-apply jail role if manually removed while actively jailed
@@ -666,7 +666,7 @@ export const hook: Module['hook'] = (d) => {
       ['Member', `${newM.user.tag} (<@${newM.id}>)`],
       ['Original Staff', `<@${rec.modId}>`],
       ['Action', 'Re-applied jail role until official unjail'],
-    ], 0xe67e22);
+    ], 0xf59e0b);
   });
 
   // Lock newly created channels automatically for the jail role unless explicitly allowed

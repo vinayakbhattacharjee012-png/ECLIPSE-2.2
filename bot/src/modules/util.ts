@@ -3,9 +3,10 @@ import { checkTarget } from '../core/hierarchy.ts';
 import { outranked, staffTier, TIER_NAMES } from './staff/tiers.ts';
 import type { HCtx } from '../core/types.ts';
 import type { Store } from '../storage/store.ts';
+import { COLOR, footerText } from '../ui/theme.ts';
 
 export const eph = (content: string) => ({ content, flags: MessageFlags.Ephemeral } as const);
-export const card = (title: string, desc = '', color = 0x5865f2) => new EmbedBuilder().setTitle(title).setDescription(desc.slice(0, 4000)).setColor(color);
+export const card = (title: string, desc = '', color: number = COLOR.brand) => new EmbedBuilder().setTitle(title).setDescription(desc.slice(0, 4000)).setColor(color).setFooter({ text: footerText() }).setTimestamp();
 export const fmtDur = (ms: number) => { const m = Math.round(ms / 60000); return m >= 1440 ? `${(m / 1440).toFixed(m % 1440 ? 1 : 0)}d` : m >= 60 ? `${(m / 60).toFixed(m % 60 ? 1 : 0)}h` : `${m}m`; };
 export function parseDurationMs(raw: unknown, defaultUnit: 's' | 'm' | 'h' = 'm'): number | null {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {

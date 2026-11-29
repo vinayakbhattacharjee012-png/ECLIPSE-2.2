@@ -1,3 +1,4 @@
+import { bar } from '../ui/theme.ts';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -125,6 +126,9 @@ export function normalizeWarnConfig(raw: unknown): { ok: true; config: WarnConfi
   return { ok: true, config: { expireDays, dmUser, thresholds } };
 }
 
+/** Highest escalation point value (or 5): the right-hand side of the `■■■□□ 3/5` bar. */
+export const warnMax = (store: Store, gid: string) => Math.max(5, ...warnCfg(store, gid).thresholds.map((t) => t.at));
+
 export function getWarnings(store: Store, gid: string, uid: string): WarnRecord[] {
   return store.get<WarnRecord[]>('warns', `${gid}:${uid}`) ?? [];
 }
@@ -172,11 +176,12 @@ export function renderWarningsPanel(store: Store, guild: Guild, user: User, ephe
   return panel({
     title: `Warnings · ${user.tag}`,
     badge: `${active.length} active (${pts} pts) · ${all.length} total`,
-    accent: pts >= 5 ? 0xed4245 : pts >= 3 ? 0xfee75c : 0x5865f2,
+    accent: pts >= 5 ? 0xef4444 : pts >= 3 ? 0xf59e0b : 0x6366f1,
     icon: 'shield',
     ephemeral,
     body: [
       rows([
+        ['Level', bar(pts, warnMax(store, guild.id))],
         ['Active Points', pts],
         ['Active Warnings', active.length],
         ['Auto-Expire', cfg.expireDays > 0 ? `${cfg.expireDays} day(s)` : 'Never'],
@@ -243,16 +248,17 @@ export async function issueWarning(c: HCtx, u: User, rawReason: string, rawPoint
     ['Warning', `#${id} (Case #${k.n}, +${pts} pt → ${nextPts} pts / ${activeCount} active)`],
     ['Reason', reason],
     ...(escalation ? [['Escalation', escalation] as [string, string]] : []),
-  ], 0xfee75c);
+  ], 0xf59e0b);
 
   return panel({
     title: `Warning #${id} · Case #${k.n}`,
     badge: `${u.tag} · ${nextPts} active point(s)`,
-    accent: escalation ? 0xed4245 : 0xfee75c,
+    accent: escalation ? 0xef4444 : 0xf59e0b,
     icon: 'shield',
     body: [
       rows([
         ['User', `<@${u.id}>`],
+        ['Level', bar(nextPts, warnMax(c.store, c.guild.id))],
         ['Points', `+${pts} (total ${nextPts} across ${activeCount} active warning(s))`],
         ['Reason', reason],
         ...(escalation ? [['Threshold', escalation] as [string, string]] : []),

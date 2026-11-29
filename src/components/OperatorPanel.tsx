@@ -328,13 +328,13 @@ export function OperatorPanel({
   // First-run setup: allow entering Discord Bot Token + setting Operator Secret Key in one step
   if (!sessionToken && isClaimMode) {
     return (
-      <section id="operator-panel" className="bg-white border border-slate-200 rounded-xl p-6">
-        <div className="flex items-start justify-between gap-4 pb-5 border-b border-slate-100">
+      <section id="operator-panel" className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+        <div className="flex items-start justify-between gap-4 pb-5 border-b border-white/[0.06]">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-lg font-semibold text-slate-100">
               Enter Your Discord Bot Token & Secret Key
             </h2>
-            <p className="mt-1 text-sm text-slate-600 max-w-2xl">
+            <p className="mt-1 text-sm text-slate-400 max-w-2xl">
               Paste your Discord Bot Token below to launch Eclipse immediately. Choose or generate a Console Secret Key so only you can change credentials or deploy commands later.
             </p>
           </div>
@@ -344,7 +344,7 @@ export function OperatorPanel({
         <form onSubmit={handleFirstRunConnect} className="mt-5 space-y-5">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="md:col-span-2">
-              <label htmlFor="discord-token" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="discord-token" className="block text-sm font-medium text-slate-300 mb-1.5">
                 Discord Bot Token (DISCORD_TOKEN)
               </label>
               <div className="relative">
@@ -356,7 +356,7 @@ export function OperatorPanel({
                   required={!botStatus.hasToken}
                   autoComplete="off"
                   placeholder="Paste your Discord Bot Token here"
-                  className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                  className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
                 />
                 <button
                   type="button"
@@ -370,7 +370,7 @@ export function OperatorPanel({
             </div>
 
             <div>
-              <label htmlFor="client-id" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="client-id" className="block text-sm font-medium text-slate-300 mb-1.5">
                 Application / Client ID (CLIENT_ID)
               </label>
               <input
@@ -379,12 +379,12 @@ export function OperatorPanel({
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
                 placeholder={`Required to register the ${botStatus.commandCount} slash commands`}
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                className="w-full px-3.5 py-2.5 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
               />
             </div>
 
             <div>
-              <label htmlFor="dev-guild-id" className="block text-sm font-medium text-slate-700 mb-1.5">
+              <label htmlFor="dev-guild-id" className="block text-sm font-medium text-slate-300 mb-1.5">
                 Dev Guild ID (optional)
               </label>
               <input
@@ -393,20 +393,20 @@ export function OperatorPanel({
                 value={devGuildId}
                 onChange={(e) => setDevGuildId(e.target.value)}
                 placeholder="Server ID for instant slash command sync"
-                className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                className="w-full px-3.5 py-2.5 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
               />
             </div>
 
-            <div className="md:col-span-2 pt-2 border-t border-slate-100">
+            <div className="md:col-span-2 pt-2 border-t border-white/[0.06]">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                <label htmlFor="operator-secret" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="operator-secret" className="block text-sm font-medium text-slate-300">
                   Console Secret Key (saves &amp; locks console after connecting)
                 </label>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={handleGenerateSecret}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
                   >
                     <Wand2 className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Generate Key</span>
@@ -415,11 +415,11 @@ export function OperatorPanel({
                     <button
                       type="button"
                       onClick={handleCopySecret}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-slate-200 rounded-md transition-colors whitespace-nowrap"
                     >
                       {copiedSecret ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                          <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                           <span>Copied</span>
                         </>
                       ) : (
@@ -442,7 +442,7 @@ export function OperatorPanel({
                   minLength={8}
                   autoComplete="new-password"
                   placeholder="Enter an 8+ character secret key or click Generate Key"
-                  className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                  className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
                 />
                 <button
                   type="button"
@@ -453,24 +453,24 @@ export function OperatorPanel({
                   {showSecret ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
-              <p className="mt-1.5 text-xs text-slate-500">
+              <p className="mt-1.5 text-xs text-slate-400">
                 Save this key somewhere safe — you will use it to unlock the console on future visits.
               </p>
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoDeployOnConnect}
               onChange={(e) => setAutoDeployOnConnect(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+              className="w-4 h-4 rounded border-white/[0.14] text-slate-100 focus:ring-slate-900"
             />
             <span>Automatically register {botStatus.commandCount} slash commands on Discord when Client ID is set</span>
           </label>
 
           {authError && (
-            <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+            <p role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3.5 py-2.5">
               {authError}
             </p>
           )}
@@ -480,8 +480,8 @@ export function OperatorPanel({
               role="status"
               className={`text-sm px-4 py-3 rounded-lg border ${
                 opMessage.kind === 'ok'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : 'bg-red-50 border-red-200 text-red-800'
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800'
+                  : 'bg-red-500/10 border-red-500/30 text-red-800'
               }`}
             >
               {opMessage.text}
@@ -491,7 +491,7 @@ export function OperatorPanel({
           <button
             type="submit"
             disabled={authBusy}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Play className="w-4 h-4" aria-hidden="true" />
             <span>{authBusy ? 'Connecting...' : 'Connect Bot & Save Secret Key'}</span>
@@ -504,11 +504,11 @@ export function OperatorPanel({
   // Subsequent visits when locked: require Operator Secret Key
   if (!sessionToken) {
     return (
-      <section id="operator-panel" className="bg-white border border-slate-200 rounded-xl p-6">
-        <div className="flex items-start justify-between gap-4 pb-5 border-b border-slate-100">
+      <section id="operator-panel" className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+        <div className="flex items-start justify-between gap-4 pb-5 border-b border-white/[0.06]">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Unlock Operator Console</h2>
-            <p className="mt-1 text-sm text-slate-600 max-w-2xl">
+            <h2 className="text-lg font-semibold text-slate-100">Unlock Operator Console</h2>
+            <p className="mt-1 text-sm text-slate-400 max-w-2xl">
               {authStatus.envConfigured
                 ? 'Enter the ECLIPSE_ADMIN_SECRET value from your environment secrets to enter your Discord token and manage deployment.'
                 : 'Enter your claimed console secret key to enter or update your Discord token and deploy slash commands.'}
@@ -519,7 +519,7 @@ export function OperatorPanel({
 
         <form onSubmit={handleUnlockSubmit} className="mt-5 space-y-4 max-w-md">
           <div>
-            <label htmlFor="operator-secret" className="block text-sm font-medium text-slate-700 mb-1.5">
+            <label htmlFor="operator-secret" className="block text-sm font-medium text-slate-300 mb-1.5">
               Operator Secret Key
             </label>
             <div className="relative">
@@ -531,7 +531,7 @@ export function OperatorPanel({
                 required
                 autoComplete="current-password"
                 placeholder="Enter your secret key"
-                className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
               />
               <button
                 type="button"
@@ -545,7 +545,7 @@ export function OperatorPanel({
           </div>
 
           {authError && (
-            <p role="alert" className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3.5 py-2.5">
+            <p role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3.5 py-2.5">
               {authError}
             </p>
           )}
@@ -553,7 +553,7 @@ export function OperatorPanel({
           <button
             type="submit"
             disabled={authBusy}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Lock className="w-4 h-4" aria-hidden="true" />
             <span>{authBusy ? 'Verifying...' : 'Unlock Console'}</span>
@@ -564,22 +564,22 @@ export function OperatorPanel({
   }
 
   return (
-    <section id="operator-panel" className="bg-white border border-slate-200 rounded-xl p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-slate-100">
+    <section id="operator-panel" className="bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] rounded-xl p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-white/[0.06]">
         <div>
-          <div className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+          <div className="flex items-center gap-2 text-sm font-medium text-emerald-400">
             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
             <span>Operator Session Active</span>
           </div>
-          <h2 className="mt-1 text-lg font-semibold text-slate-900">Discord Bot Credentials & Deployment</h2>
-          <p className="mt-1 text-sm text-slate-600 max-w-2xl">
+          <h2 className="mt-1 text-lg font-semibold text-slate-100">Discord Bot Credentials & Deployment</h2>
+          <p className="mt-1 text-sm text-slate-400 max-w-2xl">
             Tokens submitted here are kept strictly in server memory for this runtime and are never stored in browser storage or returned to the client.
           </p>
         </div>
         <button
           type="button"
           onClick={onLogout}
-          className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          className="px-3.5 py-2 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-slate-200 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           Lock Session
         </button>
@@ -588,7 +588,7 @@ export function OperatorPanel({
       <form onSubmit={handleConnect} className="mt-5 space-y-5">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="md:col-span-2">
-            <label htmlFor="discord-token" className="block text-sm font-medium text-slate-700 mb-1.5">
+            <label htmlFor="discord-token" className="block text-sm font-medium text-slate-300 mb-1.5">
               DISCORD_TOKEN {botStatus.hasToken ? '(configured on server — leave blank to keep current)' : '(required)'}
             </label>
             <div className="relative">
@@ -599,7 +599,7 @@ export function OperatorPanel({
                 onChange={(e) => setDiscordToken(e.target.value)}
                 autoComplete="off"
                 placeholder={botStatus.hasToken ? '••••••••••••••••••••••••••••••••••••' : 'Paste your Discord Bot Token'}
-                className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+                className="w-full px-3.5 py-2.5 pr-10 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
               />
               <button
                 type="button"
@@ -613,7 +613,7 @@ export function OperatorPanel({
           </div>
 
           <div>
-            <label htmlFor="client-id" className="block text-sm font-medium text-slate-700 mb-1.5">
+            <label htmlFor="client-id" className="block text-sm font-medium text-slate-300 mb-1.5">
               CLIENT_ID (optional when connected)
             </label>
             <input
@@ -626,12 +626,12 @@ export function OperatorPanel({
                   ? `Auto-detected: ${botStatus.fullClientId}`
                   : botStatus.clientId || 'Application ID from Discord Developer Portal'
               }
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
             />
           </div>
 
           <div>
-            <label htmlFor="dev-guild-id" className="block text-sm font-medium text-slate-700 mb-1.5">
+            <label htmlFor="dev-guild-id" className="block text-sm font-medium text-slate-300 mb-1.5">
               DEV_GUILD_ID (optional instant guild deploy)
             </label>
             <input
@@ -640,27 +640,27 @@ export function OperatorPanel({
               value={devGuildId}
               onChange={(e) => setDevGuildId(e.target.value)}
               placeholder="Leave blank for global command registration"
-              className="w-full px-3.5 py-2.5 text-sm font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
+              className="w-full px-3.5 py-2.5 text-sm font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100 focus:outline-none focus:ring-2 focus:ring-slate-900/15 focus:border-slate-400"
             />
           </div>
         </div>
 
         {botStatus.inviteUrl && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-slate-50 border border-slate-200 rounded-lg text-xs">
-            <div className="text-slate-600">
-              <span className="font-medium text-slate-900">Discord Invite URL</span> — includes both{' '}
-              <code className="font-mono text-slate-800">bot</code> and{' '}
-              <code className="font-mono text-slate-800">applications.commands</code> scopes (fixes Missing Access on slash commands).
+          <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 bg-transparent border border-white/[0.08] rounded-lg text-xs">
+            <div className="text-slate-400">
+              <span className="font-medium text-slate-100">Discord Invite URL</span> — includes both{' '}
+              <code className="font-mono text-slate-200">bot</code> and{' '}
+              <code className="font-mono text-slate-200">applications.commands</code> scopes (fixes Missing Access on slash commands).
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleCopyInvite}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-slate-300 bg-white/[0.04] backdrop-blur-xl border border-white/[0.08] hover:bg-white/[0.08] rounded-md transition-colors whitespace-nowrap"
               >
                 {copiedInvite ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                    <Check className="w-3.5 h-3.5 text-emerald-400" aria-hidden="true" />
                     <span>Copied</span>
                   </>
                 ) : (
@@ -674,7 +674,7 @@ export function OperatorPanel({
                 href={botStatus.inviteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-white bg-indigo-500 hover:bg-indigo-400 rounded-md transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Invite to Server</span>
@@ -684,12 +684,12 @@ export function OperatorPanel({
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <label className="inline-flex items-center gap-2 text-sm text-slate-700 cursor-pointer select-none">
+          <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={autoDeployOnConnect}
               onChange={(e) => setAutoDeployOnConnect(e.target.checked)}
-              className="w-4 h-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+              className="w-4 h-4 rounded border-white/[0.14] text-slate-100 focus:ring-slate-900"
             />
             <span>Register {botStatus.commandCount} slash commands when connecting</span>
           </label>
@@ -697,16 +697,16 @@ export function OperatorPanel({
           <button
             type="button"
             onClick={() => setShowAdvancedAi((v) => !v)}
-            className="text-xs font-medium text-slate-600 hover:text-slate-900 underline underline-offset-4"
+            className="text-xs font-medium text-slate-400 hover:text-slate-900 underline underline-offset-4"
           >
             {showAdvancedAi ? 'Hide optional AI backend fields' : 'Configure optional /ai OpenAI-compatible backend'}
           </button>
         </div>
 
         {showAdvancedAi && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-slate-100">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-white/[0.06]">
             <div>
-              <label htmlFor="ai-url" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="ai-url" className="block text-xs font-medium text-slate-300 mb-1">
                 AI_API_URL
               </label>
               <input
@@ -715,11 +715,11 @@ export function OperatorPanel({
                 value={aiUrl}
                 onChange={(e) => setAiUrl(e.target.value)}
                 placeholder="https://api.openai.com/v1/chat/completions"
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
+                className="w-full px-3 py-2 text-xs font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100"
               />
             </div>
             <div>
-              <label htmlFor="ai-key" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="ai-key" className="block text-xs font-medium text-slate-300 mb-1">
                 AI_API_KEY
               </label>
               <input
@@ -728,11 +728,11 @@ export function OperatorPanel({
                 value={aiKey}
                 onChange={(e) => setAiKey(e.target.value)}
                 placeholder="Bearer API key"
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
+                className="w-full px-3 py-2 text-xs font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100"
               />
             </div>
             <div>
-              <label htmlFor="ai-model" className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="ai-model" className="block text-xs font-medium text-slate-300 mb-1">
                 AI_MODEL
               </label>
               <input
@@ -741,7 +741,7 @@ export function OperatorPanel({
                 value={aiModel}
                 onChange={(e) => setAiModel(e.target.value)}
                 placeholder="gpt-4o-mini"
-                className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900"
+                className="w-full px-3 py-2 text-xs font-mono bg-transparent border border-white/[0.08] rounded-lg text-slate-100"
               />
             </div>
           </div>
@@ -752,8 +752,8 @@ export function OperatorPanel({
             role="status"
             className={`text-sm px-4 py-3 rounded-lg border ${
               opMessage.kind === 'ok'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                : 'bg-red-50 border-red-200 text-red-800'
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-800'
+                : 'bg-red-500/10 border-red-500/30 text-red-800'
             }`}
           >
             {opMessage.text}
@@ -764,7 +764,7 @@ export function OperatorPanel({
           <button
             type="submit"
             disabled={opBusy !== null}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {botStatus.state === 'ready' ? (
               <RefreshCw className="w-4 h-4" aria-hidden="true" />
@@ -784,7 +784,7 @@ export function OperatorPanel({
             type="button"
             onClick={handleDeployCommands}
             disabled={opBusy !== null}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-slate-200 bg-white/[0.04] backdrop-blur-xl border border-white/[0.14] hover:bg-white/[0.06] disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Upload className="w-4 h-4" aria-hidden="true" />
             <span>{opBusy === 'deploy' ? 'Registering...' : `Deploy ${botStatus.commandCount} Slash Commands`}</span>
@@ -795,7 +795,7 @@ export function OperatorPanel({
               type="button"
               onClick={handleDisconnect}
               disabled={opBusy !== null}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-red-400 bg-red-500/10 border border-red-500/30 hover:bg-red-100 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               <Square className="w-4 h-4" aria-hidden="true" />
               <span>{opBusy === 'disconnect' ? 'Stopping...' : 'Disconnect'}</span>
