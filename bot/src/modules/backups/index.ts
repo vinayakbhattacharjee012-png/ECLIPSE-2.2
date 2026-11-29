@@ -1,4 +1,5 @@
-import type { Guild } from 'discord.js';
+import { AttachmentBuilder, EmbedBuilder, PermissionFlagsBits as P, type Guild } from 'discord.js';
+import { COLOR, footerText } from '../../ui/theme.ts';
 import { audit } from '../../core/audit.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
@@ -18,6 +19,16 @@ export function takeSnapshot(d: Pick<Deps, 'store'>, g: Guild, auto = false): nu
 function arm(d: Pick<Deps, 'store'>, gid: string) {
   const c = cfgOf(d.store, gid); if (c.jobId) d.store.del('jobs', c.jobId);
   c.jobId = c.hours > 0 ? schedule(d as Deps, { at: Date.now() + c.hours * 3600_000, kind: 'autobackup', module: 'backups', guildId: gid, data: {} }) : undefined; d.store.set('cfg:backup', gid, c);
+}
+/** Validate an uploaded backup file before anything touches the server. Returns the snapshot or an error string. */
+export function parseBackup(text: string): Snap | string {
+  let j: any; try { j = JSON.parse(text); } catch { return 'That file is not valid JSON.'; }
+  const num = (x: unknown) => typeof x === 'string' && /^\d{1,20}$/.test(x);
+  if (j?.v !== 1 || !Array.isArray(j.roles) || !Array.isArray(j.channels)) return 'That does not look like an Eclipse backup.';
+  if (j.roles.length > 300 || j.channels.length > 600) return 'Backup is too large (max 300 roles / 600 channels).';
+  for (const r of j.roles) if (typeof r?.name !== 'string' || !num(r.perms)) return 'Backup contains an invalid role.';
+  for (const c of j.channels) if (typeof c?.name !== 'string' || typeof c.type !== 'number' || !Array.isArray(c.ow) || c.ow.some((o: any) => !num(o?.allow) || !num(o?.deny))) return 'Backup contains an invalid channel.';
+  return j as Snap;
 }
 const idOf = (c: HCtx) => Number(c.a.id);
 
@@ -47,6 +58,26 @@ export async function restoreMissing(g: Guild, s: Snap, progress: (t: string) =>
 
 export const H: Record<string, Handler> = {
   async 'backup.create'(c) { const n = takeSnapshot(c, c.guild); const s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!; return `💾 Snapshot **#${n}**: ${s.roles.length} roles, ${s.channels.length} channels.`; },
+  async 'backup.export'(c) {
+    const n = takeSnapshot(c, c.guild), s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!;
+    const hooks = c.me.permissions.has(P.ManageWebhooks) ? (await c.guild.fetchWebhooks().catch(() => null))?.size ?? 0 : 0;
+    const file = new AttachmentBuilder(Buffer.from(JSON.stringify({ ...s, webhooks: hooks, source: c.guild.id }, null, 1)), { name: `eclipse-backup-${c.guild.id}-${n}.json` });
+    const e = new EmbedBuilder().setColor(COLOR.success).setTitle('📸 Server Snapshot Ready!').setThumbnail(c.guild.iconURL())
+      .setDescription(`We safely backed up **${c.guild.name}**! Keep this \`.json\` file handy in case you ever need a restore.`)
+      .addFields({ name: '🏰 Server', value: `\`${c.guild.name.slice(0, 90)}\`` }, { name: '🏷️ Roles', value: `\`${s.roles.length}\``, inline: true }, { name: '💬 Channels', value: `\`${s.channels.length}\``, inline: true }, { name: '🔗 Webhooks', value: `\`${hooks}\``, inline: true },
+        { name: '🕒 Saved At', value: `<t:${Math.floor(s.ts / 1000)}:F>` }, { name: '♻️ How to Restore', value: 'Run `/backup import` and attach this `.json` file. Only missing roles and channels are created; nothing is deleted.' })
+      .setFooter({ text: footerText() }).setTimestamp(s.ts);
+    return { embeds: [e], files: [file] };
+  },
+  async 'backup.import'(c) {
+    const f = c.a.file; if (!f || !String(f.name).toLowerCase().endsWith('.json')) return 'Attach an Eclipse backup `.json` file.';
+    if (f.size > 3_000_000) return 'File too large (max 3 MB).';
+    const res = await fetch(f.url).catch(() => null); if (!res?.ok) return 'Could not download that file.';
+    const s = parseBackup(await res.text()); if (typeof s === 'string') return `⛔ ${s}`;
+    const d = diff(s, c.guild as any); if (!d.missingRoles.length && !d.missingChannels.length) return '✅ Nothing is missing; nothing to restore.';
+    if (!(await c.confirm(`Restore from file (saved <t:${Math.floor(s.ts / 1000)}:R>)? This only CREATES missing items.\n${summarize(d)}`))) return;
+    const r = await restoreMissing(c.guild, s, c.progress); return `✅ Restore finished: **${r.roles}** roles, **${r.channels}** channels created${r.failed ? `, ${r.failed} failed (check my permissions/hierarchy)` : ''}.`;
+  },
   async 'backup.list'(c) {
     const cfg = cfgOf(c.store, c.guild.id), l = listSnaps(c.store, c.guild.id);
     return panel({ title: 'Backups', badge: cfg.hours ? `${STATUS.on} · auto every ${cfg.hours}h` : `${STATUS.off} · auto-backup`, accent: 0x10b981, ephemeral: true,

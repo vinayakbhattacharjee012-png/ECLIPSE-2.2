@@ -107,3 +107,12 @@ test('every dashboard tab fits Discord limits', async () => {
   const store = { get: () => undefined, entries: () => [], set() {}, del() {} } as any;
   for (const t of Object.keys(TABS)) { const p: any = render(t as any, { store }, { id: '1', ownerId: '2' } as any, 0 as any); assert.ok(JSON.stringify(p).length < 12000, t); }
 });
+
+import { parseBackup } from '../src/modules/backups/index.ts';
+test('backup file validation', () => {
+  const ok = { v: 1, ts: 1, guild: {}, roles: [{ name: 'a', perms: '8' }], channels: [{ name: 'x', type: 0, ow: [{ allow: '1', deny: '0' }] }] };
+  assert.equal(typeof parseBackup(JSON.stringify(ok)), 'object');
+  assert.equal(parseBackup('nope'), 'That file is not valid JSON.');
+  assert.match(String(parseBackup(JSON.stringify({ ...ok, roles: [{ name: 'a', perms: 'x1' }] }))), /invalid role/);
+  assert.match(String(parseBackup(JSON.stringify({ v: 2 }))), /Eclipse backup/);
+});
