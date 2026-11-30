@@ -10,13 +10,19 @@ import {
   Server,
   Terminal,
 } from 'lucide-react';
+import { CloudSetupPanel } from './components/CloudSetupPanel.tsx';
 import { LogsAndAudit } from './components/LogsAndAudit.tsx';
 import { OperatorPanel } from './components/OperatorPanel.tsx';
 import { RegistryExplorer } from './components/RegistryExplorer.tsx';
 import { UptimeMonitor } from './components/UptimeMonitor.tsx';
-import type { AuthStatusResponse, BotStatusResponse, CatalogOverview } from './types.ts';
+import type {
+  AuthStatusResponse,
+  BotStatusResponse,
+  CatalogOverview,
+  HealthResponse,
+} from './types.ts';
 
-type NavTab = 'overview' | 'uptime' | 'credentials' | 'registry' | 'logs';
+type NavTab = 'cloud' | 'overview' | 'uptime' | 'credentials' | 'registry' | 'logs';
 
 interface SecretKeySpec {
   key: string;
@@ -46,6 +52,21 @@ const SECRET_KEYS: SecretKeySpec[] = [
     purpose: 'Target one Discord server ID for instant command registration instead of global',
   },
   {
+    key: 'SUPABASE_URL',
+    required: 'Required for cloud DB',
+    purpose: 'Supabase project URL for persistent configs, state, and every-action logs',
+  },
+  {
+    key: 'SUPABASE_SERVICE_ROLE_KEY',
+    required: 'Required for cloud DB',
+    purpose: 'Server-only Supabase service role key (never expose to browser code)',
+  },
+  {
+    key: 'DAILY_PROCESS_RESTART',
+    required: 'Optional',
+    purpose: 'Set to 1 on auto-restarting hosts for a full clean process restart every 24h (0 = in-place GC reset)',
+  },
+  {
     key: 'AI_API_URL',
     required: 'Optional',
     purpose: 'OpenAI-compatible /chat/completions URL for Eclipse /ai commands',
@@ -73,22 +94,8 @@ function formatUptime(ms: number | null): string {
   return `${s}s`;
 }
 
-import { PUBLIC_ROUTES, PublicSite } from './Public';
-
-function useHash() {
-  const [h, setH] = useState(() => window.location.hash);
-  useEffect(() => { const f = () => setH(window.location.hash); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  return h;
-}
-
 export default function App() {
-  const hash = useHash();
-  if ((PUBLIC_ROUTES as readonly string[]).includes(hash)) return <PublicSite route={hash} />;
-  return <Console />;
-}
-
-function Console() {
-  const [activeTab, setActiveTab] = useState<NavTab>('overview');
+  const [activeTab, setActiveTab] = useState<NavTab>('cloud');
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse>({
     envConfigured: false,
@@ -96,6 +103,7 @@ function Console() {
     authenticated: false,
   });
   const [botStatus, setBotStatus] = useState<BotStatusResponse | null>(null);
+  const [health, setHealth] = useState<HealthResponse | null>(null);
   const [statusFetchedAt, setStatusFetchedAt] = useState<number>(() => Date.now());
   const [catalog, setCatalog] = useState<CatalogOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,9 +115,10 @@ function Console() {
       const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
       try {
-        const [authRes, statusRes] = await Promise.all([
+        const [authRes, statusRes, healthRes] = await Promise.all([
           fetch('/api/auth/status', { headers }),
           fetch('/api/bot/status', { headers }),
+          fetch('/api/health'),
         ]);
 
         if (authRes.ok && authRes.headers.get('content-type')?.includes('application/json')) {
@@ -124,6 +133,11 @@ function Console() {
           const statusData: BotStatusResponse = await statusRes.json();
           setBotStatus(statusData);
           setStatusFetchedAt(Date.now());
+        }
+
+        if (healthRes.ok && healthRes.headers.get('content-type')?.includes('application/json')) {
+          const healthData: HealthResponse = await healthRes.json();
+          setHealth(healthData);
         }
       } finally {
         setLoading(false);
@@ -226,6 +240,7 @@ function Console() {
           <nav className="p-3 flex lg:flex-col gap-1 overflow-x-auto" aria-label="Primary sections">
             {(
               [
+                ['cloud', 'Cloud Setup'],
                 ['overview', 'Overview'],
                 ['uptime', 'Uptime Monitor'],
                 ['credentials', 'Secrets & Connect'],
@@ -240,7 +255,7 @@ function Console() {
                 className={`px-3.5 py-2.5 text-sm font-medium rounded-lg text-left transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === id
                     ? 'bg-indigo-500 text-white'
-                    : 'text-slate-400 hover:text-slate-900 hover:bg-white/[0.08]'
+                    : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.08]'
                 }`}
               >
                 {label}
@@ -281,51 +296,60 @@ function Console() {
           <div className="text-sm font-medium text-slate-400 whitespace-nowrap shrink-0 truncate">
             Eclipse <span aria-hidden="true">/</span>{' '}
             <span className="text-slate-100">
-              {activeTab === 'overview'
-                ? 'Bot Operations'
-                : activeTab === 'uptime'
-                  ? 'Uptime Monitor'
-                  : activeTab === 'credentials'
-                    ? 'Secrets & Deployment'
-                    : activeTab === 'registry'
-                      ? 'Registry Explorer'
-                      : 'Logs & Audit'}
+              {activeTab === 'cloud'
+                ? 'Cloud Setup'
+                : activeTab === 'overview'
+                  ? 'Bot Operations'
+                  : activeTab === 'uptime'
+                    ? 'Uptime Monitor'
+                    : activeTab === 'credentials'
+                      ? 'Secrets & Deployment'
+                      : activeTab === 'registry'
+                        ? 'Registry Explorer'
+                        : 'Logs & Audit'}
             </span>
           </div>
 
           <div className="hidden md:flex items-center gap-6 text-sm text-slate-400">
             <button
               type="button"
+              onClick={() => setActiveTab('cloud')}
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              Cloud Setup
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveTab('overview')}
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
               Status
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('uptime')}
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
               Uptime
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('credentials')}
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
               Token Setup
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('registry')}
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
               75k Catalog
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('logs')}
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
             >
               Audit Trail
             </button>
@@ -475,6 +499,15 @@ function Console() {
               </div>
             </div>
           </section>
+
+          {activeTab === 'cloud' && (
+            <CloudSetupPanel
+              botStatus={botStatus}
+              health={health}
+              onRefresh={() => void fetchAll()}
+              onOpenSecrets={() => setActiveTab('credentials')}
+            />
+          )}
 
           {(activeTab === 'overview' || activeTab === 'uptime') && (
             <UptimeMonitor
@@ -652,7 +685,7 @@ function Console() {
         <footer className="px-6 py-4 border-t border-white/[0.08] bg-white/[0.04] backdrop-blur-xl text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Terminal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Eclipse Modular Discord Bot Console · <a className="underline" href="#/commands">Commands</a> · <a className="underline" href="#/terms">Terms</a> · <a className="underline" href="#/privacy">Privacy</a></span>
+            <span>Eclipse Modular Discord Bot Console</span>
           </div>
           <span>
             {botStatus?.moduleCount ?? 23} modules · {botStatus?.baseCount ?? 182} handlers ·{' '}

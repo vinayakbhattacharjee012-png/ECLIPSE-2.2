@@ -149,3 +149,31 @@ export interface WarningPanelData {
     totalWarnings: number;
   };
 }
+
+export interface DailyRamResetSummary {
+  ts: number;
+  beforeRssMb: number;
+  afterRssMb: number;
+  beforeHeapMb: number;
+  afterHeapMb: number;
+  sweptMessages: number;
+  sweptUsers: number;
+  sweptMembers: number;
+  clearedTransientEntries: number;
+  staleRecordsRemoved: number;
+  gcTriggered: boolean;
+}
+
+export interface HealthResponse {
+  ok: boolean;
+  status: string;
+  botState: BotState;
+  uptimeSec: number;
+  guilds: number;
+  pingMs: number | null;
+  rssMb: number;
+  storage: 'supabase' | 'local' | 'memory';
+  dbConnected: boolean;
+  lastDailyRamReset: DailyRamResetSummary | null;
+}
+
