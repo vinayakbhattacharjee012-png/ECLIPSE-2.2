@@ -1,6 +1,6 @@
 import { MessageFlags, type Guild, type Message } from 'discord.js';
 import type { Base, OptSpec } from '../../registry/catalog.ts';
-import { problemCard, stackedEmbed } from '../../ui/theme.ts';
+import { problemCard, sig, stackedEmbed } from '../../ui/theme.ts';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
@@ -67,14 +67,13 @@ export function hintFor(o?: OptSpec): string {
   return o.t === 'u' ? 'Mention a server member or pass their user ID.' : o.t === 'r' ? 'Mention a role or pass its ID.' : o.t === 'c' ? 'Mention a channel or pass its ID.'
     : o.t === 'i' || o.t === 'n' ? `\`${o.n}\` needs a number.` : o.t === 'b' ? `\`${o.n}\` needs yes or no.` : o.t === 'a' ? 'Attach the file to your message.' : `Add the \`${o.n}\`.`;
 }
-/** "⚠️ Almost There!" card: the problem, then two ways to write the command correctly. */
+/** "🔧 Needs a fix" card: the problem, the command's shape, and a filled-in example. */
 export function usageCard(p: string, b: Base, opt?: OptSpec) {
   const cmd = `${p}${b.root === b.name ? b.name : `${b.root} ${b.name}`}`;
   const shape = (o: OptSpec) => (o.t === 'u' ? '@user' : o.t === 'r' ? '@role' : o.t === 'c' ? '#channel' : o.t === 'a' ? '(attach file)' : o.n);
   const sample = (o: OptSpec) => (o.t === 'u' ? 'userID' : o.t === 'r' ? 'roleID' : o.t === 'c' ? 'channelID' : o.t === 'i' || o.t === 'n' ? '1' : o.t === 'b' ? 'yes' : o.t === 'a' ? '(attach file)' : o.req ? `<${o.n}>` : `[${o.n}]`);
   const one = b.opts.map((o) => (o.req || o.t === 'u' ? shape(o) : `[${shape(o)}]`)).join(' '), two = b.opts.map(sample).join(' ');
-  const tries = [`\`${cmd}${one ? ' ' + one : ''}\``, ...(two && two !== one ? [`\`${cmd} ${two}\``] : [])].join(' | ');
-  return stackedEmbed('warn', '⚠️ Almost There!', hintFor(opt), [['✨ Try This', tries]]).setFooter({ text: 'Eclipse • Here to help!' });
+  return stackedEmbed('warn', '🔧 Needs a fix', hintFor(opt), [['📘 Usage', `\`${cmd}${one ? ' ' + one : ''}\``], ...(two && two !== one ? [['💡 Example', `\`${cmd} ${two}\``] as [string, string]] : [])]).setFooter({ text: sig('Guide') });
 }
 
 function parseNumberOrDuration(optName: string, raw: string): number {

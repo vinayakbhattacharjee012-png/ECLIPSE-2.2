@@ -11,6 +11,8 @@ export type Tone = keyof typeof COLOR;
 export const BADGE = { armed: '🟢 ARMED', off: '⚫ OFF', quarantined: '🟡 QUARANTINED', lockdown: '🔴 LOCKDOWN', protected: '🛡️ PROTECTED', alert: '🟡 ALERT' } as const;
 export const BRAND = 'Eclipse Security', VERSION = 'v2.0';
 export const footerText = () => `${BRAND} • ${VERSION}`;
+/** Eclipse's own signature for card footers: "🌒 Eclipse" or "🌒 Eclipse · Vault". */
+export const sig = (section?: string) => (section ? `🌒 Eclipse · ${section}` : '🌒 Eclipse');
 
 /** Colour names members can pick (e.g. for giveaways). Brand-aligned names reuse the palette. */
 export const ACCENT_PRESETS: Record<string, number> = {
@@ -42,7 +44,7 @@ export const embedFor = (tone: Tone, title?: string, description?: string) => ma
 
 /** Stacked card in the Server Snapshot style: thumbnail, one field per line, values in code boxes (mentions/timestamps/code stay as-is). */
 export function stackedEmbed(tone: Tone, title: string, description: string, fields: [string, string | number][], thumb?: string | null): EmbedBuilder {
-  const e = new EmbedBuilder().setColor(COLOR[tone]).setTitle(title.slice(0, 256)).setDescription(description.slice(0, 2000)).setFooter({ text: 'Eclipse • Happy to help!' }).setTimestamp();
+  const e = new EmbedBuilder().setColor(COLOR[tone]).setTitle(title.slice(0, 256)).setDescription(description.slice(0, 2000)).setFooter({ text: sig() }).setTimestamp();
   if (thumb) e.setThumbnail(thumb);
   const fmt = (v: string | number) => { const s = String(v); return /^[<`]|\n/.test(s) ? s.slice(0, 1000) : `\`${s.slice(0, 900) || '—'}\``; };
   return e.addFields(fields.slice(0, 25).map(([name, v]) => ({ name, value: fmt(v) })));
@@ -51,8 +53,8 @@ export function stackedEmbed(tone: Tone, title: string, description: string, fie
 /** A refusal or problem message (starting ⛔, ⚠️ or ⏳) as the same "here to help" card everywhere; null for normal text. */
 export function problemCard(text: string): EmbedBuilder | null {
   const m = /^(⛔|⚠️|⏳)\s*/u.exec(text); if (!m) return null;
-  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', '⛔ Not Allowed'] : m[1] === '⏳' ? ['warn', '⏳ Slow Down'] : ['warn', '⚠️ Almost There!'];
-  return stackedEmbed(tone, title, text.slice(m[0].length) || title, []).setFooter({ text: 'Eclipse • Here to help!' });
+  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', '🚫 Not permitted'] : m[1] === '⏳' ? ['warn', '⏳ Cooling down'] : ['warn', '🔧 Needs a fix'];
+  return stackedEmbed(tone, title, text.slice(m[0].length) || title, []).setFooter({ text: sig('Guide') });
 }
 
 /** Inline fields laid out in rows of 3 (padded so a short last row stays aligned on phones). */

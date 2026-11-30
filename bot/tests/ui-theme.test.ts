@@ -51,7 +51,7 @@ test('help explorer: embed + category button rows stay inside Discord limits', (
     assert.ok(ids.every((x) => x.length < 110));
   }
   const home: any = helpView('Spidy', 'home', 0, 'v.', {}), j = JSON.stringify(home.components.map((r: any) => r.toJSON()));
-  assert.match(home.embeds[0].toJSON().footer.text, /^For Spidy • Prefix: v\.$/); assert.match(home.embeds[0].toJSON().description, /🛡️ \*\*Anti-Nuke \(\d+\)\*\*/);
+  assert.equal(home.embeds[0].toJSON().footer.text, '🌒 Eclipse · Atlas · prefix v. · opened by Spidy'); assert.match(home.embeds[0].toJSON().description, /🛡️ \*\*Anti-Nuke\*\* · `\d+`/);
   assert.equal((j.match(/"style":1/g) ?? []).length, 1, 'only Home is highlighted'); assert.doesNotMatch(j, /Invite Eclipse/);
   assert.match(JSON.stringify(helpView('S', 'mod', 0, 'e.', links).components.map((r: any) => r.toJSON())), /Support/);
   const mod: any = helpView('Spidy', 'mod', 0, 'e.', {}); assert.match(mod.embeds[0].toJSON().description, /\*\*\/mod\*\*/);
@@ -121,7 +121,7 @@ import { stackedEmbed } from '../src/ui/theme.ts';
 test('stacked card wraps plain values in code, keeps mentions', () => {
   const e = stackedEmbed('danger', 'T', 'd', [['A', 'plain'], ['B', '<@1>'], ['C', 5]]).toJSON();
   assert.deepEqual(e.fields!.map((f) => f.value), ['`plain`', '<@1>', '`5`']);
-  assert.equal(e.footer!.text, 'Eclipse • Happy to help!');
+  assert.equal(e.footer!.text, '🌒 Eclipse');
 });
 
 import { accessGranted } from '../src/modules/access/grants.ts';

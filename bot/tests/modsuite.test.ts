@@ -6,15 +6,15 @@ import { bindArgs, usageCard } from '../src/modules/prefix/index.ts';
 import { problemCard } from '../src/ui/theme.ts';
 import { checkGiveaway, saveLevelSettings, setLevelRole } from '../src/web/modules.ts';
 
-test('"Almost There!" card for a ban with no member, like the reference', async () => {
+test('"Needs a fix" card for a ban with no member: usage and example', async () => {
   const b = catalog.base('ban', 'ban')!, r: any = await bindArgs({} as any, b, []);
   const e = usageCard('v.', b, r.opt).toJSON();
-  assert.equal(e.title, '⚠️ Almost There!'); assert.equal(e.description, 'Mention a server member or pass their user ID.');
-  assert.equal(e.fields![0].name, '✨ Try This'); assert.equal(e.fields![0].value, '`v.ban @user [reason]` | `v.ban userID [reason]`');
-  assert.equal(e.footer!.text, 'Eclipse • Here to help!');
+  assert.equal(e.title, '🔧 Needs a fix'); assert.equal(e.description, 'Mention a server member or pass their user ID.');
+  assert.deepEqual(e.fields!.map((f) => [f.name, f.value]), [['📘 Usage', '`v.ban @user [reason]`'], ['💡 Example', '`v.ban userID [reason]`']]);
+  assert.equal(e.footer!.text, '🌒 Eclipse · Guide');
 });
 test('refusals become cards; normal text stays text', () => {
-  assert.equal(problemCard('⛔ Target is above my role hierarchy.')!.toJSON().title, '⛔ Not Allowed');
+  assert.equal(problemCard('⛔ Target is above my role hierarchy.')!.toJSON().title, '🚫 Not permitted');
   assert.equal(problemCard('⚠️ Invalid duration.')!.toJSON().description, 'Invalid duration.');
   assert.equal(problemCard('✅ Banned.'), null);
 });

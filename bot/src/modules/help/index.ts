@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
-import { HELP_ACCENT } from '../../ui/theme.ts';
+import { HELP_ACCENT, sig } from '../../ui/theme.ts';
 import { ROOT_DESC } from '../../core/commands.ts';
 import { getEnv } from '../../core/env.ts';
 import { gate, refuse } from '../../core/guard.ts';
@@ -53,15 +53,15 @@ export function catPages(cat: Cat): string[] {
   }
   if (cur.trim()) pages.push(cur.trimEnd()); return pages.length ? pages : ['No commands here yet.'];
 }
-/** Vedica-style help: one embed plus a row of category buttons ("Home" + every category). */
+/** Eclipse Atlas: one embed plus category buttons ("Home" + every category). */
 export function helpView(who: string, id: string, page: number, prefix: string, links: { invite?: string; support?: string } = { invite: inviteUrl(), support: supportUrl() }) {
-  const cat = CATS.find((c) => c.id === id), e = new EmbedBuilder().setColor(HELP_ACCENT).setFooter({ text: `For ${who} • Prefix: ${prefix}` }).setTimestamp();
+  const cat = CATS.find((c) => c.id === id), e = new EmbedBuilder().setColor(HELP_ACCENT).setFooter({ text: sig(`Atlas · prefix ${prefix} · opened by ${who}`) }).setTimestamp();
   let nav: ActionRowBuilder<ButtonBuilder> | undefined;
-  if (!cat) e.setTitle('📖 Eclipse Help').setDescription(`Hey **${who}**! Pick a category with the buttons below, or run \`${prefix}help <command>\` for details.\n\n` +
-    CATS.map((c) => `${c.emoji} **${c.label} (${countOf(c)})**\n${c.blurb}`).join('\n\n'));
+  if (!cat) e.setTitle('🌒 Eclipse Atlas').setDescription(`Welcome, **${who}**. Every command lives in one of these wings: tap a button to open it, or type \`${prefix}help <command>\` for a single command.\n\n` +
+    CATS.map((c) => `${c.emoji} **${c.label}** · \`${countOf(c)}\`\n-# ${c.blurb}`).join('\n'));
   else {
     const pages = catPages(cat), p = Math.min(Math.max(0, page), pages.length - 1);
-    e.setTitle(`${cat.emoji} ${cat.label}`).setDescription(pages[p]).setFooter({ text: `For ${who} • Prefix: ${prefix}${pages.length > 1 ? ` • Page ${p + 1}/${pages.length}` : ''}` });
+    e.setTitle(`${cat.emoji} ${cat.label}`).setDescription(pages[p]).setFooter({ text: sig(`Atlas · prefix ${prefix}${pages.length > 1 ? ` · page ${p + 1}/${pages.length}` : ''}`) });
     if (pages.length > 1) nav = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p - 1}`).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
       new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p + 1}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages.length - 1));

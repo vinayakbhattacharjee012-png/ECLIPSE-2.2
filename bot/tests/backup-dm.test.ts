@@ -11,22 +11,22 @@ test('auto-backup DMs go to the owner only while they hold owner rank, with the 
   s.set('cfg:backup', 'g1', { hours: 24, keep: 10, dm: ['owner', 'random'] });
   await dmBackup({ store: s, client: {} as any }, g, 1);
   assert.ok(sent.owner, 'owner gets the backup'); assert.equal(sent.random, undefined, 'a non-owner gets nothing');
-  assert.match(sent.owner.files[0].name, /^eclipse-backup-g1-1\.json$/); assert.match(sent.owner.embeds[0].toJSON().title, /Snapshot Ready/);
+  assert.match(sent.owner.files[0].name, /^eclipse-backup-g1-1\.json$/); assert.match(sent.owner.embeds[0].toJSON().title, /Vault sealed · backup #1/);
   assert.deepEqual(s.get<any>('cfg:backup', 'g1').dm, ['owner'], 'the non-owner is dropped from the list');
 });
 
 import { exportPayload } from '../src/modules/backups/index.ts';
 import { bindArgs } from '../src/modules/prefix/index.ts';
 import { catalog } from '../src/registry/defs.ts';
-test('backup card matches the reference layout and names both restore commands', async () => {
+test('Vault backup card: own wording, 3-column grid, both restore commands', async () => {
   const g: any = { id: 'g1', name: 'Robloxy Community', iconURL: () => null, members: { me: { permissions: { has: () => false } } } };
   const p: any = await exportPayload(g, { v: 1, ts: Date.UTC(2026, 10, 30, 14, 34), guild: {}, roles: new Array(61), channels: new Array(115) } as any, 7, 'v.');
   const e = p.embeds[0].toJSON();
-  assert.equal(e.title, '📷 Server Snapshot Ready!');
-  assert.deepEqual(e.fields.map((f: any) => f.name), ['🛡️ Server', '🏷️ Roles', '📖 Channels', '🔗 Webhooks', '🕒 Saved At', '✅ How to Restore']);
-  assert.deepEqual(e.fields.slice(0, 3).map((f: any) => f.value), ['`Robloxy Community`', '`61`', '`115`']);
-  assert.match(e.fields[5].value, /`v\.antinuke restore` or `\/antinuke restore`/);
-  assert.equal(e.footer.text, 'Eclipse Guardian • Snapshot 2026-11-30 14:34 UTC');
+  assert.equal(e.title, '🌒 Vault sealed · backup #7');
+  assert.deepEqual(e.fields.map((f: any) => f.name), ['🎭 Roles', '🗂️ Channels', '🪝 Webhooks', '🕰️ Captured', '📦 File', '🏰 Server', '♻️ Bring it back']);
+  assert.deepEqual(e.fields.slice(0, 2).map((f: any) => f.value), ['`61`', '`115`']); assert.ok(e.fields.slice(0, 6).every((f: any) => f.inline));
+  assert.match(e.fields[6].value, /`v\.antinuke restore` or `\/antinuke restore`/);
+  assert.equal(e.footer.text, '🌒 Eclipse · Vault · 2026-11-30 14:34 UTC');
 });
 test('prefix commands take file options from the message attachments', async () => {
   const base = catalog.base('antinuke', 'restore')!, file = { url: 'https://cdn/x.json', name: 'x.json', size: 10 };

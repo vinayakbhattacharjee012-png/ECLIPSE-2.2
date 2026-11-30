@@ -8,15 +8,15 @@ import { GROUPS, accessCfg, type Access } from './grants.ts';
 const list = (a: string[], p: string) => (a.length ? a.slice(0, 10).map((x) => `<${p}${x}>`).join(' ') : '—');
 export function render(d: Pick<Deps, 'store'>, gid: string, sel: string) {
   const g = GROUPS.find((x) => x.key === sel) ?? GROUPS[0], a: Access = accessCfg(d.store, gid)[g.key] ?? { roles: [], users: [] };
-  const menu = new StringSelectMenuBuilder().setCustomId('access:grp').setPlaceholder('Pick a permission group to manage…').addOptions(GROUPS.map((x) => ({ label: x.label, value: x.key, emoji: x.emoji, description: x.ownerOnly ? 'Server Owner only' : 'Command access group', default: x.key === g.key })));
+  const menu = new StringSelectMenuBuilder().setCustomId('access:grp').setPlaceholder('🔑 Choose a command family…').addOptions(GROUPS.map((x) => ({ label: x.label, value: x.key, emoji: x.emoji, description: x.ownerOnly ? 'Locked to the server owner' : 'Choose who may run these', default: x.key === g.key })));
   const controls: ActionRowBuilder<any>[] = [new ActionRowBuilder<any>().addComponents(menu)];
   if (!g.ownerOnly) controls.push(
     new ActionRowBuilder<any>().addComponents(new RoleSelectMenuBuilder().setCustomId(`access:r:${g.key}`).setPlaceholder('Roles allowed to use this…').setMinValues(0).setMaxValues(10).setDefaultRoles(a.roles.slice(0, 10))),
     new ActionRowBuilder<any>().addComponents(new UserSelectMenuBuilder().setCustomId(`access:u:${g.key}`).setPlaceholder('People allowed to use this…').setMinValues(0).setMaxValues(10).setDefaultUsers(a.users.slice(0, 10))),
     new ActionRowBuilder<any>().addComponents(new ButtonBuilder().setCustomId(`access:reset:${g.key}`).setLabel('Reset group').setStyle(ButtonStyle.Danger)));
-  const body = g.ownerOnly ? [`${g.emoji} **${g.label}** is **Server Owner only**. Grant extra owners or trusted mods with \`/staff panel\`.`]
+  const body = g.ownerOnly ? [`${g.emoji} **${g.label}** stays locked to the server owner. Promote Extra Owners or Trusted Mods with \`/staff panel\`.`]
     : [`${g.emoji} **${g.label}** · people below can use these commands **without** the Discord permission.`, rows([['Roles allowed', list(a.roles, '@&')], ['People allowed', list(a.users, '@')]]), `-# Commands unlocked: ${g.keys.map((k) => `\`${k.replace('.*', ' *')}\``).join(' ') || '—'}`];
-  return panel({ title: 'Command Access', badge: 'Pick a group, then choose who gets exclusive power', icon: 'shield', body, controls, ephemeral: true });
+  return panel({ title: '🔑 Eclipse Keyring', badge: 'Hand out command keys without giving Discord permissions', icon: 'shield', body, controls, ephemeral: true });
 }
 export const H: Record<string, Handler> = { async 'access.panel'(c) { return render(c, c.guild.id, 'timeout'); } };
 
