@@ -26,7 +26,7 @@ import type { Store } from '../../storage/store.ts';
 import { edit, panel, rows, v2 } from '../../ui/componentsV2.ts';
 import { emitLog } from '../logs/index.ts';
 import { authorize, staffTier } from '../staff/tiers.ts';
-import { ACCENT_PRESETS } from '../../ui/theme.ts';
+import { ACCENT_PRESETS, bar } from '../../ui/theme.ts';
 import { fmtDur, levelOf, parseDurationStrict, saveWallet, wallet } from '../util.ts';
 
 export const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
@@ -241,8 +241,8 @@ export function card(g: Gw) {
           ? `-# 🔒 **LIVE · ENTRY CAP REACHED (${count(g)}/${g.maxEntries})**`
           : `-# ✨ **LIVE GIVEAWAY**${g.maxEntries ? ` · ${count(g)}/${g.maxEntries} Spots` : ''}`;
 
-  const title = `${statusTag}\n## ${g.cancelled ? '🚫' : g.paused ? '⏸️' : '🎉'} ${g.prize}${g.cancelled ? ' (Cancelled)' : ''}`;
-  const headerText = g.description ? `${title}\n${g.description.slice(0, 300)}` : title;
+  const title = `${statusTag}\n## ${g.cancelled ? '🚫' : g.ended ? '🏆' : g.paused ? '⏸️' : '🎁'} ${g.prize}${g.cancelled ? ' (Cancelled)' : ''}`;
+  const headerText = g.description ? `${title}\n> ${g.description.slice(0, 300)}` : title;
 
   if (g.ended || g.cancelled) {
     c.addTextDisplayComponents(txt(headerText));
@@ -258,25 +258,18 @@ export function card(g: Gw) {
     );
   }
 
-  const endSec = Math.floor(g.end / 1000);
-  const summaryLines = [
-    `> **Hosted by:** <@${g.host}>${g.sponsor ? ` · **Sponsored by:** ${g.sponsor.slice(0, 60)}` : ''}`,
-  ];
-  if (g.cancelled) {
-    summaryLines.push(`> **Entries:** ${count(g)} (${totalWeight(g)} tickets)`);
-    if (g.entryCost) summaryLines.push(`> **Refunds:** 🪙 ${g.entryCost.toLocaleString()} coins returned per entrant`);
-  } else if (g.ended) {
-    summaryLines.push(`> **Winners (${g.won.length}/${g.winners}):** ${g.won.map((w) => `<@${w}>`).join(', ') || 'No valid entries'}`);
-    summaryLines.push(`> **Total Entries:** **${count(g)}** (${totalWeight(g)} total tickets)`);
-    if (g.claimH && g.won.length) {
-      summaryLines.push(`> **Claim:** Within **${g.claimH}h**${g.claimCh ? ` in <#${g.claimCh}>` : ' by contacting the host'}`);
-    }
-  } else if (g.paused) {
-    summaryLines.push(`> **Winners:** **${g.winners}** · **Time Left:** **${fmtDur(g.remainingMs ?? 60_000)}** (Paused)`);
-    summaryLines.push(`> **Current Entries:** **${count(g)}** (${totalWeight(g)} total tickets)`);
-  } else {
-    summaryLines.push(`> **Winners:** **${g.winners}** · **Ends:** <t:${endSec}:R> (<t:${endSec}:f>)`);
-    summaryLines.push(`> **Total Tickets:** ${totalWeight(g)}${g.dmWinner === false ? '' : ' · **Auto-DM Winners:** Enabled'}`);
+  const endSec = Math.floor(g.end / 1000), host = `👑 **Hosted by** · <@${g.host}>${g.sponsor ? ` · 🤝 **Sponsor** · ${g.sponsor.slice(0, 60)}` : ''}`;
+  const entries = `🎟️ **Entries** · \`${count(g)}\`${totalWeight(g) !== count(g) ? ` · ${totalWeight(g)} tickets` : ''}${g.maxEntries ? ` of ${g.maxEntries} spots` : ''}`;
+  const summaryLines: string[] = [];
+  if (g.cancelled) summaryLines.push(host, entries, ...(g.entryCost ? [`🪙 **Refunds** · ${g.entryCost.toLocaleString()} coins returned per entrant`] : []));
+  else if (g.ended) {
+    summaryLines.push(`🥇 **Winner${g.winners === 1 ? '' : 's'}** · ${g.won.map((w) => `<@${w}>`).join(', ') || 'No valid entries'}`, entries, host);
+    if (g.claimH && g.won.length) summaryLines.push(`📬 **Claim** · within **${g.claimH}h**${g.claimCh ? ` in <#${g.claimCh}>` : ' by messaging the host'}`);
+  } else if (g.paused) summaryLines.push(`🏆 **Winners** · \`${g.winners}\``, `⏸️ **Time left** · ${fmtDur(g.remainingMs ?? 60_000)} (paused)`, host, entries);
+  else {
+    const total = g.end - (g.startedAt ?? g.end), pct = total > 0 ? Math.min(100, Math.max(0, Math.round(((Date.now() - (g.startedAt ?? Date.now())) / total) * 100))) : 0;
+    summaryLines.push(`🏆 **Winners** · \`${g.winners}\``, `⏰ **Ends** · <t:${endSec}:R> · <t:${endSec}:f>`, host, entries, `⏳ ${bar(pct, 100, 10, `${pct}% of the time gone`)}`);
+    if (g.dmWinner !== false) summaryLines.push('📩 Winners get a DM when it ends');
   }
 
   c.addSeparatorComponents(sep()).addTextDisplayComponents(txt(summaryLines.join('\n')));
@@ -284,7 +277,7 @@ export function card(g: Gw) {
   if (!g.ended && !g.cancelled) {
     const reqBlock = requirementLines(g);
     if (reqBlock.length) {
-      c.addSeparatorComponents(sep(false)).addTextDisplayComponents(txt(`**Requirements & Perks**\n${reqBlock.join('\n')}`));
+      c.addSeparatorComponents(sep(false)).addTextDisplayComponents(txt(`**📋 Requirements & Perks**\n${reqBlock.join('\n')}`));
     }
   }
 
@@ -302,6 +295,7 @@ export function card(g: Gw) {
   );
 
   c.addSeparatorComponents(sep()).addActionRowComponents(controls);
+  c.addTextDisplayComponents(txt(`-# 🎉 Eclipse Giveaways • ${g.cancelled ? 'Cancelled' : g.ended ? 'Ended' : 'Ends'} <t:${endSec}:f>`));
   return v2(c);
 }
 

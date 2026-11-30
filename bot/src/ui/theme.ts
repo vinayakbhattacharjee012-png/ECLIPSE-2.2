@@ -3,6 +3,8 @@ import { EmbedBuilder } from 'discord.js';
 /** "Obsidian Eclipse": the single place colours, status badges, footers, progress bars and embed builders are defined.
  * Every module takes its colours from here (a test fails if a stray colour value appears elsewhere). */
 export const COLOR = { brand: 0x6366f1, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x1e1f22 } as const;
+/** Discord's boost pink, for the boost card. */
+export const BOOST_PINK = 0xf47fff;
 /** Cyan accent of the help explorer embed. */
 export const HELP_ACCENT = 0x22d3ee;
 export type Tone = keyof typeof COLOR;

@@ -1,9 +1,9 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
-import { bar, BADGE, brandEmbed, inlineFields } from '../ui/theme.ts';
+import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields } from '../ui/theme.ts';
 import { armedBar, toggleStates } from './security/controlcenter.ts';
 import { staffTier, TIER_NAMES } from './staff/tiers.ts';
 import { activePoints, renderWarningsPanel, warnMax } from './warnings.ts';
@@ -49,10 +49,26 @@ export const H: Record<string, Handler> = {
     const w = gcfg<any>(c.store, c.guild.id, 'welcome', {}); w[String(c.a.kind)] = { ch: c.a.channel.id, msg: String(c.a.message ?? defaults[String(c.a.kind)]).slice(0, 500) };
     setGcfg(c.store, c.guild.id, 'welcome', w); return `✅ ${c.a.kind} card configured.`;
   },
-  async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { embeds: [welcomeCard(c.actor, String(c.a.kind), w.msg)] } : 'Not configured. Use `/welcome set`.'; },
+  async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { ...welcomeCard(c.actor, String(c.a.kind), w.msg), allowedMentions: { parse: [] } } : 'Not configured. Use `/welcome set`.'; },
 };
-const defaults: Record<string, string> = { welcome: 'Welcome {user} to **{server}**! You are member #{count}.', leave: '{user} left **{server}**.', boost: '💜 {user} boosted **{server}**!' };
-const welcomeCard = (m: GuildMember, kind: string, tpl: string) => card(kind === 'welcome' ? '👋 Welcome' : kind === 'leave' ? '👋 Goodbye' : '💜 New boost', tpl.replaceAll('{user}', m.user.tag).replaceAll('{server}', m.guild.name).replaceAll('{count}', String(m.guild.memberCount))).setThumbnail(m.user.displayAvatarURL());
+const defaults: Record<string, string> = { welcome: 'Hey {user}, welcome to **{server}**! Grab your roles, read the rules and say hi. 💬', leave: '**{username}** has left **{server}**. We hope to see you again!', boost: 'Thank you {user} for boosting **{server}**! 💜' };
+export const ordinal = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+/** Welcome / goodbye / boost card. {user} is a mention, {username} the plain name, {server} and {count} as before. Welcomes ping the new member. */
+export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
+  const g = m.guild, n = g.memberCount, ts = (x?: number | null) => (x ? `<t:${Math.floor(x / 1000)}:R>` : 'unknown');
+  const text = tpl.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username).replaceAll('{server}', g.name).replaceAll('{count}', String(n)).slice(0, 1500);
+  const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
+  if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`)
+    .addFields({ name: '👤 Member', value: `\`${m.user.username}\``, inline: true }, { name: '🎉 You are our', value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
+    .setFooter({ text: 'Eclipse • Glad you are here!' });
+  else if (kind === 'leave') e.setColor(COLOR.danger).setTitle(`👋 Goodbye, ${m.user.username}`)
+    .addFields({ name: '📅 Joined', value: ts(m.joinedTimestamp), inline: true }, { name: '👥 Members now', value: `\`${n}\``, inline: true })
+    .setFooter({ text: 'Eclipse • See you around' });
+  else e.setColor(BOOST_PINK).setTitle('💜 New Server Boost!')
+    .addFields({ name: '🚀 Boosts', value: `\`${g.premiumSubscriptionCount ?? 0}\``, inline: true }, { name: '⭐ Boost level', value: `\`${g.premiumTier}\``, inline: true })
+    .setFooter({ text: 'Eclipse • Thank you for the support' });
+  return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
+}
 
 async function panel(c: Parameters<Handler>[0], select: boolean) {
   const ids = roleIds(String(c.a.roles)); if (!ids.length) return 'Mention the roles to include, e.g. `@Red @Blue`.';
@@ -108,7 +124,7 @@ export const jobs: Module['jobs'] = {
 };
 
 export const hook: Module['hook'] = (d) => {
-  const sendCard = (m: GuildMember, kind: string) => { const w = gcfg<any>(d.store, m.guild.id, 'welcome', {})[kind]; const ch: any = w && m.guild.channels.cache.get(w.ch); if (ch?.isSendable()) void ch.send({ embeds: [welcomeCard(m, kind, w.msg)] }); };
+  const sendCard = (m: GuildMember, kind: string) => { const w = gcfg<any>(d.store, m.guild.id, 'welcome', {})[kind]; const ch: any = w && m.guild.channels.cache.get(w.ch); if (ch?.isSendable()) void ch.send(welcomeCard(m, kind, w.msg)).catch(() => {}); };
   d.client.on('guildMemberAdd', (m) => sendCard(m, 'welcome'));
   d.client.on('guildMemberRemove', (m) => sendCard(m as GuildMember, 'leave'));
   d.client.on('guildMemberUpdate', (o, n) => { if (!o.premiumSince && n.premiumSince) sendCard(n, 'boost'); });
