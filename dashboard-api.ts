@@ -4,6 +4,7 @@ import type { Express, Request, Response } from 'express';
 import { getEnv } from './bot/src/core/env.ts';
 import { eclipseRuntime } from './bot/src/runtime.ts';
 import { applyPatch, canManage, readSettings } from './bot/src/web/dashboard.ts';
+import * as mod from './bot/src/web/modules.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number }
 // shortcut: sessions are kept in memory, so people log in again after a restart; move them into the store if that becomes annoying.
@@ -85,4 +86,31 @@ export function registerDashboard(app: Express) {
     if (!r.ok) return void res.status(400).json({ error: r.error });
     res.json(readSettings(eclipseRuntime.getStore(), x.g, x.m));
   });
+
+  // ── Modules: giveaways, leveling, jail, quarantine. Every call re-checks the member through the bot. ──
+  type Ctx = { g: any; m: any; d: { store: any; client: any } };
+  const route = (method: 'get' | 'post' | 'put', path: string, fn: (x: Ctx, req: Request) => Promise<any> | any) =>
+    (app as any)[method](`/api/dash/guild/:id${path}`, async (req: Request, res: Response) => {
+      const x = await memberFor(req.params.id, (res.locals as any).s.uid); if (!x) return void res.status(404).json({ error: 'Server not found, or you cannot manage it.' });
+      try {
+        const r = await fn({ ...x, d: { store: eclipseRuntime.getStore(), client: eclipseRuntime.getClient() } }, req);
+        if (r && r.ok === false) return void res.status(400).json({ error: r.error });
+        res.json(r && 'ok' in r ? (r.data ?? { ok: true }) : r);
+      } catch (e) { console.error('[dashboard]', e); res.status(500).json({ error: 'Something went wrong. Try again.' }); }
+    });
+  route('get', '/meta', ({ g }) => mod.guildMeta(g));
+  route('get', '/members', ({ g }, req) => mod.searchMembers(g, String(req.query.q ?? '')));
+  route('get', '/giveaways', ({ d, g }) => ({ giveaways: mod.listGiveaways(d, g) }));
+  route('post', '/giveaways', ({ d, g, m }, req) => mod.createGiveaway(d, g, m, req.body));
+  route('post', '/giveaways/:gw/end', ({ d, g, m }, req) => mod.endGiveaway(d, g, m, String(req.params.gw)));
+  route('get', '/giveaways/:gw/participants', ({ d, g }, req) => mod.participants(d, g, String(req.params.gw)));
+  route('get', '/levels', ({ d, g }) => mod.levelBoard(d, g));
+  route('put', '/levels', ({ d, g, m }, req) => mod.saveLevelSettings(d, g, m, req.body));
+  route('put', '/levels/roles', ({ d, g, m }, req) => mod.setLevelRole(d, g, m, req.body));
+  route('get', '/jail', ({ d, g }) => mod.jailList(d, g));
+  route('post', '/jail', ({ d, g, m }, req) => mod.jailUser(d, g, m, req.body));
+  route('post', '/jail/:uid/release', ({ d, g, m }, req) => mod.unjailUser(d, g, m, String(req.params.uid)));
+  route('get', '/quarantine', ({ d, g }) => mod.quarantineView(d, g));
+  route('put', '/quarantine', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, false));
+  route('post', '/quarantine/post', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, true));
 }

@@ -1,5 +1,5 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Message } from 'discord.js';
-import type { Handler, Module } from '../core/types.ts';
+import type { Deps, Handler, Module } from '../core/types.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { card, eph, levelOf, pick, rnd, saveWallet, wallet, type Wallet } from './util.ts';
 import { randomUUID } from 'node:crypto';
@@ -125,14 +125,40 @@ export const component: Module['component'] = async (i, deps) => {
   await i.update({ content: `✅ Trade complete: **${t.it}** for ${coin(t.price)}.`, components: [] });
 };
 
+export interface LevelCfg { min: number; max: number; voice: number; cooldownSec: number; msg: string }
+export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: '🎉 {user} reached **level {level}**!' };
+export const levelCfg = (s: Deps['store'], gid: string): LevelCfg => ({ ...LEVEL_DEFAULTS, ...(s.get<Partial<LevelCfg>>('cfg:levels', gid) ?? {}) });
+
+/** Add XP; on level-up give every reward role passed on the way and announce it (if a channel is given). */
+export async function grantXp(d: Pick<Deps, 'store'>, guild: Message['guild'] & {}, member: any, amount: number, channel?: any) {
+  const w = wallet(d.store, guild.id, member.id), before = levelOf(w.xp); w.xp += Math.max(0, Math.round(amount)); saveWallet(d.store, guild.id, member.id, w);
+  const L = levelOf(w.xp); if (L <= before) return L;
+  const rewards = d.store.get<Record<string, string>>('rewards', guild.id) ?? {}, me = guild.members.me!, got: string[] = [];
+  for (let lv = before + 1; lv <= L; lv++) {
+    const role = rewards[lv] && guild.roles.cache.get(rewards[lv]);
+    if (role && !isDangerous(role) && me.roles.highest.position > role.position && !member.roles.cache.has(role.id)) { await member.roles.add(role, `level ${lv} reward`).catch(() => {}); got.push(role.name); }
+  }
+  if (channel && 'send' in channel) {
+    const t = levelCfg(d.store, guild.id).msg.replace(/\{user\}/gi, `<@${member.id}>`).replace(/\{level\}/gi, String(L)).replace(/\{server\}/gi, guild.name).slice(0, 1800);
+    void channel.send({ content: `${t}${got.length ? ` Reward: ${got.join(', ')}` : ''}`, allowedMentions: { users: [member.id] } }).catch(() => {});
+  }
+  return L;
+}
+
+// shortcut: a voice session is only paid out when the member leaves or changes state, so a restart mid-session loses that session's XP.
+const voice = new Map<string, { t: number; ch: string }>();
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
-    if (!m.inGuild() || m.author.bot) return;
-    const w = wallet(d.store, m.guildId, m.author.id); if (Date.now() - w.msgTs < 60_000) return;
-    const before = levelOf(w.xp); w.xp += 15 + rnd(11); w.msgTs = Date.now(); saveWallet(d.store, m.guildId, m.author.id, w);
-    const L = levelOf(w.xp); if (L <= before) return;
-    const rid = (d.store.get<any>('rewards', m.guildId) ?? {})[L], role = rid && m.guild.roles.cache.get(rid), me = m.guild.members.me!;
-    if (role && !isDangerous(role) && me.roles.highest.position > role.position) await m.member?.roles.add(role, `level ${L} reward`).catch(() => {});
-    if ('send' in m.channel) void m.channel.send({ content: `🎉 ${m.author} reached **level ${L}**!${role ? ` Reward: ${role.name}` : ''}`, allowedMentions: { users: [m.author.id] } });
+    if (!m.inGuild() || m.author.bot || !m.member) return;
+    const cfg = levelCfg(d.store, m.guildId), w = wallet(d.store, m.guildId, m.author.id); if (Date.now() - w.msgTs < cfg.cooldownSec * 1000) return;
+    w.msgTs = Date.now(); saveWallet(d.store, m.guildId, m.author.id, w);
+    await grantXp(d, m.guild, m.member, cfg.min + rnd(Math.max(0, cfg.max - cfg.min) + 1), m.channel);
+  });
+  d.client.on('voiceStateUpdate', async (o, n) => {
+    const mem = n.member ?? o.member; if (!mem || mem.user.bot) return;
+    const k = `${n.guild.id}:${mem.id}`, prev = voice.get(k), now = Date.now(), cfg = levelCfg(d.store, n.guild.id);
+    if (prev && prev.ch !== n.guild.afkChannelId && cfg.voice > 0) { const mins = Math.min(600, Math.floor((now - prev.t) / 60_000)); if (mins > 0) await grantXp(d, n.guild, mem, mins * cfg.voice); }
+    if (n.channelId && !n.selfDeaf && !n.serverDeaf) voice.set(k, { t: now, ch: n.channelId }); else voice.delete(k);
+    if (voice.size > 20_000) voice.delete(voice.keys().next().value!);
   });
 };

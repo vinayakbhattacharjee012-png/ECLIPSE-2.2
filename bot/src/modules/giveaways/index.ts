@@ -29,7 +29,7 @@ import { authorize, staffTier } from '../staff/tiers.ts';
 import { ACCENT_PRESETS } from '../../ui/theme.ts';
 import { fmtDur, levelOf, parseDurationStrict, saveWallet, wallet } from '../util.ts';
 
-const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
+export const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
 const DURATION_HELP = 'Use a duration with a unit, e.g. `30m`, `2h`, `1d 12h` or `1w` (10 seconds to 30 days).';
 
 export interface Gw {
@@ -534,7 +534,7 @@ function refundAllEntries(store: Store, g: Gw) {
   }
 }
 
-async function createAndLaunchGiveaway(
+export async function createAndLaunchGiveaway(
   d: Pick<Deps, 'client' | 'store'>,
   guild: Guild,
   targetCh: any,
@@ -568,7 +568,7 @@ async function createAndLaunchGiveaway(
   return { id: msg.id };
 }
 
-async function finish(d: Pick<Deps, 'client' | 'store'>, id: string, gid?: string, reroll = false, n?: number) {
+export async function finish(d: Pick<Deps, 'client' | 'store'>, id: string, gid?: string, reroll = false, n?: number) {
   const g = d.store.get<Gw>('giveaway', id);
   if (!g || (gid && g.gid !== gid) || (!reroll && g.ended) || g.cancelled) return null;
   if (reroll && !g.ended) return null;

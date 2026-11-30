@@ -46,6 +46,13 @@ export function stackedEmbed(tone: Tone, title: string, description: string, fie
   return e.addFields(fields.slice(0, 25).map(([name, v]) => ({ name, value: fmt(v) })));
 }
 
+/** A refusal or problem message (starting ⛔, ⚠️ or ⏳) as the same "here to help" card everywhere; null for normal text. */
+export function problemCard(text: string): EmbedBuilder | null {
+  const m = /^(⛔|⚠️|⏳)\s*/u.exec(text); if (!m) return null;
+  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', '⛔ Not Allowed'] : m[1] === '⏳' ? ['warn', '⏳ Slow Down'] : ['warn', '⚠️ Almost There!'];
+  return stackedEmbed(tone, title, text.slice(m[0].length) || title, []).setFooter({ text: 'Eclipse • Here to help!' });
+}
+
 /** Inline fields laid out in rows of 3 (padded so a short last row stays aligned on phones). */
 export function inlineFields(e: EmbedBuilder, pairs: [string, string | number][]): EmbedBuilder {
   const f = pairs.map(([name, value]) => ({ name: name.slice(0, 256), value: String(value || '—').slice(0, 1024), inline: true }));

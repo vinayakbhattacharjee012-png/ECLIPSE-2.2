@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Giveaways, Jail, Leveling, Quarantine, card as darkCard, type Meta } from './DashboardModules';
 
 interface Me { configured: boolean; user: { id: string; name: string; avatar: string | null } | null }
 interface G { id: string; name: string; icon: string | null; members: number }
@@ -13,7 +14,8 @@ const api = async (url: string, init?: RequestInit) => {
   const r = await fetch(url, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', 'x-eclipse-dash': '1', ...(init?.headers ?? {}) } });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j;
 };
-const card = 'rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl p-5';
+const card = darkCard;
+const TABS = [['overview', '🛡️ Overview'], ['giveaways', '🎁 Giveaways'], ['leveling', '📈 Leveling'], ['jail', '⛓️ Jail'], ['quarantine', '🛂 Quarantine']] as const;
 const Icon = ({ g, size = 'w-12 h-12' }: { g: G; size?: string }) => g.icon ? <img src={g.icon} alt="" className={`${size} rounded-xl`} /> : <div className={`${size} rounded-xl bg-indigo-500/30 grid place-items-center font-bold`}>{g.name.slice(0, 1)}</div>;
 
 function Toggle({ label, hint, on, disabled, lock, onChange }: { label: string; hint: string; on: boolean; disabled?: boolean; lock?: string; onChange: (v: boolean) => void }) {
@@ -31,10 +33,11 @@ function Toggle({ label, hint, on, disabled, lock, onChange }: { label: string; 
 export function Dashboard() {
   const [me, setMe] = useState<Me | null>(null), [guilds, setGuilds] = useState<G[] | null>(null), [sel, setSel] = useState<string | null>(null);
   const [s, setS] = useState<S | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [prefix, setPrefix] = useState('');
+  const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview'), [meta, setMeta] = useState<Meta | null>(null);
   const loginError = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('error');
   useEffect(() => { api('/api/dash/me').then(setMe).catch(() => setMe({ configured: false, user: null })); }, []);
   useEffect(() => { if (me?.user) api('/api/dash/guilds').then((j) => setGuilds(j.guilds)).catch((e) => setErr(e.message)); }, [me]);
-  useEffect(() => { if (sel) { setS(null); api(`/api/dash/guild/${sel}`).then((j) => { setS(j); setPrefix(j.prefix); }).catch((e) => setErr(e.message)); } }, [sel]);
+  useEffect(() => { if (sel) { setS(null); setMeta(null); setTab('overview'); api(`/api/dash/guild/${sel}`).then((j) => { setS(j); setPrefix(j.prefix); }).catch((e) => setErr(e.message)); api(`/api/dash/guild/${sel}/meta`).then(setMeta).catch(() => {}); } }, [sel]);
   const save = async (patch: Record<string, unknown>) => {
     if (!sel) return; setBusy(true); setErr('');
     try { const j = await api(`/api/dash/guild/${sel}`, { method: 'PATCH', body: JSON.stringify(patch) }); setS(j); setPrefix(j.prefix); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
@@ -79,7 +82,13 @@ export function Dashboard() {
       <div className="mb-6 flex items-center gap-4"><Icon g={s.guild} size="w-14 h-14" /><div><h1 className="text-2xl font-bold text-slate-100">{s.guild.name}</h1>
         <p className="text-sm text-slate-400">{s.guild.members.toLocaleString()} members · {a.on ? <span className="text-emerald-400">🛡️ Protected</span> : <span className="text-amber-400">⚠️ Anti-nuke off</span>}{s.antiraid.active && <span className="text-red-400"> · 🔴 Raid mode</span>}</p></div></div>
       {banner}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <nav className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Modules">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
+        className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium ${tab === k ? 'border-[#6366F1] bg-[#6366F1] text-white' : 'border-[#1E2433] bg-[#121620] text-slate-300 hover:bg-white/[0.06]'}`}>{l}</button>)}</nav>
+      {tab === 'giveaways' && <Giveaways gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+      {tab === 'leveling' && <Leveling gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+      {tab === 'jail' && <Jail gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+      {tab === 'quarantine' && <Quarantine gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+      {tab === 'overview' && <div className="grid gap-4 lg:grid-cols-2">
         <section className={card}><h2 className="mb-1 font-semibold text-slate-100">☢️ Anti-Nuke</h2>
           <Toggle label="Anti-Nuke" hint="Watch for mass deletes, bans, webhooks and bots" on={a.on} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { on: v } })} />
           <Toggle label="🦁 Beast Mode" hint="First destructive action by anyone not whitelisted is punished" on={a.beast} disabled={!s.rank.owner} lock={ownLock} onChange={(v) => save({ antinuke: { beast: v } })} />
@@ -109,7 +118,7 @@ export function Dashboard() {
           <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-100">🚨 Recent incidents</h3>
           {s.incidents.length ? <ul className="space-y-2">{s.incidents.map((x, i) => <li key={i} className="text-xs text-slate-400"><span className="text-slate-200">{x.guard}</span> · {new Date(x.ts).toLocaleString()}<br />{x.note}</li>)}</ul> : <p className="text-xs text-slate-500">No incidents. All quiet.</p>}
         </section>
-      </div>
+      </div>}
     </div>
   );
 }

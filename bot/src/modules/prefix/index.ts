@@ -1,5 +1,6 @@
 import { MessageFlags, type Guild, type Message } from 'discord.js';
-import type { Base } from '../../registry/catalog.ts';
+import type { Base, OptSpec } from '../../registry/catalog.ts';
+import { problemCard, stackedEmbed } from '../../ui/theme.ts';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
@@ -60,6 +61,22 @@ export function resolveBase(t: string[]): { base: Base; rest: string[] } | undef
 export const usage = (p: string, b: Base) =>
   `Usage: \`${p}${b.root === b.name ? b.name : `${b.root} ${b.name}`}${b.opts.length ? ' ' + b.opts.map((o) => (o.req ? `<${o.n}>` : `[${o.n}]`)).join(' ') : ''}\``;
 
+/** What the member got wrong, in plain words. */
+export function hintFor(o?: OptSpec): string {
+  if (!o) return 'Something is missing from that command.';
+  return o.t === 'u' ? 'Mention a server member or pass their user ID.' : o.t === 'r' ? 'Mention a role or pass its ID.' : o.t === 'c' ? 'Mention a channel or pass its ID.'
+    : o.t === 'i' || o.t === 'n' ? `\`${o.n}\` needs a number.` : o.t === 'b' ? `\`${o.n}\` needs yes or no.` : o.t === 'a' ? 'Attach the file to your message.' : `Add the \`${o.n}\`.`;
+}
+/** "⚠️ Almost There!" card: the problem, then two ways to write the command correctly. */
+export function usageCard(p: string, b: Base, opt?: OptSpec) {
+  const cmd = `${p}${b.root === b.name ? b.name : `${b.root} ${b.name}`}`;
+  const shape = (o: OptSpec) => (o.t === 'u' ? '@user' : o.t === 'r' ? '@role' : o.t === 'c' ? '#channel' : o.t === 'a' ? '(attach file)' : o.n);
+  const sample = (o: OptSpec) => (o.t === 'u' ? 'userID' : o.t === 'r' ? 'roleID' : o.t === 'c' ? 'channelID' : o.t === 'i' || o.t === 'n' ? '1' : o.t === 'b' ? 'yes' : o.t === 'a' ? '(attach file)' : o.req ? `<${o.n}>` : `[${o.n}]`);
+  const one = b.opts.map((o) => (o.req || o.t === 'u' ? shape(o) : `[${shape(o)}]`)).join(' '), two = b.opts.map(sample).join(' ');
+  const tries = [`\`${cmd}${one ? ' ' + one : ''}\``, ...(two && two !== one ? [`\`${cmd} ${two}\``] : [])].join(' | ');
+  return stackedEmbed('warn', '⚠️ Almost There!', hintFor(opt), [['✨ Try This', tries]]).setFooter({ text: 'Eclipse • Here to help!' });
+}
+
 function parseNumberOrDuration(optName: string, raw: string): number {
   const isMin = optName === 'minutes' || optName.endsWith('_minutes');
   const isHr = optName === 'hours' || optName.endsWith('_hours');
@@ -76,17 +93,17 @@ function parseNumberOrDuration(optName: string, raw: string): number {
 }
 
 /** Bind positional tokens to the feature's options, in declaration order. The last string option takes the rest of the line. */
-export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: string; name: string; size: number }[] = []): Promise<{ a: Record<string, any> } | { err: string }> {
+export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: string; name: string; size: number }[] = []): Promise<{ a: Record<string, any> } | { err: string; opt?: OptSpec }> {
   const a: Record<string, any> = {};
   for (let k = 0, i = 0; k < b.opts.length; k++) {
     const s = b.opts[k];
     if (s.t === 'a') { // file options come from the message's attachments, not from typed words
-      const f = files.shift(); if (f) a[s.n] = f; else if (s.req) return { err: `Attach a file for \`${s.n}\`.` };
+      const f = files.shift(); if (f) a[s.n] = f; else if (s.req) return { err: `Attach a file for \`${s.n}\`.`, opt: s };
       continue;
     }
     let raw = t[i];
     if (raw === undefined) {
-      if (s.req) return { err: `Missing \`${s.n}\`.` };
+      if (s.req) return { err: `Missing \`${s.n}\`.`, opt: s };
       continue;
     }
     if (s.t === 's' && k === b.opts.length - 1) {
@@ -99,31 +116,31 @@ export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: str
     switch (s.t) {
       case 'u': {
         const u = id ? await g.client.users.fetch(id).catch(() => null) : null;
-        if (!u) return { err: `\`${s.n}\`: give a mention or user ID.` };
+        if (!u) return { err: `\`${s.n}\`: give a mention or user ID.`, opt: s };
         a[s.n] = u;
         break;
       }
       case 'r': {
         const r = id ? g.roles.cache.get(id) : undefined;
-        if (!r) return { err: `\`${s.n}\`: give a role mention or ID.` };
+        if (!r) return { err: `\`${s.n}\`: give a role mention or ID.`, opt: s };
         a[s.n] = r;
         break;
       }
       case 'c': {
         const c = id ? g.channels.cache.get(id) : undefined;
-        if (!c) return { err: `\`${s.n}\`: give a channel mention or ID.` };
+        if (!c) return { err: `\`${s.n}\`: give a channel mention or ID.`, opt: s };
         a[s.n] = c;
         break;
       }
       case 'i':
       case 'n': {
         const n = parseNumberOrDuration(s.n, raw);
-        if (!Number.isFinite(n)) return { err: `\`${s.n}\` must be a number.` };
+        if (!Number.isFinite(n)) return { err: `\`${s.n}\` must be a number.`, opt: s };
         a[s.n] = n;
         break;
       }
       case 'b': {
-        if (!/^(true|yes|on|1|false|no|off|0)$/i.test(raw)) return { err: `\`${s.n}\` must be yes or no.` };
+        if (!/^(true|yes|on|1|false|no|off|0)$/i.test(raw)) return { err: `\`${s.n}\` must be yes or no.`, opt: s };
         a[s.n] = /^(true|yes|on|1)$/i.test(raw);
         break;
       }
@@ -138,7 +155,7 @@ export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: str
 function send(m: Message, r: Reply) {
   const allowedMentions = { parse: [] as never[], repliedUser: false };
   if (!r) return;
-  if (typeof r === 'string') return void m.reply({ content: r, allowedMentions }).catch(() => {});
+  if (typeof r === 'string') { const e = problemCard(r); return void m.reply(e ? { embeds: [e], allowedMentions } : { content: r, allowedMentions }).catch(() => {}); }
   if ((r as any).modal) return void m.reply({ content: 'Use the slash command for this one.', allowedMentions }).catch(() => {});
   const { flags, modal, ...rest } = r as any;
   void modal;
@@ -177,7 +194,7 @@ export const hook: Module['hook'] = (d) => {
     }
     const bound = await bindArgs(m.guild, base, rest, [...(m.attachments?.values() ?? [])]);
     if ('err' in bound) {
-      return void m.reply({ content: `⚠️ ${bound.err}\n${usage(p, base)}`, allowedMentions: { parse: [] } }).catch(() => {});
+      return void m.reply({ embeds: [usageCard(p, base, bound.opt)], allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
     }
     const actor = m.member ?? (await m.guild.members.fetch(m.author.id).catch(() => null));
     if (!actor) return;

@@ -7,15 +7,15 @@ import { panel, rows } from '../../ui/componentsV2.ts';
 import { target } from '../util.ts';
 import { CHALLENGE_TTL, COOLDOWN_MS, LEVELS, MAX_TRIES, check, makeChallenge, needsChallenge, resolveLevel, type Difficulty, type Failure, type Level, type Mode } from './challenge.ts';
 
-export interface VerifyCfg { level?: Level; mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string; logChannel?: string; unverified?: string; kickAfterHours?: number; maxTries?: number; welcomeDm?: boolean }
+export interface VerifyCfg { level?: Level; mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string; logChannel?: string; unverified?: string; kickAfterHours?: number; maxTries?: number; welcomeDm?: boolean ; off?: boolean; message?: string }
 export const cfgOf = (s: Deps['store'], gid: string) => s.get<VerifyCfg>('cfg:verify', gid);
 const label = { button: 'Button click', captcha: 'Math / code captcha', hybrid: 'Account-age + captcha' } as const;
 const failLabel = { silent: 'Silent (try again)', cooldown: 'Retry cooldown (5 min)', quarantine: 'Quarantine', kick: 'Kick' } as const;
 
-const card = (cfg: VerifyCfg, guildName: string) => {
+export const gateCard = (cfg: VerifyCfg, guildName: string) => {
   const L = cfg.level ? LEVELS[cfg.level] : undefined;
   return panel({ title: 'Verification Required', badge: L ? `🔒 Level ${cfg.level} of 3 · ${L.name}` : 'Prove you are human to gain access', accent: L?.color, icon: 'shield', thumbnail: true,
-    body: [`Welcome to **${guildName.slice(0, 80)}**. Complete verification to unlock the server.`,
+    body: [cfg.message ? cfg.message.replace(/\{server\}/gi, guildName).slice(0, 1000) : `Welcome to **${guildName.slice(0, 80)}**. Complete verification to unlock the server.`,
       rows([...(L ? [['Level', `${cfg.level} · ${L.name}`] as [string, string]] : []), ['Method', label[cfg.mode]], ['Difficulty', cfg.mode === 'button' ? 'none' : cfg.difficulty], ['On failure', failLabel[cfg.failure]]]) + (cfg.mode === 'hybrid' ? `\n> **Auto-pass:** accounts older than ${cfg.minAgeDays} days` : '')],
     footer: `Posted <t:${Math.floor(Date.now() / 1000)}:R>`,
     controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('verification:start').setLabel('Start Verification').setStyle(ButtonStyle.Success).setEmoji('✅'))] });
@@ -29,7 +29,7 @@ export const H: Record<string, Handler> = {
     const cfg: VerifyCfg = { ...r, role: role.id, channel: (c.a.channel ?? c.channel)?.id, quarantine: c.a.quarantine?.id };
     if (!(cfg.mode in label) || !['easy', 'medium', 'hard'].includes(cfg.difficulty) || !(cfg.failure in failLabel)) return 'Check mode (button|captcha|hybrid), difficulty (easy|medium|hard), failure (silent|cooldown|quarantine|kick).';
     if (cfg.failure === 'quarantine' && !cfg.quarantine) return cfg.level === 3 && c.a.failure === undefined ? 'Level 3 quarantines people who fail, so it needs a `quarantine` role (or pass `failure:kick` / `failure:cooldown`).' : 'Failure action `quarantine` needs a `quarantine` role.';
-    c.store.set('cfg:verify', c.guild.id, cfg); const ch: any = c.guild.channels.cache.get(cfg.channel!); await ch.send(card(cfg, c.guild.name)); return { content: `✅ Verification gate posted (Level ${cfg.level}: ${LEVELS[cfg.level!].name}).`, flags: MessageFlags.Ephemeral };
+    c.store.set('cfg:verify', c.guild.id, cfg); const ch: any = c.guild.channels.cache.get(cfg.channel!); await ch.send(gateCard(cfg, c.guild.name)); return { content: `✅ Verification gate posted (Level ${cfg.level}: ${LEVELS[cfg.level!].name}).`, flags: MessageFlags.Ephemeral };
   },
   async 'verify.status'(c) { const g = cfgOf(c.store, c.guild.id); return g ? panel({ title: 'Verification', badge: '🟢 Enabled', ephemeral: true, body: [rows([...(g.level ? [['Level', `${g.level} · ${LEVELS[g.level].name}`] as [string, string]] : []), ['Method', label[g.mode]], ['Role', `<@&${g.role}>`], ['Difficulty', g.difficulty], ['On failure', failLabel[g.failure]], ['Gate channel', g.channel ? `<#${g.channel}>` : '—'], ['Unverified role', g.unverified ? `<@&${g.unverified}>` : '—'], ['Log channel', g.logChannel ? `<#${g.logChannel}>` : '—'], ['Auto-kick', g.kickAfterHours ? `after ${g.kickAfterHours}h` : 'off'], ['Max tries', String(g.maxTries ?? MAX_TRIES)], ['Welcome DM', g.welcomeDm ? 'on' : 'off']])] }) : 'Not configured. Use `/verify setup`.'; },
   async 'verify.config'(c) {
@@ -73,7 +73,7 @@ async function punish(i: any, d: Deps, g: VerifyCfg) {
 
 export const component: Module['component'] = async (i, d) => {
   const why = gate(d, i, { feature: 'verify.attempt', module: 'verification', ms: 1500 }); if (why) return void refuse(i, why);
-  const g = cfgOf(d.store, i.guildId); if (!g) return void refuse(i, 'Verification is not configured.');
+  const g = cfgOf(d.store, i.guildId); if (!g || g.off) return void refuse(i, 'Verification is turned off on this server.');
   const fk = `${i.guildId}:${i.user.id}`, f = d.store.get<{ n: number; until: number }>('vfail', fk) ?? { n: 0, until: 0 };
   if (i.member.roles.cache.has(g.role)) return void refuse(i, '✅ You are already verified.');
   if (f.until > Date.now()) return void refuse(i, `⏳ Try again <t:${Math.floor(f.until / 1000)}:R>.`);
@@ -97,7 +97,7 @@ export const component: Module['component'] = async (i, d) => {
 /** Gate new joins with the unverified role and sweep members who never verified. */
 export const hook: Module['hook'] = (d) => {
   d.client.on('guildMemberAdd', async (m) => {
-    const g = cfgOf(d.store, m.guild.id); if (!g || m.user.bot) return;
+    const g = cfgOf(d.store, m.guild.id); if (!g || g.off || m.user.bot) return;
     d.store.set('vjoin', `${m.guild.id}:${m.id}`, Date.now());
     if (g.unverified) await m.roles.add(g.unverified, 'awaiting verification').catch(() => {});
   });
