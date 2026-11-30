@@ -1,4 +1,4 @@
-import { problemCard } from '../ui/theme.ts';
+import { doneCard, problemCard } from '../ui/theme.ts';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type Client, type Guild, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
 import { catalog } from '../registry/defs.ts';
 import { Catalog, type Base, type Entry } from '../registry/catalog.ts';
@@ -159,8 +159,8 @@ async function messageConfirmUI(message: any, actorId: string, text: string): Pr
 /** Send a handler Reply on an interaction (auto-defer after 2s so nothing times out). */
 export async function respond(i: any, r: Reply) {
   if (!r) return;
-  const e = typeof r === 'string' ? problemCard(r) : null; // refusals look the same for slash and prefix commands
-  const o: Exclude<Reply, string | void> = e ? { embeds: [e], flags: MessageFlags.Ephemeral } : typeof r === 'string' ? { content: r } : r;
+  const e = typeof r === 'string' ? problemCard(r) : null, ok = typeof r === 'string' && !e ? doneCard(r) : null; // refusals (private) and confirmations (public) look the same for slash and prefix
+  const o: Exclude<Reply, string | void> = e ? { embeds: [e], flags: MessageFlags.Ephemeral } : ok ? { embeds: [ok], allowedMentions: { parse: [] } } : typeof r === 'string' ? { content: r } : r;
   if (o.modal) return i.showModal(o.modal);
   if (i.deferred || i.replied) { const { flags, ...rest } = o as any; return i.editReply({ components: [], ...rest, ...((Number(flags) & MessageFlags.IsComponentsV2) ? { flags: MessageFlags.IsComponentsV2 } : {}) }); }
   return i.reply(o);

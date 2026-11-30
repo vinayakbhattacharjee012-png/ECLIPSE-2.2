@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/storage/store.ts';
 import { catalog } from '../src/registry/defs.ts';
 import { bindArgs, usageCard } from '../src/modules/prefix/index.ts';
-import { problemCard } from '../src/ui/theme.ts';
+import { doneCard, problemCard } from '../src/ui/theme.ts';
 import { checkGiveaway, saveLevelSettings, setLevelRole } from '../src/web/modules.ts';
 
 test('"Needs a fix" card for a ban with no member: usage and example', async () => {
@@ -17,6 +17,7 @@ test('refusals become cards; normal text stays text', () => {
   assert.equal(problemCard('⛔ Target is above my role hierarchy.')!.toJSON().title, '🚫 Not permitted');
   assert.equal(problemCard('⚠️ Invalid duration.')!.toJSON().description, 'Invalid duration.');
   assert.equal(problemCard('✅ Banned.'), null);
+  assert.deepEqual([doneCard('✅ Banned.')!.toJSON().title, doneCard('✅ Banned.')!.toJSON().description, doneCard('🗑️ Deleted tag x.')!.toJSON().title, doneCard('Hello')], ['✅ Done', 'Banned.', '🗑️ Removed', null]);
 });
 test('giveaway form: days/hours rules', () => {
   assert.deepEqual(checkGiveaway({ reward: 'Nitro', days: 1, hours: 2 }), { ms: 26 * 3_600_000 });

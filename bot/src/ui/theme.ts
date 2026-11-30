@@ -50,10 +50,15 @@ export function stackedEmbed(tone: Tone, title: string, description: string, fie
   return e.addFields(fields.slice(0, 25).map(([name, v]) => ({ name, value: fmt(v) })));
 }
 
+/** A plain confirmation (starting ✅ or 🗑️) as a small Eclipse card; null for anything else. */
+export function doneCard(text: string): EmbedBuilder | null {
+  const m = /^(✅|🗑️)\s*/u.exec(text); if (!m) return null;
+  return stackedEmbed(m[1] === '✅' ? 'success' : 'neutral', m[1] === '✅' ? '✅ Done' : '🗑️ Removed', text.slice(m[0].length) || 'Done.', []);
+}
 /** A refusal or problem message (starting ⛔, ⚠️ or ⏳) as the same "here to help" card everywhere; null for normal text. */
 export function problemCard(text: string): EmbedBuilder | null {
-  const m = /^(⛔|⚠️|⏳)\s*/u.exec(text); if (!m) return null;
-  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', '🚫 Not permitted'] : m[1] === '⏳' ? ['warn', '⏳ Cooling down'] : ['warn', '🔧 Needs a fix'];
+  const m = /^(⛔|⚠️|⏳|❌)\s*/u.exec(text); if (!m) return null;
+  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', '🚫 Not permitted'] : m[1] === '⏳' ? ['warn', '⏳ Cooling down'] : m[1] === '❌' ? ['danger', '❌ That did not work'] : ['warn', '🔧 Needs a fix'];
   return stackedEmbed(tone, title, text.slice(m[0].length) || title, []).setFooter({ text: sig('Guide') });
 }
 

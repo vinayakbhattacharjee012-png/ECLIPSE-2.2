@@ -1,6 +1,6 @@
 import { MessageFlags, type Guild, type Message } from 'discord.js';
 import type { Base, OptSpec } from '../../registry/catalog.ts';
-import { problemCard, sig, stackedEmbed } from '../../ui/theme.ts';
+import { doneCard, problemCard, sig, stackedEmbed } from '../../ui/theme.ts';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
@@ -158,7 +158,7 @@ export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: str
 function send(m: Message, r: Reply) {
   const allowedMentions = { parse: [] as never[], repliedUser: false };
   if (!r) return;
-  if (typeof r === 'string') { const e = problemCard(r); return void m.reply(e ? { embeds: [e], allowedMentions } : { content: r, allowedMentions }).catch(() => {}); }
+  if (typeof r === 'string') { const e = problemCard(r) ?? doneCard(r); return void m.reply(e ? { embeds: [e], allowedMentions } : { content: r, allowedMentions }).catch(() => {}); }
   if ((r as any).modal) return void m.reply({ content: 'Use the slash command for this one.', allowedMentions }).catch(() => {});
   const { flags, modal, ...rest } = r as any;
   void modal;

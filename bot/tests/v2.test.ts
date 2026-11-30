@@ -4,7 +4,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'disc
 import { LIMITS, auditV2, iconFiles, mixesLegacy, panel, v2 } from '../src/ui/componentsV2.ts';
 import { TABS, render, type Tab } from '../src/modules/security/dashboard.ts';
 import { card as gwCard, renderGiveawayInfo, renderGiveawayPanel, type Gw } from '../src/modules/giveaways/index.ts';
-import { backText, pingText, setText, type Afk } from '../src/modules/afk/index.ts';
+import { afkBackCard, afkPingCard, afkSetCard, away, type Afk } from '../src/modules/afk/index.ts';
 import { renderLogsPanel } from '../src/modules/logs/index.ts';
 import { renderWarningsPanel } from '../src/modules/warnings.ts';
 import { renderJailPanel } from '../src/modules/jail/index.ts';
@@ -92,10 +92,13 @@ test('giveaway card: live counter, paused/full/banner/ended/cancelled states obe
     assert.deepEqual(auditV2(gwCard(state).components).problems, []);
   }
 });
-test('afk texts include reason, duration, missed mentions', () => {
-  const a: Afk = { reason: 'lunch @everyone', ts: 0, hits: [{ by: 'u2', text: 'ping `x`', url: 'https://x', ts: 60_000 }] };
-  assert.match(setText('u1', a.reason, 0), /is now AFK/); assert.doesNotMatch(setText('u1', a.reason, 0), /@everyone/);
-  assert.match(pingText('Bob', a, 30 * 60_000), /30m/); assert.match(backText('u1', a, 90 * 60_000), /Missed mentions:\*\* 1/);
+test('afk cards: reason, duration, missed mentions with jump links, no mass pings', () => {
+  const a: Afk = { reason: 'lunch @everyone', ts: 0, hits: [{ by: 'u2', text: 'ping `x`', url: 'https://x', ts: 60_000 }] }, u = { id: 'u1', name: 'Bob', avatar: null };
+  const set = afkSetCard(u, a.reason, 0).toJSON(); assert.equal(set.title, '🌙 Away from keyboard'); assert.equal(set.fields![0].value, 'lunch everyone');
+  const ping = afkPingCard(u, a, 30 * 60_000).toJSON(); assert.equal(ping.title, '🌙 Bob is away'); assert.equal(ping.fields![0].value, '`30m`');
+  const back = afkBackCard(u, a, 90 * 60_000).toJSON(); assert.equal(back.fields![0].value, '`1`'); assert.match(back.fields![2].value, /<@u2> .*\[jump\]\(https:\/\/x\)/);
+  assert.match(afkBackCard(u, { ...a, hits: [] }, 60_000).toJSON().description!, /nobody pinged you/);
+  assert.match(afkBackCard(u, a, 134 * 60_000).toJSON().description!, /\*\*2h 14m\*\*/);
 });
 
 test('logs, warnings, jail, giveaway panel (worst-case) and giveaway inspector obey Components V2 limits', () => {
