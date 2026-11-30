@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
@@ -51,8 +51,34 @@ export const H: Record<string, Handler> = {
   },
   async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { embeds: [welcomeCard(c.actor, String(c.a.kind), w.msg)] } : 'Not configured. Use `/welcome set`.'; },
 };
-const defaults: Record<string, string> = { welcome: 'Welcome {user} to **{server}**! You are member #{count}.', leave: '{user} left **{server}**.', boost: '💜 {user} boosted **{server}**!' };
-const welcomeCard = (m: GuildMember, kind: string, tpl: string) => card(kind === 'welcome' ? '👋 Welcome' : kind === 'leave' ? '👋 Goodbye' : '💜 New boost', tpl.replaceAll('{user}', m.user.tag).replaceAll('{server}', m.guild.name).replaceAll('{count}', String(m.guild.memberCount))).setThumbnail(m.user.displayAvatarURL());
+const defaults: Record<string, string> = {
+  welcome: 'Hey {user}, glad you joined **{server}**! You are member #{count}.',
+  leave: '{user} left **{server}**.',
+  boost: '💜 {user} boosted **{server}**!',
+};
+
+const welcomeCard = (m: GuildMember, kind: string, tpl: string) => {
+  if (kind !== 'welcome') {
+    return card(kind === 'leave' ? '👋 Goodbye' : '💜 New boost', tpl.replaceAll('{user}', m.user.tag).replaceAll('{server}', m.guild.name).replaceAll('{count}', String(m.guild.memberCount))).setThumbnail(m.user.displayAvatarURL());
+  }
+  const accountAgeSeconds = Math.floor(m.user.createdTimestamp / 1000);
+  const desc = tpl
+    .replaceAll('{user}', `<@${m.id}>`)
+    .replaceAll('{server}', m.guild.name)
+    .replaceAll('{count}', String(m.guild.memberCount));
+
+  return new EmbedBuilder()
+    .setColor(0x10b981)
+    .setTitle(`✨ Welcome to ${m.guild.name}!`)
+    .setDescription(desc)
+    .setThumbnail(m.user.displayAvatarURL({ size: 256 }))
+    .addFields(
+      { name: '🕒 Account Created', value: `<t:${accountAgeSeconds}:R>`, inline: false },
+      { name: '👤 Member #', value: String(m.guild.memberCount), inline: false }
+    )
+    .setFooter({ text: `${m.client.user?.username ?? 'Eclipse'} Welcomer • ${m.guild.name}` })
+    .setTimestamp();
+};
 
 async function panel(c: Parameters<Handler>[0], select: boolean) {
   const ids = roleIds(String(c.a.roles)); if (!ids.length) return 'Mention the roles to include, e.g. `@Red @Blue`.';

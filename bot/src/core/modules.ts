@@ -1,6 +1,6 @@
 import type { Module } from './types.ts';
 
-/** Handler files load on first use (dynamic import) — startup only pays for the catalog. */
+/** Handler files load on first use (dynamic import) with in-memory caching for zero latency. */
 const L: Record<string, () => Promise<Module>> = {
   moderation: () => import('../modules/moderation.ts'),
   automod: () => import('../modules/automod.ts'),
@@ -39,7 +39,26 @@ const L: Record<string, () => Promise<Module>> = {
   cleanup: () => import('../modules/cleanup/index.ts'),
   core: () => import('../modules/core.ts'),
 };
+
+const cache: Record<string, Module> = {};
+
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
 export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder'];
-export const loadModule = (name: string) => { const f = L[name]; if (!f) throw new Error(`unknown module ${name}`); return f(); };
+
+export const loadModule = async (name: string): Promise<Module> => {
+  if (cache[name]) return cache[name];
+  const f = L[name];
+  if (!f) throw new Error(`unknown module ${name}`);
+  const mod = await f();
+  cache[name] = mod;
+  return mod;
+};
+
+export const reloadModule = async (name: string): Promise<Module> => {
+  const f = L[name];
+  if (!f) throw new Error(`unknown module ${name}`);
+  const mod = await f();
+  cache[name] = mod;
+  return mod;
+};
