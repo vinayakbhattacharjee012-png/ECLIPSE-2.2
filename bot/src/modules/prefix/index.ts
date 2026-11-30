@@ -76,10 +76,14 @@ function parseNumberOrDuration(optName: string, raw: string): number {
 }
 
 /** Bind positional tokens to the feature's options, in declaration order. The last string option takes the rest of the line. */
-export async function bindArgs(g: Guild, b: Base, t: string[]): Promise<{ a: Record<string, any> } | { err: string }> {
+export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: string; name: string; size: number }[] = []): Promise<{ a: Record<string, any> } | { err: string }> {
   const a: Record<string, any> = {};
   for (let k = 0, i = 0; k < b.opts.length; k++) {
     const s = b.opts[k];
+    if (s.t === 'a') { // file options come from the message's attachments, not from typed words
+      const f = files.shift(); if (f) a[s.n] = f; else if (s.req) return { err: `Attach a file for \`${s.n}\`.` };
+      continue;
+    }
     let raw = t[i];
     if (raw === undefined) {
       if (s.req) return { err: `Missing \`${s.n}\`.` };
@@ -167,7 +171,7 @@ export const hook: Module['hook'] = (d) => {
     if (NO_TEXT.has(base.handlerKey)) {
       return void m.reply({ content: 'Use the slash command for this one.', allowedMentions: { parse: [] } }).catch(() => {});
     }
-    const bound = await bindArgs(m.guild, base, rest);
+    const bound = await bindArgs(m.guild, base, rest, [...(m.attachments?.values() ?? [])]);
     if ('err' in bound) {
       return void m.reply({ content: `⚠️ ${bound.err}\n${usage(p, base)}`, allowedMentions: { parse: [] } }).catch(() => {});
     }

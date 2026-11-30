@@ -32,6 +32,7 @@ export function parseBackup(text: string): Snap | string {
   for (const c of j.channels) if (typeof c?.name !== 'string' || typeof c.type !== 'number' || !Array.isArray(c.ow) || c.ow.some((o: any) => !num(o?.allow) || !num(o?.deny))) return 'Backup contains an invalid channel.';
   return j as Snap;
 }
+const prefixOf = (s: Deps['store'], gid: string) => s.get<string>('cfg:prefix', gid) ?? 'e.';
 const idOf = (c: HCtx) => Number(c.a.id);
 
 /** Additive restore: recreates missing roles, categories, channels (+ overwrites). Never deletes or edits anything that exists. */
@@ -59,22 +60,22 @@ export async function restoreMissing(g: Guild, s: Snap, progress: (t: string) =>
 }
 
 /** The "Server Snapshot Ready!" card plus the downloadable .json, used by /backup export and DM auto-backups. */
-export async function exportPayload(g: Guild, s: Snap, n: number) {
+export async function exportPayload(g: Guild, s: Snap, n: number, prefix = 'e.') {
     const hooks = g.members.me?.permissions.has(P.ManageWebhooks) ? (await g.fetchWebhooks().catch(() => null))?.size ?? 0 : 0;
     const file = new AttachmentBuilder(Buffer.from(JSON.stringify({ ...s, webhooks: hooks, source: g.id }, null, 1)), { name: `eclipse-backup-${g.id}-${n}.json` });
     const code = (v: string | number) => `\`${v}\``;
-    const e = new EmbedBuilder().setColor(COLOR.success).setTitle('📸 Server Snapshot Ready!').setThumbnail(g.iconURL({ size: 256 }))
+    const e = new EmbedBuilder().setColor(COLOR.success).setTitle('📷 Server Snapshot Ready!').setThumbnail(g.iconURL({ size: 256 }))
       .setDescription(`We safely backed up **${g.name}**!\nKeep this ${code('.json')} file handy in case you ever need a restore.`)
-      .addFields({ name: '🏰 Server', value: code(g.name.slice(0, 90)) }, { name: '🏷️ Roles', value: code(s.roles.length) }, { name: '💬 Channels', value: code(s.channels.length) }, { name: '🔗 Webhooks', value: code(hooks) },
-        { name: '🕒 Saved At', value: `<t:${Math.floor(s.ts / 1000)}:F>` }, { name: '♻️ How to Restore', value: `Attach the ${code('.json')} file below and run\n${code('/backup import')}` })
-      .setFooter({ text: 'Eclipse • Happy to help!' }).setTimestamp(s.ts);
+      .addFields({ name: '🛡️ Server', value: code(g.name.slice(0, 90)) }, { name: '🏷️ Roles', value: code(s.roles.length) }, { name: '📖 Channels', value: code(s.channels.length) }, { name: '🔗 Webhooks', value: code(hooks) },
+        { name: '🕒 Saved At', value: `<t:${Math.floor(s.ts / 1000)}:F>` }, { name: '✅ How to Restore', value: `Attach the ${code('.json')} file below and run\n${code(`${prefix}antinuke restore`)} or ${code('/antinuke restore')}.` })
+      .setFooter({ text: `Eclipse Guardian • Snapshot ${new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ')} UTC` }).setTimestamp(s.ts);
     return { embeds: [e], files: [file] };
 }
 
 export const H: Record<string, Handler> = {
   async 'backup.create'(c) { const n = takeSnapshot(c, c.guild); const s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!; return `💾 Snapshot **#${n}**: ${s.roles.length} roles, ${s.channels.length} channels.`; },
   async 'backup.export'(c) {
-    const n = takeSnapshot(c, c.guild); return exportPayload(c.guild, c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!, n);
+    const n = takeSnapshot(c, c.guild); return exportPayload(c.guild, c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!, n, prefixOf(c.store, c.guild.id));
   },
   async 'backup.dm'(c) {
     const cfg = cfgOf(c.store, c.guild.id), on = !!c.a.enabled, me = c.actor.id;
@@ -83,6 +84,8 @@ export const H: Record<string, Handler> = {
     return on ? `📬 Every auto-backup (every **${cfg.hours}h**) will be sent to your DMs as a \`.json\` file. Make sure your DMs are open.` : '📭 You will no longer get backups in your DMs.';
   },
   async 'antinuke.backup'(c) { return H['backup.export'](c); },
+  async 'antinuke.restore'(c) { return H['backup.import'](c); },
+  async 'backup.panel'(c) { const { render } = await import('../security/dashboard.ts'); return render('backups', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
   async 'backup.import'(c) {
     const f = c.a.file; if (!f || !String(f.name).toLowerCase().endsWith('.json')) return 'Attach an Eclipse backup `.json` file.';
     if (f.size > 3_000_000) return 'File too large (max 3 MB).';
@@ -114,7 +117,7 @@ export async function dmBackup(d: Pick<Deps, 'store' | 'client'>, g: Guild, n: n
   const keep: string[] = [];
   for (const id of cfg.dm) {
     const m = await g.members.fetch(id).catch(() => null); if (!m || staffTier(d.store, g, m) > 1) continue; keep.push(id);
-    const p = await exportPayload(g, snap, n);
+    const p = await exportPayload(g, snap, n, prefixOf(d.store, g.id));
     await m.send({ ...p, content: `📬 Automatic backup of **${g.name}** (snapshot #${n}). Stop these with \`/backup dm enabled:false\`.` }).catch(() => {});
   }
   if (keep.length !== cfg.dm.length) { cfg.dm = keep; d.store.set('cfg:backup', g.id, cfg); }

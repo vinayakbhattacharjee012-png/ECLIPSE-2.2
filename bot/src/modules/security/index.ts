@@ -150,6 +150,16 @@ export const component: Module['component'] = async (i, d) => {
     if (what === 'nuke') { const s = cfgOf(d.store, g.id); s.on = !s.on; saveSec(d.store, g.id, s); } else if (what === 'restore') { const s = cfgOf(d.store, g.id); s.autoRestore = !s.autoRestore; saveSec(d.store, g.id, s); } else if (what === 'raid') { const r = raidCfg(d.store, g.id); r.on = !r.on; saveRaid(d.store, g.id, r); }
     done(d, i, `dashboard.toggle.${what}`); return void show(tab);
   }
+  if (kind === 'bk' && what === 'export') { // the file goes only to the person who pressed the button
+    const n = takeSnapshot(d, g), { exportPayload } = await import('../backups/index.ts'); done(d, i, 'dashboard.backup.export');
+    return void i.reply({ ...(await exportPayload(g, d.store.get<any>('snap', `${g.id}:${n}`), n, d.store.get<string>('cfg:prefix', g.id) ?? 'e.')), flags: 64 });
+  }
+  if (kind === 'bk' && what === 'dm') {
+    const b = backupCfg(d.store, g.id), on = !(b.dm ?? []).includes(i.user.id);
+    b.dm = on ? [...new Set([...(b.dm ?? []), i.user.id])].slice(0, 5) : (b.dm ?? []).filter((x) => x !== i.user.id); d.store.set('cfg:backup', g.id, b);
+    done(d, i, 'dashboard.backup.dm'); await i.update(edit(render(tab, d, g, tier)));
+    return void i.followUp({ content: on ? `📬 You'll get every auto-backup in your DMs${b.hours ? ` (every ${b.hours}h)` : ' once auto-backup is on'}. Keep your DMs open.` : '📭 Backup DMs turned off for you.', flags: 64 });
+  }
   if (kind === 'bk') {
     if (what === 'now') takeSnapshot(d, g); else { const b = backupCfg(d.store, g.id); b.hours = b.hours ? 0 : 24; d.store.set('cfg:backup', g.id, b); const { jobId } = b; if (jobId) d.store.del('jobs', jobId); if (b.hours) { const { schedule } = await import('../../core/scheduler.ts'); b.jobId = schedule(d, { at: Date.now() + 24 * 3600_000, kind: 'autobackup', module: 'backups', guildId: g.id, data: {} }); } else b.jobId = undefined; d.store.set('cfg:backup', g.id, b); }
     done(d, i, `dashboard.backup.${what}`); return void show(tab);
