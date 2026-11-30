@@ -102,6 +102,7 @@ d('backups', 'backup', 'list', 'List snapshots', { t: 1, e: true });
 d('backups', 'backup', 'diff', 'Preview what a restore would add', { t: 1, o: 'id:i!' });
 d('backups', 'backup', 'restore', 'Restore missing items from a snapshot (owner only)', { t: 0, risk: true, cd: 60000, o: 'id:i!' });
 d('backups', 'backup', 'auto', 'Auto-backup interval in hours (0 = off)', { t: 1, risk: true, o: 'hours:i!', ax: axis({ hours: [0, 1, 3, 6, 12, 24, 48, 72, 168] }) });
+d('backups', 'backup', 'dm', 'Get every auto-backup file in your DMs (owners only)', { t: 1, e: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('backups', 'backup', 'delete', 'Delete a snapshot', { t: 1, risk: true, o: 'id:i!' });
 d('afk', 'afk', 'set', 'Go AFK (mentions are logged and summarised)', { cd: 5000, o: 'reason:s' });
 d('afk', 'afk', 'clear', 'Clear someone else’s AFK', { g: 3, o: 'user:u!' });
