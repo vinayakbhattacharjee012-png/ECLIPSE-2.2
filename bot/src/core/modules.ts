@@ -32,6 +32,7 @@ const L: Record<string, () => Promise<Module>> = {
   invites: () => import('../modules/invites/index.ts'),
   appeals: () => import('../modules/appeals/index.ts'),
   access: () => import('../modules/access/index.ts'),
+  autoresponder: () => import('../modules/autoresponder/index.ts'),
   sticky: () => import('../modules/sticky/index.ts'),
   reactionrole: () => import('../modules/reactionrole/index.ts'),
   cleanup: () => import('../modules/cleanup/index.ts'),
@@ -39,5 +40,5 @@ const L: Record<string, () => Promise<Module>> = {
 };
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
-export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification'];
+export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder'];
 export const loadModule = (name: string) => { const f = L[name]; if (!f) throw new Error(`unknown module ${name}`); return f(); };

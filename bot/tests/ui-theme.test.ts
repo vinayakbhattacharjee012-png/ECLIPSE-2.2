@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { ButtonStyle } from 'discord.js';
 import { Store } from '../src/storage/store.ts';
 import { catalog } from '../src/registry/defs.ts';
-import { CATS, PER_PAGE, catById, categoryOf, helpView, inviteUrl, pagesFor, rootsIn, supportUrl } from '../src/modules/help/index.ts';
+import { CATS, catById, catPages, categoryOf, helpView, inviteUrl, rootsIn, supportUrl } from '../src/modules/help/index.ts';
 import { TOGGLES, applyToggle, armedBar, armedCount, toggleRows, toggleStates } from '../src/modules/security/controlcenter.ts';
 import { render } from '../src/modules/security/dashboard.ts';
 import { auditV2, mixesLegacy, STATUS } from '../src/ui/componentsV2.ts';
@@ -36,25 +36,25 @@ test('embed builders: tone colour, uniform footer + timestamp, safe lengths, row
   assert.equal(f.length, 6); assert.ok(f.every((x) => x.inline)); assert.equal(f[4].value, '—'); assert.equal(f[5].name, '​');
 });
 
-test('help explorer: every command group sits in exactly one category and every page fits Components V2', () => {
+test('help explorer: every command group sits in exactly one category', () => {
   const roots = [...new Set(catalog.bases.map((b) => b.root))], seen = CATS.flatMap(rootsIn);
   assert.deepEqual([...seen].sort(), [...roots].sort()); assert.equal(new Set(seen).size, seen.length);
-  assert.deepEqual(CATS.map((c) => c.label), ['Security & Anti-Nuke', 'Moderation & Cases', 'Verification & Join Gate', 'Tickets & Utility', 'Voice & Engagement']);
-  assert.equal(categoryOf('antinuke').id, 'sec'); assert.equal(categoryOf('verify').id, 'ver'); assert.equal(categoryOf('does-not-exist').id, 'util');
-  for (const cat of CATS) for (let p = 0; p < pagesFor(rootsIn(cat).length); p++) {
-    const v: any = helpView(cat, p, 'e.', { invite: 'https://discord.com/x', support: 'https://discord.gg/y' }), a = auditV2(v.components);
-    assert.deepEqual(a.problems, [], `${cat.id} p${p}: ${a.problems}`); assert.equal(mixesLegacy(v), false);
-    const ids = [...JSON.stringify(v.components.map((c: any) => c.toJSON())).matchAll(/"custom_id":"([^"]+)"/g)].map((m) => m[1]); assert.ok(ids.every((i) => i.length <= 100));
-  }
+  assert.deepEqual(CATS.map((c) => c.label), ['Moderation', 'AutoMod', 'Anti-Nuke', 'Verification', 'Tickets', 'Giveaways', 'AutoResponder', 'SelfRoles', 'Fun & Music', 'Utility']);
+  assert.equal(categoryOf('antinuke').id, 'sec'); assert.equal(categoryOf('verify').id, 'ver'); assert.equal(categoryOf('does-not-exist').id, 'util'); assert.equal(categoryOf('autoresponder').id, 'ar');
 });
-test('help explorer: pagination buttons, category select and link row', () => {
-  const sec = catById('sec'), pages = pagesFor(rootsIn(sec).length); assert.ok(pages >= 2, 'security spans several pages'); assert.equal(PER_PAGE, 6);
-  const json = (v: any) => JSON.stringify(v.components.map((c: any) => c.toJSON()));
-  const first = json(helpView(sec, 0, 'e.', {})), mid = json(helpView(sec, 1, 'e.', {})), last = json(helpView(sec, pages - 1, 'e.', {}));
-  assert.match(first, new RegExp(`Page 1/${pages}`)); assert.match(first, /"label":"◀ Prev"[^}]*"disabled":true/); assert.match(mid, /"label":"◀ Prev"(?![^}]*"disabled":true)/); assert.match(last, /"label":"Next ▶"[^}]*"disabled":true/);
-  assert.equal((first.match(/"default":true/g) ?? []).length, 1); assert.equal((first.match(/"value":"(sec|mod|ver|util|eng)"/g) ?? []).length, 5);
-  assert.doesNotMatch(first, /Invite Eclipse|"Support"|"label":"Support"/, 'no link row when nothing is configured');
-  assert.match(json(helpView(sec, 0, 'e.', { invite: 'https://discord.com/oauth2/authorize?x=1', support: 'https://discord.gg/abc' })), /"label":"Support"[^}]*"url":"https:\/\/discord\.gg\/abc"/);
+test('help explorer: embed + category button rows stay inside Discord limits', () => {
+  const links = { invite: 'https://discord.com/x', support: 'https://discord.gg/y' };
+  for (const id of ['home', ...CATS.map((c) => c.id)]) for (let p = 0; p < (id === 'home' ? 1 : catPages(catById(id)).length); p++) {
+    const v: any = helpView('Spidy', id, p, 'e.', links), e = v.embeds[0].toJSON();
+    assert.ok((e.description ?? '').length <= 4096, `${id} p${p} description`); assert.ok(v.components.length <= 5, `${id} rows`);
+    assert.ok(v.components.every((r: any) => r.components.length <= 5)); const ids = JSON.stringify(v.components.map((r: any) => r.toJSON())).match(/"custom_id":"([^"]+)"/g) ?? [];
+    assert.ok(ids.every((x) => x.length < 110));
+  }
+  const home: any = helpView('Spidy', 'home', 0, 'v.', {}), j = JSON.stringify(home.components.map((r: any) => r.toJSON()));
+  assert.match(home.embeds[0].toJSON().footer.text, /^For Spidy • Prefix: v\.$/); assert.match(home.embeds[0].toJSON().description, /🛡️ \*\*Anti-Nuke \(\d+\)\*\*/);
+  assert.equal((j.match(/"style":1/g) ?? []).length, 1, 'only Home is highlighted'); assert.doesNotMatch(j, /Invite Eclipse/);
+  assert.match(JSON.stringify(helpView('S', 'mod', 0, 'e.', links).components.map((r: any) => r.toJSON())), /Support/);
+  const mod: any = helpView('Spidy', 'mod', 0, 'e.', {}); assert.match(mod.embeds[0].toJSON().description, /\*\*\/mod\*\*/);
 });
 test('invite link is derived from the public client id, never invented', () => {
   assert.match(inviteUrl({ clientId: '123456789012345678' }, undefined)!, /^https:\/\/discord\.com\/oauth2\/authorize\?client_id=123456789012345678&permissions=\d+&scope=bot%20applications\.commands$/);
@@ -132,4 +132,19 @@ test('access groups grant without Discord perms, never for hard-tier commands', 
   assert.equal(accessGranted(store, 'g', m('u', ['R1']), { root: 'mod', name: 'ban' }), false);
   assert.equal(accessGranted(store, 'g', m('U9', []), { root: 'mod', name: 'massban' }), true);
   assert.equal(accessGranted(store, 'g', m('U9', []), { root: 'mod', name: 'ban', tier: 1 }), false);
+});
+
+import { matches, fill } from '../src/modules/autoresponder/index.ts';
+import { allPages } from '../src/modules/help/index.ts';
+test('autoresponder matching and placeholders', () => {
+  assert.equal(matches({ trigger: 'hi', match: 'word' }, 'this is fine'), false);
+  assert.equal(matches({ trigger: 'hi', match: 'word' }, 'oh, HI there!'), true);
+  assert.equal(matches({ trigger: 'ip', match: 'exact' }, ' IP '), true);
+  assert.equal(matches({ trigger: 'help', match: 'starts' }, 'help me'), true);
+  assert.equal(matches({ trigger: 'a.b', match: 'contains' }, 'axb'), false);
+  assert.equal(fill('Hi {user} in {server}', { user: '<@1>', username: 'u', server: 'S', channel: '#c', members: 5 }), 'Hi <@1> in S');
+});
+test('all-commands pages fit and cover every group', () => {
+  const pages = allPages(); assert.ok(pages.length >= 1 && pages.every((p) => p.length <= 3700));
+  assert.ok(pages.join('\n').includes('/autoresponder') && pages.join('\n').includes('/role'));
 });

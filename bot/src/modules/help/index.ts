@@ -1,4 +1,5 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits as P, StringSelectMenuBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
+import { HELP_ACCENT } from '../../ui/theme.ts';
 import { ROOT_DESC } from '../../core/commands.ts';
 import { getEnv } from '../../core/env.ts';
 import { gate, refuse } from '../../core/guard.ts';
@@ -7,16 +8,21 @@ import { catalog } from '../../registry/defs.ts';
 import { edit, panel, rows, THEME } from '../../ui/componentsV2.ts';
 
 export interface Cat { id: string; label: string; emoji: string; blurb: string; roots: string[] }
-/** Help categories. A command group not listed here lands in "Tickets & Utility" (a test checks that none is orphaned). */
+/** Help categories (Home is implicit). A command group not listed here lands in "Utility" (a test checks that none is orphaned). */
 export const CATS: Cat[] = [
-  { id: 'sec', label: 'Security & Anti-Nuke', emoji: '🛡️', blurb: 'Raid, nuke, scam and bot protection', roots: ['dashboard', 'antinuke', 'antiraid', 'honeypot', 'antiscam', 'webhookguard', 'botguard', 'quarantine', 'unquarantine', 'backup', 'staff', 'trust', 'logs'] },
-  { id: 'mod', label: 'Moderation & Cases', emoji: '🔨', blurb: 'Bans, timeouts, warnings and cases', roots: ['mod', 'kick', 'ban', 'timeout', 'purge', 'warn', 'warnings', 'jail', 'unjail', 'automod'] },
-  { id: 'ver', label: 'Verification & Join Gate', emoji: '✅', blurb: 'Who gets in, and who invited them', roots: ['verify', 'joingate', 'welcome', 'invites', 'invite-leaderboard', 'invitelog'] },
-  { id: 'util', label: 'Tickets & Utility', emoji: '🎫', blurb: 'Tickets, panels, embeds and server tools', roots: ['ticket', 'panel', 'reactionrole', 'embed', 'sticky', 'autoslowmode', 'poll', 'afk', 'starboard', 'info', 'userinfo', 'botstats', 'ping', 'prefix', 'help', 'commands', 'cleanup-stale', 'admin', 'invite', 'eclipse', 'remind', 'trigger', 'workflow', 'ai'] },
-  { id: 'eng', label: 'Voice & Engagement', emoji: '🎵', blurb: 'Music, games, economy and giveaways', roots: ['music', 'giveaway', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', '8ball', 'rps'] },
+  { id: 'mod', label: 'Moderation', emoji: '🔨', blurb: 'Bans, timeouts, warnings, cases, jail, roles & appeals', roots: ['mod', 'kick', 'ban', 'unban', 'timeout', 'clear', 'purge', 'warn', 'warnings', 'jail', 'unjail', 'role', 'appeal'] },
+  { id: 'automod', label: 'AutoMod', emoji: '🤖', blurb: 'Spam, link, invite & scam filters with strikes', roots: ['automod', 'antiscam', 'honeypot', 'firewall'] },
+  { id: 'sec', label: 'Anti-Nuke', emoji: '🛡️', blurb: 'Nuke, raid & bot protection, backups and access control', roots: ['dashboard', 'antinuke', 'antiraid', 'webhookguard', 'botguard', 'quarantine', 'unquarantine', 'backup', 'staff', 'trust', 'access'] },
+  { id: 'ver', label: 'Verification', emoji: '✅', blurb: 'Captcha gate, join gate & invite tracking', roots: ['verify', 'joingate', 'welcome', 'invites', 'invite-leaderboard', 'invitelog'] },
+  { id: 'tickets', label: 'Tickets', emoji: '🎫', blurb: 'Ticket panels, topic routing, claims & transcripts', roots: ['ticket'] },
+  { id: 'giveaway', label: 'Giveaways', emoji: '🎁', blurb: 'Giveaways with requirements, auto-draw & rerolls', roots: ['giveaway'] },
+  { id: 'ar', label: 'AutoResponder', emoji: '🔔', blurb: 'Keyword auto-replies, sticky messages & auto-slowmode', roots: ['autoresponder', 'sticky', 'autoslowmode'] },
+  { id: 'self', label: 'SelfRoles', emoji: '🏷️', blurb: 'Role buttons, select menus & reaction roles', roots: ['panel', 'reactionrole'] },
+  { id: 'fun', label: 'Fun & Music', emoji: '🎮', blurb: 'Music, games, economy, levels & profiles', roots: ['music', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', '8ball', 'rps'] },
+  { id: 'util', label: 'Utility', emoji: '✨', blurb: 'Command book, prefix, AFK, polls, logs & info', roots: ['commands', 'help', 'prefix', 'afk', 'poll', 'info', 'userinfo', 'botstats', 'ping', 'embed', 'starboard', 'logs', 'setup', 'eclipse'] },
 ];
 export const PER_PAGE = 6;
-const FALLBACK = CATS[3];
+const FALLBACK = CATS[CATS.length - 1];
 export const categoryOf = (root: string): Cat => CATS.find((c) => c.roots.includes(root)) ?? FALLBACK;
 export const catById = (id: string): Cat => CATS.find((c) => c.id === id) ?? CATS[0];
 export const pagesFor = (n: number) => Math.max(1, Math.ceil(n / PER_PAGE));
@@ -37,28 +43,63 @@ export function inviteUrl(env: { clientId?: string } = getEnv(), override = proc
 }
 export const supportUrl = (override = process.env.SUPPORT_URL) => https(override);
 
-export function helpView(cat: Cat, page: number, prefix: string, links: { invite?: string; support?: string } = { invite: inviteUrl(), support: supportUrl() }) {
-  const roots = rootsIn(cat), pages = pagesFor(roots.length), p = Math.min(Math.max(0, page), pages - 1);
-  const lines = roots.slice(p * PER_PAGE, p * PER_PAGE + PER_PAGE).map((r) => {
-    const subs = subsOf(r);
-    return `**/${r}** — ${ROOT_DESC[r] ?? ''}${subs.length ? `\n> › ${subs.slice(0, 6).join(' · ')}${subs.length > 6 ? ` +${subs.length - 6}` : ''}` : ''}`;
-  });
-  const select = new StringSelectMenuBuilder().setCustomId('help:cat').setPlaceholder('Browse a category').addOptions(CATS.map((c) => ({ label: c.label, value: c.id, emoji: c.emoji, description: `${rootsIn(c).length} commands · ${c.blurb}`.slice(0, 100), default: c.id === cat.id })));
-  const nav = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(`help:pg:${cat.id}:${p - 1}`).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-    new ButtonBuilder().setCustomId('help:noop').setLabel(`Page ${p + 1}/${pages}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
-    new ButtonBuilder().setCustomId(`help:pg:${cat.id}:${p + 1}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages - 1));
+const countOf = (cat: Cat) => catalog.bases.filter((b) => categoryOf(b.root).id === cat.id).length;
+/** Description pages for one category: every command group with its sub-commands, packed under ~3500 characters. */
+export function catPages(cat: Cat): string[] {
+  const pages: string[] = []; let cur = '';
+  for (const r of rootsIn(cat)) {
+    const subs = subsOf(r), line = `**/${r}** — ${ROOT_DESC[r] ?? ''}${subs.length ? `\n› ${subs.join(' · ')}`.slice(0, 420) : ''}\n\n`;
+    if (cur.length + line.length > 3500) { pages.push(cur.trimEnd()); cur = ''; } cur += line;
+  }
+  if (cur.trim()) pages.push(cur.trimEnd()); return pages.length ? pages : ['No commands here yet.'];
+}
+/** Vedica-style help: one embed plus a row of category buttons ("Home" + every category). */
+export function helpView(who: string, id: string, page: number, prefix: string, links: { invite?: string; support?: string } = { invite: inviteUrl(), support: supportUrl() }) {
+  const cat = CATS.find((c) => c.id === id), e = new EmbedBuilder().setColor(HELP_ACCENT).setFooter({ text: `For ${who} • Prefix: ${prefix}` }).setTimestamp();
+  let nav: ActionRowBuilder<ButtonBuilder> | undefined;
+  if (!cat) e.setTitle('📖 Eclipse Help').setDescription(`Hey **${who}**! Pick a category with the buttons below, or run \`${prefix}help <command>\` for details.\n\n` +
+    CATS.map((c) => `${c.emoji} **${c.label} (${countOf(c)})**\n${c.blurb}`).join('\n\n'));
+  else {
+    const pages = catPages(cat), p = Math.min(Math.max(0, page), pages.length - 1);
+    e.setTitle(`${cat.emoji} ${cat.label}`).setDescription(pages[p]).setFooter({ text: `For ${who} • Prefix: ${prefix}${pages.length > 1 ? ` • Page ${p + 1}/${pages.length}` : ''}` });
+    if (pages.length > 1) nav = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p - 1}`).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
+      new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p + 1}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages.length - 1));
+  }
+  const btn = (cid: string, label: string, emoji: string, on: boolean) => new ButtonBuilder().setCustomId(cid).setLabel(label).setEmoji(emoji).setStyle(on ? ButtonStyle.Primary : ButtonStyle.Secondary);
+  const all = [btn('help:home', 'Home', '🏠', !cat), ...CATS.map((c) => btn(`help:c:${c.id}:0`, c.label, c.emoji, cat?.id === c.id))];
+  const rows: ActionRowBuilder<ButtonBuilder>[] = []; for (let i = 0; i < all.length; i += 4) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(all.slice(i, i + 4)));
   const link = [links.support && new ButtonBuilder().setLabel('Support').setStyle(ButtonStyle.Link).setURL(links.support), links.invite && new ButtonBuilder().setLabel('Invite Eclipse').setStyle(ButtonStyle.Link).setURL(links.invite)].filter(Boolean) as ButtonBuilder[];
-  return panel({ title: 'Eclipse Help', badge: `${cat.emoji} ${cat.label} · ${roots.length} commands`, accent: THEME.brand, icon: 'shield', ephemeral: true,
-    body: [rows([['Prefix', `\`${prefix}\``], ['Slash', 'every command also works with `/`'], ['Details', `\`${prefix}help <command>\``]]), lines.join('\n\n') || '> No commands here yet.'],
-    controls: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(select), nav, ...(link.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(link)] : [])] });
+  const extra = [nav, link.length ? new ActionRowBuilder<ButtonBuilder>().addComponents(link) : undefined].filter(Boolean) as ActionRowBuilder<ButtonBuilder>[];
+  return { embeds: [e], components: [...rows, ...extra].slice(0, 5), flags: MessageFlags.Ephemeral as 64 };
+}
+
+/** Every command group with all of its sub-commands, packed into pages of at most ~3300 characters. */
+export function allPages(): string[] {
+  const roots = [...new Set(catalog.bases.map((b) => b.root))].sort((a, b) => CATS.findIndex((c) => c.id === categoryOf(a).id) - CATS.findIndex((c) => c.id === categoryOf(b).id) || a.localeCompare(b));
+  const pages: string[] = []; let cur = '', last = '';
+  for (const r of roots) {
+    const cat = categoryOf(r), subs = subsOf(r), head = cat.id !== last ? `${cur ? '\n' : ''}**${cat.emoji} ${cat.label}**\n` : '';
+    const line = `${head}\`/${r}\`${subs.length ? ` › ${subs.join(' · ')}` : ''}`.slice(0, 380) + '\n';
+    if (cur.length + line.length > 3300) { pages.push(cur); cur = line.replace(/^\n/, ''); } else cur += line; last = cat.id;
+  }
+  if (cur) pages.push(cur); return pages;
+}
+export function allView(page: number) {
+  const pages = allPages(), p = Math.min(Math.max(0, page), pages.length - 1);
+  const nav = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    new ButtonBuilder().setCustomId(`help:all:${p - 1}`).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
+    new ButtonBuilder().setCustomId('help:noop').setLabel(`Page ${p + 1}/${pages.length}`).setStyle(ButtonStyle.Secondary).setDisabled(true),
+    new ButtonBuilder().setCustomId(`help:all:${p + 1}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages.length - 1),
+    new ButtonBuilder().setCustomId('help:home').setLabel('Help').setEmoji('🏠').setStyle(ButtonStyle.Primary));
+  return panel({ title: 'All Commands', badge: `📖 ${new Set(catalog.bases.map((b) => b.root)).size} command groups · every one also works with the prefix`, accent: THEME.brand, icon: 'shield', ephemeral: true, body: [pages[p]], controls: [nav] });
 }
 
 export const H: Record<string, Handler> = {
   'help.help': async (c) => {
     const prefix = c.store.get<string>('cfg:prefix', c.guild.id) ?? 'e.';
     const query = c.a.command ? String(c.a.command).toLowerCase().replace(/^[/!]+/, '').trim() : '';
-    if (!query) return helpView(CATS[0], 0, prefix);
+    if (!query) return helpView(c.actor.displayName, 'home', 0, prefix);
     const [r, sub] = query.split(/\s+/);
     const matches = catalog.bases.filter((b) => b.root === r && (!sub || b.name === sub));
     if (!matches.length) return `No command group found for \`${query}\`. Run \`${prefix}help\` to browse every command.`;
@@ -72,8 +113,29 @@ export const H: Record<string, Handler> = {
 
 export const component: Module['component'] = async (i, d) => {
   const why = gate(d, i, { feature: 'help.browse', module: 'help', ms: 400 }); if (why) return void refuse(i, why);
-  const prefix = d.store.get<string>('cfg:prefix', i.guildId) ?? 'e.', parts = i.customId.split(':');
-  if (parts[1] === 'cat' && i.isStringSelectMenu()) return void i.update(edit(helpView(catById(i.values[0]), 0, prefix)));
-  if (parts[1] === 'pg') return void i.update(edit(helpView(catById(parts[2]), Number(parts[3]) || 0, prefix)));
+  const prefix = d.store.get<string>('cfg:prefix', i.guildId) ?? 'e.', parts = i.customId.split(':'), who = i.member?.displayName ?? i.user.username;
+  const show = (v: any) => i.update({ embeds: v.embeds, components: v.components });
+  if (parts[1] === 'all') return void i.update(edit(allView(Number(parts[2]) || 0)));
+  if (parts[1] === 'home') return void show(helpView(who, 'home', 0, prefix));
+  if (parts[1] === 'c') return void show(helpView(who, parts[2], Number(parts[3]) || 0, prefix));
   return void i.deferUpdate().catch(() => {});
 };
+
+/** Public command reference for the website: every category → command group → sub-commands with options and required rank. */
+export function commandsOverview() {
+  const bases = catalog.bases;
+  return {
+    total: bases.length,
+    categories: CATS.map((c) => ({
+      id: c.id, label: c.label, emoji: c.emoji, blurb: c.blurb,
+      groups: rootsIn(c).map((root) => ({
+        root, desc: ROOT_DESC[root] ?? '',
+        cmds: bases.filter((b) => b.root === root).map((b) => ({
+          name: b.root === b.name ? `/${b.root}` : `/${b.root} ${b.name}`, desc: b.desc,
+          args: b.opts.map((o) => (o.req ? `<${o.n}>` : `[${o.n}]`)).join(' '),
+          who: b.tier === 0 ? 'Server owner' : b.tier === 1 ? 'Owner / Extra Owner' : b.grant !== undefined || b.perms ? 'Moderators' : 'Everyone',
+        })),
+      })),
+    })),
+  };
+}

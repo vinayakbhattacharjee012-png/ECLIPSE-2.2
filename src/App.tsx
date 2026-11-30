@@ -73,7 +73,21 @@ function formatUptime(ms: number | null): string {
   return `${s}s`;
 }
 
+import { PUBLIC_ROUTES, PublicSite } from './Public';
+
+function useHash() {
+  const [h, setH] = useState(() => window.location.hash);
+  useEffect(() => { const f = () => setH(window.location.hash); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
+  return h;
+}
+
 export default function App() {
+  const hash = useHash();
+  if ((PUBLIC_ROUTES as readonly string[]).includes(hash)) return <PublicSite route={hash} />;
+  return <Console />;
+}
+
+function Console() {
   const [activeTab, setActiveTab] = useState<NavTab>('overview');
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse>({
@@ -638,7 +652,7 @@ export default function App() {
         <footer className="px-6 py-4 border-t border-white/[0.08] bg-white/[0.04] backdrop-blur-xl text-xs text-slate-400 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Terminal className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Eclipse Modular Discord Bot Console</span>
+            <span>Eclipse Modular Discord Bot Console · <a className="underline" href="#/commands">Commands</a> · <a className="underline" href="#/terms">Terms</a> · <a className="underline" href="#/privacy">Privacy</a></span>
           </div>
           <span>
             {botStatus?.moduleCount ?? 23} modules · {botStatus?.baseCount ?? 182} handlers ·{' '}

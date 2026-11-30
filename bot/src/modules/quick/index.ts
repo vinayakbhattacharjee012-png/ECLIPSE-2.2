@@ -16,10 +16,7 @@ export const introCard = (client: Client) => panel({ title: `Hi, I'm ${client.us
 
 export const H: Record<string, Handler> = {
   'ping.ping': async (c: HCtx) => panel({ title: '🏓 Pong!', icon: 'shield', accent: 0x10b981, body: [rows([['Latency', `${c.client.ws.ping} ms`], ['Servers', c.client.guilds.cache.size]])] }),
-  'commands.commands': async () => {
-    const roots = [...new Set(catalog.bases.map((b) => b.root))].sort();
-    return panel({ title: 'Commands', icon: 'shield', body: [roots.map((r) => `\`/${r}\``).join(' · ') + '\n-# Use `/` or prefix `e.` · run `e.help <cmd>` for usage.'] });
-  },
+  'commands.commands': async () => (await import('../help/index.ts')).allView(0),
 };
 for (const a of ALIASES) H[`${a.root}.${a.name}`] = async (c) => {
   const h = (await loadModule(a.to[0])).H[a.to[1]];

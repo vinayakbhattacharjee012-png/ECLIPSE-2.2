@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite build || echo build-failed; MALLOC_ARENA_MAX=2 node --max-old-space-size=200 --max-semi-space-size=2 server.ts",
     "start": "MALLOC_ARENA_MAX=2 node --max-old-space-size=200 --max-semi-space-size=2 server.ts",
-    "build": "vite build",
+    "build": "node scripts/gen-commands.ts && vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",

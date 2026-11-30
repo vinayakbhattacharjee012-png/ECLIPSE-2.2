@@ -279,6 +279,11 @@ d('moderation', 'clear', 'attachments', 'Delete recent messages with attachments
 d('moderation', 'clear', 'contains', 'Delete recent messages containing text', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'text:s!,amount:i' });
 d('moderation', 'clear', 'until', 'Delete every message after a message ID', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'message_id:s!' });
 d('moderation', 'clear', 'all', 'Delete the last N messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i!' });
+d('autoresponder', 'autoresponder', 'add', 'Reply automatically when a message matches', { p: 'ManageGuild', g: 2, risk: true, o: 'trigger:s!,response:s!,match:s', ax: axis({ match: ['contains', 'exact', 'starts', 'word'] }) });
+d('autoresponder', 'autoresponder', 'remove', 'Delete an auto responder', { p: 'ManageGuild', g: 2, risk: true, o: 'id:i!' });
+d('autoresponder', 'autoresponder', 'toggle', 'Turn an auto responder on or off', { p: 'ManageGuild', g: 2, o: 'id:i!' });
+d('autoresponder', 'autoresponder', 'list', 'List auto responders', { p: 'ManageGuild', g: 2, e: true });
+d('autoresponder', 'autoresponder', 'clear', 'Delete every auto responder', { p: 'ManageGuild', g: 1, risk: true });
 d('sticky', 'sticky', 'set', 'Keep a message at the bottom of a channel', { p: 'ManageMessages', g: 2, risk: true, o: 'message:s!,channel:c,title:s' });
 d('sticky', 'sticky', 'remove', 'Remove the sticky message from a channel', { p: 'ManageMessages', g: 2, o: 'channel:c' });
 d('sticky', 'sticky', 'list', 'List sticky messages', { p: 'ManageMessages', g: 2, e: true });

@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
+import { commandsOverview } from './bot/src/modules/help/index.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -188,6 +189,10 @@ async function startServer() {
       fullClientId: '',
       inviteUrl: null,
     });
+  });
+
+  app.get('/api/bot/commands', (_req, res) => {
+    res.json(commandsOverview());
   });
 
   app.get('/api/bot/catalog', (_req, res) => {

@@ -18,6 +18,7 @@ export const ROOT_DESC: Record<string, string> = {
   access: 'Give roles or people exclusive command power',
   role: 'Add, remove or toggle roles on members',
   clear: 'Bulk-delete messages by user, bots, links and more',
+  autoresponder: 'Keyword auto-replies with placeholders',
   sticky: 'Sticky messages that stay at the bottom',
   autoslowmode: 'Automatic slowmode during chat spikes',
   reactionrole: 'Role buttons on embeds',
