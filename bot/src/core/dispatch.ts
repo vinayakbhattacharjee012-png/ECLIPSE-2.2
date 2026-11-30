@@ -1,17 +1,30 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type Client, type Guild, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
 import { catalog } from '../registry/defs.ts';
 import { Catalog, type Base, type Entry } from '../registry/catalog.ts';
-import { audit } from './audit.ts';
+import { audit, categoryForAudit } from './audit.ts';
 import { authorize, staffTier } from '../modules/staff/tiers.ts';
 import { accessGranted } from '../modules/access/grants.ts';
 import { loadModule } from './modules.ts';
 import type { Deps, HCtx, Reply } from './types.ts';
+import { recordAction } from '../../../src/lib/db.js';
 
 export interface ExecCtx { guild: Guild; actor: GuildMember; channel: GuildTextBasedChannel | null; interaction?: any; message?: any; confirmed?: boolean; depth?: number }
 type RunOpts = { user?: string; role?: string; channel?: string; text?: string; number?: number; flag?: boolean };
 
 const NO_NEST = new Set(['core.eclipse.run', 'ai.workflow.run']);
+const SECRET_ARG_KEY = /(token|secret|password|apikey|api_key|key)/i;
 export const guildCfg = (deps: Deps, gid: string) => deps.store.get<any>('cfg:cfg', gid) ?? {};
+
+function sanitizeArgs(a: Record<string, any>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(a ?? {})) {
+    if (k.startsWith('_') || SECRET_ARG_KEY.test(k)) continue;
+    if (v && typeof v === 'object' && 'id' in v) out[k] = String((v as any).id);
+    else if (typeof v === 'string') out[k] = v.slice(0, 160);
+    else if (typeof v === 'number' || typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
 
 /** Entry with no preset vars: used for direct slash invocation where the user supplies every option. */
 export const direct = (b: Base): Entry => ({ ...catalog.entryOf(b, 0), vars: {}, name: `${b.module}.${b.name}`, path: `${b.root}/${b.name}` });
@@ -31,16 +44,24 @@ export async function resolveRun(guild: Guild, b: Base, vars: Entry['vars'], o: 
   return a;
 }
 
-/** The single path every feature runs through: toggle → perms → cooldown → audit(intent) → handler → audit(result). */
+/** The single path every feature runs through: toggle → perms → cooldown → audit(intent) → handler → audit/action_log(result). */
 export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<string, any>): Promise<Reply> {
   const { guild, actor } = x, gid = guild.id, uid = actor.id, key = entry.handlerKey;
+  const source = x.interaction ? (x.interaction.isContextMenuCommand?.() ? 'context' : 'slash') : x.message ? 'prefix' : 'run';
+  const channelId = x.channel?.id ?? undefined;
+  const actorTag = actor.user?.tag ?? undefined;
+  const targetId = String(a?.user?.id ?? a?.userid ?? a?.role?.id ?? a?.channel?.id ?? '') || undefined;
+  const safeMeta = sanitizeArgs(a);
   if ((x.depth ?? 0) > 0 && NO_NEST.has(key)) return '⛔ That entry cannot be nested.';
   if (entry.module !== 'core' && guildCfg(deps, gid).disabled?.includes(entry.module)) return `⛔ Module \`${entry.module}\` is disabled on this server.`;
-  if (!authorize(entry.base, staffTier(deps.store, guild, actor), !entry.perms || actor.permissions.has(entry.perms)) && !accessGranted(deps.store, gid, actor, entry.base)) { audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'deny', detail: 'missing permission/rank' }); return '⛔ Your permissions or staff rank do not allow this action.'; }
+  if (!authorize(entry.base, staffTier(deps.store, guild, actor), !entry.perms || actor.permissions.has(entry.perms)) && !accessGranted(deps.store, gid, actor, entry.base)) {
+    audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'deny', detail: 'missing permission/rank', channelId, actorTag, targetId, source, metadata: safeMeta });
+    return '⛔ Your permissions or staff rank do not allow this action.';
+  }
   const wait = deps.limiter.cooldown(`u:${gid}:${uid}:${key}`, entry.cooldownMs);
   if (wait) return `⏳ Cooldown: try again in ${(wait / 1000).toFixed(1)}s.`;
   if (entry.base.risk && !deps.limiter.bucket(`g:${gid}`, 20, 10_000)) return '⏳ This server is running consequential actions too fast. Slow down.';
-  if (entry.base.risk) audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'intent', detail: JSON.stringify(Object.fromEntries(Object.entries(a).map(([k, v]) => [k, (v as any)?.id ?? v]))).slice(0, 400) });
+  if (entry.base.risk) audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'intent', detail: JSON.stringify(safeMeta).slice(0, 400), channelId, actorTag, targetId, source, metadata: safeMeta });
   const me = guild.members.me ?? (await guild.members.fetchMe());
   let progressMsg: any = null;
   const c: HCtx = {
@@ -64,12 +85,29 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
     const H = (await loadModule(entry.module)).H, h = H[entry.base.root + '.' + entry.base.name] ?? H[entry.base.name];
     if (!h) return `⚠️ No handler for \`${key}\`.`;
     const r = await h(c);
-    if (entry.base.risk) audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'ok' });
+    if (entry.base.risk) {
+      audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'ok', detail: typeof r === 'string' ? r.slice(0, 240) : undefined, channelId, actorTag, targetId, source, metadata: safeMeta });
+    } else {
+      recordAction({
+        guildId: gid,
+        channelId,
+        actorId: uid,
+        actorTag,
+        targetId,
+        actionType: 'command',
+        category: categoryForAudit(entry.name, 'ok'),
+        source,
+        phase: 'ok',
+        feature: entry.name,
+        detail: typeof r === 'string' ? r.slice(0, 240) : null,
+        metadata: safeMeta,
+      });
+    }
     return r;
   } catch (e: any) {
     console.error(`[${key}]`, e);
     const rawMsg = String(e?.message ?? e ?? 'Unknown error');
-    audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'fail', detail: rawMsg });
+    audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'fail', detail: rawMsg, channelId, actorTag, targetId, source, metadata: safeMeta });
     if (e?.code === 50001 || /missing access/i.test(rawMsg)) {
       return `⚠️ \`${key}\` failed: Missing Access (Discord 50001). Ensure Eclipse can view this channel/resource and was invited with \`bot\` and \`applications.commands\` scopes.`;
     }

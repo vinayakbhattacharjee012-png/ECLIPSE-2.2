@@ -1,14 +1,15 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isDbConnected, upsertBotState, upsertGuildConfig } from '../../../src/lib/db.js';
 
 const TABLE = 'eclipse_store', KEY = 'global_state';
+const DEBOUNCE_MS = 4_000;
 type Snapshot = Record<string, Record<string, unknown>>;
 const toMaps = (s: Snapshot) => new Map(Object.entries(s).map(([c, m]) => [c, new Map(Object.entries(m ?? {}))]));
 
-/** Collection/key store. Reads are served from an in-memory cache (synchronous). Writes are debounced (500ms) and saved to
- * Supabase (`eclipse_store`, row `global_state`) when SUPABASE_URL + SUPABASE_SECRET_KEY are set and `load()` connected;
- * otherwise to ./data/eclipse.json as before. file=null => memory only (tests).
- * shortcut: the whole state is one JSONB row; move to one row per collection when it grows past a few MB. */
+/** Collection/key store. Reads are served from an in-memory cache (synchronous). Writes are debounced (4s) and saved to
+ * Supabase (`eclipse_store`, row `global_state`) when SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_SECRET_KEY)
+ * are set and `load()` connected; otherwise to ./data/eclipse.json as before. file=null => memory only (tests). */
 export class Store {
   private d = new Map<string, Map<string, any>>();
   private timer?: NodeJS.Timeout;
@@ -32,12 +33,13 @@ export class Store {
     return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
   }
 
-  /** Call once at startup, before the bot serves anything. With no SUPABASE_URL / SUPABASE_SECRET_KEY (or if Supabase
+  /** Call once at startup, before the bot serves anything. With no SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY (or if Supabase
    * is unreachable) this does nothing and the local JSON file keeps working. One-shot: a later call never swaps the cache mid-run. */
   async load(): Promise<void> {
     if (this.loaded) return;
     this.loaded = true;
-    const url = process.env.SUPABASE_URL?.trim(), key = process.env.SUPABASE_SECRET_KEY?.trim();
+    const url = process.env.SUPABASE_URL?.trim();
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim();
     if (!this.file || !url || !key) return;
     try {
       const client = await this.connect(url, key);
@@ -56,7 +58,15 @@ export class Store {
 
   private col(c: string) { let m = this.d.get(c); if (!m) this.d.set(c, (m = new Map())); return m; }
   get<T = any>(c: string, k: string): T | undefined { return this.col(c).get(k); }
-  set<T>(c: string, k: string, v: T) { this.col(c).set(k, v); this.dirty(); return v; }
+  set<T>(c: string, k: string, v: T) {
+    this.col(c).set(k, v);
+    this.dirty();
+    if (this.remote && isDbConnected()) {
+      if (c.startsWith('cfg:')) void upsertGuildConfig(k, c.slice(4), v);
+      else if (c === 'runtime' || c === 'uptime') void upsertBotState(`${c}:${k}`, v);
+    }
+    return v;
+  }
   /** Read-modify-write with a default; fn mutates in place. */
   upd<T>(c: string, k: string, def: () => T, fn: (v: T) => void): T {
     const v = this.get<T>(c, k) ?? def(); fn(v); return this.set(c, k, v);
@@ -72,7 +82,7 @@ export class Store {
   get backend(): 'supabase' | 'local' | 'memory' { return !this.file ? 'memory' : this.remote ? 'supabase' : 'local'; }
   private dirty() {
     if (!this.file || this.timer) return;
-    this.timer = setTimeout(() => this.flush(), 500); this.timer.unref();
+    this.timer = setTimeout(() => this.flush(), DEBOUNCE_MS); this.timer.unref();
   }
   private snapshot(): Snapshot {
     const out: Snapshot = {};
@@ -87,14 +97,14 @@ export class Store {
 
   /** Save now (fire-and-forget when Supabase is connected). Use flushAsync() before exiting. */
   flush() {
-    this.timer = undefined;
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (!this.file) return;
     if (this.remote) void this.flushAsync(); else this.writeLocal();
   }
 
   /** Save now and wait until it is stored. Overlapping calls are coalesced into one more upload. */
   async flushAsync(): Promise<void> {
-    this.timer = undefined;
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (!this.file) return;
     if (!this.remote) return this.writeLocal();
     if (this.pushing) { this.pending = true; return this.pushing; }

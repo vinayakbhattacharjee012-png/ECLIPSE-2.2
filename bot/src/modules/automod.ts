@@ -38,6 +38,11 @@ export const tier = (strikes: number, e: AmCfg['esc']) => (strikes >= e.ban ? 'b
 
 export const cfgOf = (s: Deps['store'], gid: string): AmCfg => { const c = gcfg<AmCfg>(s, gid, 'automod', structuredClone(DEFAULTS)); return { ...structuredClone(DEFAULTS), ...c, rules: { ...structuredClone(DEFAULTS).rules, ...c.rules } }; };
 const hist = new Map<string, { t: number; c: string }[]>();
+export function resetAutomodMemory(): number {
+  const n = hist.size;
+  hist.clear();
+  return n;
+}
 
 export const H: Record<string, Handler> = {
   async rule(c) {

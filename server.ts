@@ -5,10 +5,23 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
+import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 3000);
+const portFlagIdx = process.argv.indexOf('--port');
+const cliPort = portFlagIdx !== -1 ? Number(process.argv[portFlagIdx + 1]) : NaN;
+const PORT = Number.isFinite(cliPort) && cliPort > 0 ? cliPort : Number(process.env.PORT || 3000);
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const KEEP_ALIVE_INTERVAL_MS = 3 * 60 * 1000;
+const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
+
+process.on('unhandledRejection', (reason) => {
+  console.error('[server] Unhandled promise rejection (kept alive):', reason);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[server] Uncaught exception (kept alive):', err);
+});
 
 interface StoredCredential {
   salt: string;
@@ -92,8 +105,34 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
+  const healthPayload = () => {
+    eclipseRuntime.ensureOnline();
+    const s = eclipseRuntime.getStatus();
+    return {
+      ok: true,
+      status: s.state === 'ready' ? 'ready' : s.state,
+      botState: s.state,
+      uptimeSec: Math.floor(process.uptime()),
+      guilds: s.guildCount,
+      pingMs: s.pingMs,
+      rssMb: Number((process.memoryUsage().rss / 1_048_576).toFixed(1)),
+      storage: eclipseRuntime.getStore().backend,
+      dbConnected: isDbConnected(),
+      lastDailyRamReset: eclipseRuntime.getLastDailyRamReset(),
+    };
+  };
+
+  app.get('/health', (_req, res) => {
+    res.status(200).json(healthPayload());
+  });
+
+  app.get('/ping', (_req, res) => {
+    eclipseRuntime.ensureOnline();
+    res.status(200).send('pong');
+  });
+
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true });
+    res.status(200).json(healthPayload());
   });
 
   app.get('/api/auth/status', (req, res) => {
@@ -205,6 +244,27 @@ async function startServer() {
     res.json({ items: eclipseRuntime.getRecentAudit(60) });
   });
 
+  app.get('/api/bot/actions', requireAuth, async (req, res) => {
+    const guildId = typeof req.query.guildId === 'string' ? req.query.guildId.trim() : undefined;
+    const actorId = typeof req.query.actorId === 'string' ? req.query.actorId.trim() : undefined;
+    const targetId = typeof req.query.targetId === 'string' ? req.query.targetId.trim() : undefined;
+    const actionType = typeof req.query.actionType === 'string' ? req.query.actionType.trim() : undefined;
+    const category = typeof req.query.category === 'string' ? req.query.category.trim() : undefined;
+    const before = typeof req.query.before === 'string' ? req.query.before.trim() : undefined;
+    const limitRaw = Number(req.query.limit ?? 50);
+    const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, Math.round(limitRaw))) : 50;
+    const items = await eclipseRuntime.getActionHistory({
+      guildId,
+      actorId,
+      targetId,
+      actionType,
+      category,
+      before,
+      limit,
+    });
+    res.json({ items, dbConnected: isDbConnected() });
+  });
+
   app.get('/api/bot/warnings/config', requireAuth, (req, res) => {
     const guildId = typeof req.query.guildId === 'string' ? req.query.guildId : undefined;
     res.json(eclipseRuntime.getWarningPanelData(guildId));
@@ -257,6 +317,11 @@ async function startServer() {
       }
     }
 
+    if (typeof body.autoRecover === 'boolean') {
+      eclipseRuntime.getStore().set('runtime', 'autoRecover', body.autoRecover);
+      eclipseRuntime.getStore().flush();
+    }
+
     const result = await eclipseRuntime.startBot({
       token,
       clientId,
@@ -267,19 +332,63 @@ async function startServer() {
     });
 
     if (!result.ok) {
+      recordAction({
+        guildId: 'global',
+        actorId: 'operator',
+        actionType: 'operator',
+        category: 'server',
+        source: 'operator',
+        phase: 'fail',
+        feature: 'operator.connect',
+        detail: result.status.lastError || 'Failed to connect bot.',
+      });
       res.status(400).json({
         error: result.status.lastError || 'Failed to connect bot.',
         status: result.status,
       });
       return;
     }
+    recordAction({
+      guildId: 'global',
+      actorId: 'operator',
+      actionType: 'operator',
+      category: 'server',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'operator.connect',
+      detail: 'Bot connected via Operator Console',
+    });
     res.json({ ok: true, status: result.status });
   });
 
   app.post('/api/bot/disconnect', requireAuth, async (req, res) => {
     const clearRuntime = Boolean(req.body?.clearRuntime);
+    recordAction({
+      guildId: 'global',
+      actorId: 'operator',
+      actionType: 'operator',
+      category: 'server',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'operator.disconnect',
+      detail: clearRuntime ? 'Bot disconnected and runtime token cleared' : 'Bot disconnected',
+      metadata: { clearRuntime },
+    });
     await eclipseRuntime.stopBot(clearRuntime);
     res.json({ ok: true, status: eclipseRuntime.getStatus() });
+  });
+
+  app.post('/api/bot/auto-recover', requireAuth, (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') {
+      res.status(400).json({ error: 'Expected boolean "enabled" field.' });
+      return;
+    }
+    eclipseRuntime.setAutoRecover(req.body.enabled);
+    res.json({
+      ok: true,
+      autoRecover: eclipseRuntime.getAutoRecover(),
+      status: eclipseRuntime.getStatus(),
+    });
   });
 
   app.post('/api/bot/deploy', requireAuth, async (req, res) => {
@@ -290,8 +399,28 @@ async function startServer() {
 
     try {
       const message = await eclipseRuntime.deployCommands({ token, clientId, devGuildId });
+      recordAction({
+        guildId: devGuildId || 'global',
+        actorId: 'operator',
+        actionType: 'operator',
+        category: 'server',
+        source: 'operator',
+        phase: 'ok',
+        feature: 'operator.deploy',
+        detail: message,
+      });
       res.json({ ok: true, message, status: eclipseRuntime.getStatus() });
     } catch (err) {
+      recordAction({
+        guildId: devGuildId || 'global',
+        actorId: 'operator',
+        actionType: 'operator',
+        category: 'server',
+        source: 'operator',
+        phase: 'fail',
+        feature: 'operator.deploy',
+        detail: (err as Error).message || 'Command registration failed.',
+      });
       res.status(400).json({
         error: (err as Error).message || 'Command registration failed.',
         status: eclipseRuntime.getStatus(),
@@ -323,18 +452,71 @@ async function startServer() {
     });
   }
 
+  initDb();
   await eclipseRuntime.getStore().load(); // pull saved data (Supabase, or the local file) before serving requests
+
+  let keepAliveTimer: NodeJS.Timeout | null = null;
+  let initialPingTimer: NodeJS.Timeout | null = null;
+  const keepAliveTargets = (process.env.KEEP_ALIVE_URL || process.env.APP_URL || '')
+    .split(',')
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter((u) => /^https?:\/\//i.test(u) && !u.includes('MY_APP_URL'));
+  const keepAliveEnabled = process.env.KEEP_ALIVE_PING !== '0' && keepAliveTargets.length > 0;
+
+  const sendKeepAlive = () => {
+    for (const base of keepAliveTargets) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8_000);
+      fetch(`${base}/health`, { signal: controller.signal, headers: { 'user-agent': 'eclipse-keepalive/1.0' } })
+        .catch(() => {})
+        .finally(() => clearTimeout(timeout));
+    }
+  };
+
+  const heartbeatTimer = setInterval(() => {
+    const now = Date.now();
+    for (const [k, s] of sessions.entries()) {
+      if (s.expiresAt <= now) sessions.delete(k);
+    }
+    eclipseRuntime.runHeartbeatCheck();
+  }, HEARTBEAT_INTERVAL_MS);
+  heartbeatTimer.ref();
 
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`[server] Eclipse Bot Console listening on http://0.0.0.0:${PORT}`);
     void eclipseRuntime.initAutoStart();
+
+    if (keepAliveEnabled) {
+      initialPingTimer = setTimeout(sendKeepAlive, 15_000);
+      keepAliveTimer = setInterval(sendKeepAlive, KEEP_ALIVE_INTERVAL_MS);
+      console.log(`[server] Keep-alive ping active (${keepAliveTargets.map((t) => `${t}/health`).join(', ')} every ${KEEP_ALIVE_INTERVAL_MS / 60_000}m)`);
+    }
   });
 
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.warn(`[server] Port ${PORT} already in use; skipping duplicate HTTP listener.`);
+    } else {
+      console.error('[server] HTTP server error:', err.message);
+    }
+  });
+
+  let shuttingDown = false;
   for (const sig of ['SIGINT', 'SIGTERM'] as const) {
     process.on(sig, () => {
-      void eclipseRuntime.stopBot(false, `Host signal (${sig})`).finally(() => {
-        server.close(() => process.exit(0));
-      });
+      if (shuttingDown) return;
+      shuttingDown = true;
+      clearInterval(heartbeatTimer);
+      if (initialPingTimer) clearTimeout(initialPingTimer);
+      if (keepAliveTimer) clearInterval(keepAliveTimer);
+      void eclipseRuntime
+        .stopBot(false, `Host signal (${sig})`)
+        .then(() => flushPendingWrites())
+        .catch(() => {})
+        .finally(() => {
+          if (server.listening) server.close(() => process.exit(0));
+          else process.exit(0);
+        });
     });
   }
 }

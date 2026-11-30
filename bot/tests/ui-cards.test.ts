@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { Collection } from 'discord.js';
-import { H as cleanupH } from '../src/modules/cleanup/index.ts';
+import { H as cleanupH, RAM_BUDGET_MB } from '../src/modules/cleanup/index.ts';
 import { H as communityH } from '../src/modules/community.ts';
 import { H as moderationH } from '../src/modules/moderation.ts';
 import { renderWarningsPanel, warnMax } from '../src/modules/warnings.ts';
@@ -39,5 +39,5 @@ test('/userinfo: structured card with quick-action buttons; /serverinfo: protect
 test('/botstats: RAM and storage bars, accent follows memory pressure', async () => {
   const s = new Store(null); s.set('a', 'b', 'x');
   const c: any = { store: s, guild: { id: 'g1' }, client: { guilds: { cache: new Collection([['g1', { memberCount: 10 }]]) }, channels: { cache: new Collection() }, users: { cache: new Collection() }, ws: { ping: 42 } } };
-  const p: any = await cleanupH['botstats.botstats'](c), t = text(p); assert.match(t, /RAM/); assert.match(t, /[■□]{8} [\d.]+ MB \/ 356 MB/); assert.match(t, /[■□]{8} [\d.]+ MB \/ 500 MB/); assert.deepEqual(auditV2(p.components).problems, []);
+  const p: any = await cleanupH['botstats.botstats'](c), t = text(p); assert.match(t, /RAM/); assert.match(t, new RegExp(`[■□]{8} [\\d.]+ MB \\/ ${RAM_BUDGET_MB} MB`)); assert.match(t, /[■□]{8} [\d.]+ MB \/ 500 MB/); assert.deepEqual(auditV2(p.components).problems, []);
 });

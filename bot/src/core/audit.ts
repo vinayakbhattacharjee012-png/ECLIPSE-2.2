@@ -1,5 +1,6 @@
 import type { Client } from 'discord.js';
 import type { Store } from '../storage/store.ts';
+import { recordAction } from '../../../src/lib/db.js';
 
 export type LogCategory = 'moderation' | 'messages' | 'members' | 'server' | 'security';
 export type LogsMode = 'off' | 'single' | 'segregated';
@@ -13,7 +14,19 @@ export interface LogsConfig {
   ignoreBots?: boolean;
 }
 
-export interface AuditRec { ts: number; guildId: string; userId: string; feature: string; phase: 'intent' | 'ok' | 'fail' | 'deny'; detail?: string }
+export interface AuditRec {
+  ts: number;
+  guildId: string;
+  userId: string;
+  feature: string;
+  phase: 'intent' | 'ok' | 'fail' | 'deny';
+  detail?: string;
+  channelId?: string;
+  actorTag?: string;
+  targetId?: string;
+  source?: string;
+  metadata?: Record<string, unknown>;
+}
 
 export function categoryForAudit(feature: string, phase: AuditRec['phase']): LogCategory {
   if (phase === 'deny' || /^(incident|security|antinuke|antiraid|verification|backups|staff)\./.test(feature)) return 'security';
@@ -33,12 +46,29 @@ export function resolveLogChannelId(store: Store, guildId: string, category: Log
   return store.get<{ logChannel?: string }>('cfg:cfg', guildId)?.logChannel;
 }
 
-/** Structured audit trail: stdout JSON line + capped per-guild list + segregated/legacy log channel. */
+/** Structured audit trail: durable Supabase action_logs + lightweight in-memory recent list + segregated/legacy log channel. */
 export function audit(store: Store, client: Client | null, rec: Omit<AuditRec, 'ts'>) {
   const full: AuditRec = { ts: Date.now(), ...rec };
-  console.log(JSON.stringify({ audit: full }));
-  store.upd<AuditRec[]>('audit', rec.guildId, () => [], (l) => { l.push(full); if (l.length > 500) l.splice(0, l.length - 500); });
   const cat = categoryForAudit(rec.feature, rec.phase);
+  console.log(JSON.stringify({ audit: full }));
+  store.upd<AuditRec[]>('audit', rec.guildId, () => [], (l) => { l.push(full); if (l.length > 100) l.splice(0, l.length - 100); });
+  if (rec.phase !== 'intent') {
+    recordAction({
+      createdAt: full.ts,
+      guildId: rec.guildId,
+      channelId: rec.channelId ?? null,
+      actorId: rec.userId,
+      actorTag: rec.actorTag ?? null,
+      targetId: rec.targetId ?? null,
+      actionType: rec.feature.startsWith('incident.') ? 'security_incident' : 'audit',
+      category: cat,
+      source: rec.source ?? 'bot',
+      phase: rec.phase,
+      feature: rec.feature,
+      detail: rec.detail ?? null,
+      metadata: rec.metadata ?? {},
+    });
+  }
   const ch = resolveLogChannelId(store, rec.guildId, cat);
   const c = ch && client?.channels.cache.get(ch);
   if (c && c.isSendable() && rec.phase !== 'intent')

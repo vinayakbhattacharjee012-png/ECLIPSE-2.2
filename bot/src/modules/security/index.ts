@@ -60,6 +60,13 @@ async function contain(d: Lite, g: Guild, m: GuildMember, guard: string, detail 
 }
 
 const win = new Map<string, number[]>();
+const joins = new Map<string, number[]>();
+export function resetSecurityMemory(): number {
+  const n = win.size + joins.size;
+  win.clear();
+  joins.clear();
+  return n;
+}
 interface Extra { rollback?: () => Promise<unknown>; channel?: any }
 export async function watch(d: Deps, g: Guild, key: string, x: Extra = {}) {
   const c = cfgOf(d.store, g.id); if (!c.on || !g.members.me?.permissions.has(P.ViewAuditLog)) return;
@@ -189,7 +196,6 @@ export const hook: Module['hook'] = (d) => {
     const added = n.roles.cache.filter((r) => !o.roles.cache.has(r.id) && isDangerous(r)); if (!added.size || !on(n.guild)) return;
     void watch(d, n.guild, 'dangerousPerm', { rollback: () => n.roles.remove(added, 'anti-nuke rollback') });
   });
-  const joins = new Map<string, number[]>();
   c.on('guildMemberAdd', async (m) => {
     const g = m.guild, s = cfgOf(d.store, g.id);
     if (m.user.bot) { if (s.on && !s.approvedBots.includes(m.id) && !(d.store.get<any>('cfg:firewall', g.id)?.bot && d.store.get<any>('cfg:firewall', g.id).bot !== 'allow')) { await m.kick('anti-nuke: unapproved bot').catch(() => {}); await incident(d, g, 'botAdd', m.id, `unapproved bot ${m.user.tag} kicked`); void watch(d, g, 'botAdd'); } return; }
