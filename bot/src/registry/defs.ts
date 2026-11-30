@@ -77,6 +77,9 @@ d('security', 'antinuke', 'threshold', 'Set a guard threshold (owner only)', { t
 d('security', 'antinuke', 'punish', 'Set the punishment (owner only)', { t: 0, risk: true, o: 'action:s!', ax: axis({ action: PUNISH }) });
 d('security', 'antinuke', 'autorestore', 'Auto-restore from latest backup after an attack', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('security', 'antinuke', 'whitelist', 'Whitelist a user/role from anti-nuke', { t: 1, risk: true, o: 'user:u,role:r,remove:b' });
+d('security', 'antinuke', 'beastmode', 'Beast Mode: punish the first destructive action by anyone not whitelisted (owner only)', { t: 0, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
+d('security', 'antinuke', 'recovery', 'Instantly recreate deleted channels/roles and undo an attacker\'s bans', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
+d('security', 'antinuke', 'autolock', 'Lock every channel automatically when an attack is caught', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('security', 'antinuke', 'incidents', 'Recent security incidents', { t: 1, e: true });
 d('security', 'antinuke', 'approvebot', 'Approve a bot ID to be added', { t: 1, risk: true, o: 'botid:s!' });
 d('security', 'antinuke', 'role', 'Set the quarantine role', { t: 1, risk: true, o: 'role:r!' });

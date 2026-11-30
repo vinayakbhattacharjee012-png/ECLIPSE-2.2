@@ -24,6 +24,8 @@ export const GUARDS: Record<string, Guard> = {
   stickerDelete: { label: 'Sticker delete', audit: A.StickerDelete, limit: 3, windowSec: 10, severity: 'high' },
   overwrite: { label: 'Permission overwrite edits', audit: A.ChannelOverwriteUpdate, limit: 6, windowSec: 10, severity: 'high' },
   guildEdit: { label: 'Server name/icon change', audit: A.GuildUpdate, limit: 2, windowSec: 60, severity: 'high' },
+  everyone: { label: '@everyone / @here ping', audit: 0, limit: 1, windowSec: 300, severity: 'low' }, // audit unused: the pinger is the message author
+  prune: { label: 'Member prune', audit: A.MemberPrune, limit: 0, windowSec: 60, severity: 'high', immediate: true },
   botAdd: { label: 'Unapproved bot add', audit: A.BotAdd, limit: 0, windowSec: 60, severity: 'high', immediate: true },
   vanity: { label: 'Vanity URL change', audit: A.GuildUpdate, limit: 0, windowSec: 300, severity: 'high', immediate: true },
 };
@@ -31,6 +33,8 @@ export interface SecCfg {
   on: boolean; punish: Punish; autoRestore: boolean; limits: Record<string, { limit: number; windowSec: number }>;
   trusted: string[]; quarantine?: string; approvedBots: string[]; lock?: Record<string, boolean | null>;
   incidents: { ts: number; guard: string; by: string; note: string }[];
+  /** Wick-style extras: beast = one strike and you're out; recovery = undo deletes/bans; autoLock = lock the server once an attack is caught. */
+  beast?: boolean; recovery?: boolean; autoLock?: boolean;
 }
 export const freshSec = (): SecCfg => ({ on: false, punish: 'quarantine', autoRestore: false, trusted: [], approvedBots: [], incidents: [], limits: Object.fromEntries(Object.entries(GUARDS).map(([k, g]) => [k, { limit: g.limit, windowSec: g.windowSec }])) });
 /** Config key stays `security` so automod's trust bypass and existing data keep working. */
@@ -46,6 +50,7 @@ export const HARD_CAP = 25;
 export function tripped(key: string, count: number, tier: Tier, cfg: SecCfg): boolean {
   const g = GUARDS[key], L = cfg.limits[key] ?? g, m = exemptMultiplier(tier, g.severity);
   if (m === Infinity) return false;
+  if (cfg.beast) return count > 0;
   return count > Math.min(L.limit * m, HARD_CAP);
 }
 export const isWhitelisted = (cfg: SecCfg, userId: string, roleIds: string[]) => cfg.trusted.includes(userId) || roleIds.some((r) => cfg.trusted.includes(r));

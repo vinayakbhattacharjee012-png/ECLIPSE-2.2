@@ -67,23 +67,52 @@ export function resetSecurityMemory(): number {
   joins.clear();
   return n;
 }
-interface Extra { rollback?: () => Promise<unknown>; channel?: any }
+/** rollback: always undone at once (permission grants). recover: undone at once when Recovery is on (deletes).
+ * undo: undone when the guard trips and Recovery is on (bans). onTrip: runs when the guard trips. once: count one audit entry only once. */
+interface Extra { rollback?: () => Promise<unknown>; recover?: () => Promise<unknown>; undo?: () => Promise<unknown>; onTrip?: () => Promise<unknown>; channel?: any; once?: boolean }
+const undos = new Map<string, { t: number; f: () => Promise<unknown> }[]>(), seen = new Map<string, string>();
+
+/** Everything needed to recreate a deleted channel the way it was. Pure, so it is unit-tested. */
+export const channelClone = (x: any) => ({
+  name: x.name, type: x.type, parent: x.parentId ?? undefined, topic: x.topic || undefined, nsfw: !!x.nsfw, rateLimitPerUser: x.rateLimitPerUser || undefined,
+  bitrate: x.bitrate || undefined, userLimit: x.userLimit || undefined, position: x.rawPosition, reason: 'anti-nuke recovery',
+  permissionOverwrites: [...(x.permissionOverwrites?.cache.values() ?? [])].map((o: any) => ({ id: o.id, type: o.type, allow: o.allow.bitfield, deny: o.deny.bitfield })),
+});
+// shortcut: members who had a deleted role are not given it back (the member cache is too sparse to know who), restore by hand or from /backup.
+export const roleClone = (r: any) => ({ name: r.name, color: r.color, hoist: r.hoist, mentionable: r.mentionable, permissions: r.permissions.bitfield, position: r.rawPosition ?? r.position, reason: 'anti-nuke recovery' });
+
 export async function watch(d: Deps, g: Guild, key: string, x: Extra = {}) {
   const c = cfgOf(d.store, g.id); if (!c.on || !g.members.me?.permissions.has(P.ViewAuditLog)) return;
   const e = (await g.fetchAuditLogs({ type: GUARDS[key].audit as any, limit: 1 }).catch(() => null))?.entries.first();
   if (!e?.executorId || Date.now() - e.createdTimestamp > 5000 || e.executorId === d.client.user!.id) return;
+  if (x.once) { const sk = `${g.id}:${key}`; if (seen.get(sk) === e.id) return; seen.set(sk, e.id); }
   const m = await g.members.fetch(e.executorId).catch(() => null); if (!m) return;
-  const tier = staffTier(d.store, g, m); if (isWhitelisted(c, m.id, [...m.roles.cache.keys()]) || tier <= 1) return;
+  await strike(d, g, m, key, x);
+}
+
+/** A non-whitelisted member did something risky: undo what can be undone, count it, and contain them when the guard trips. */
+export async function strike(d: Deps, g: Guild, m: GuildMember, key: string, x: Extra = {}) {
+  const c = cfgOf(d.store, g.id), tier = staffTier(d.store, g, m); if (!c.on || isWhitelisted(c, m.id, [...m.roles.cache.keys()]) || tier <= 1) return;
   if (x.rollback) await x.rollback().catch(() => {}); // automatic permission rollback happens even before the threshold
+  if (x.recover && c.recovery) await x.recover().catch(() => {}); // Wick-style instant recovery of deleted channels/roles
   const k = `${g.id}:${m.id}:${key}`, arr = win.get(k) ?? []; win.set(k, arr);
-  const L = c.limits[key] ?? GUARDS[key], n = slide(arr, Date.now(), L.windowSec * 1000); if (!tripped(key, n, tier, c)) return;
+  const L = c.limits[key] ?? GUARDS[key], now = Date.now(), n = slide(arr, now, L.windowSec * 1000);
+  if (x.undo) { const u = (undos.get(k) ?? []).filter((y) => y.t > now - L.windowSec * 1000); u.push({ t: now, f: x.undo }); undos.set(k, u.slice(-25)); }
+  if (!tripped(key, n, tier, c)) return;
   arr.length = 0;
+  if (x.onTrip) await x.onTrip().catch(() => {});
   if (key === 'webhook' && x.channel?.fetchWebhooks) for (const w of (await x.channel.fetchWebhooks().catch(() => [])).values()) if (w.owner?.id === m.id) await w.delete('anti-nuke').catch(() => {});
-  await contain(d, g, m, key, `${n} actions in ${L.windowSec}s (limit ${L.limit})`);
+  let extra = '';
+  if (c.recovery) { const u = undos.get(k) ?? []; undos.delete(k); for (const y of u) await y.f().catch(() => {}); if (u.length) extra = `; recovery undid ${u.length} action(s)`; }
+  await contain(d, g, m, key, `${n} action${n === 1 ? '' : 's'} in ${L.windowSec}s (limit ${c.beast ? '0, Beast Mode' : L.limit})${extra}`);
+  if (c.autoLock && !cfgOf(d.store, g.id).lock) await lockdown(d, g, d.client.user!.id, `auto-lock after ${GUARDS[key]?.label ?? key}`).catch(() => {});
 }
 
 export const H: Record<string, Handler> = {
   async 'dashboard.dashboard'(c) { return render('overview', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
+  async 'antinuke.beastmode'(c) { const s = cfgOf(c.store, c.guild.id); s.beast = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return s.beast ? '🦁 **Beast Mode ON.** Any single destructive action by someone who is not the owner, an Extra Owner or whitelisted is punished instantly.' : '🐾 Beast Mode off. Normal thresholds apply again.'; },
+  async 'antinuke.recovery'(c) { const s = cfgOf(c.store, c.guild.id); s.recovery = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return s.recovery ? '♻️ **Recovery ON.** Channels and roles deleted by non-whitelisted members are recreated instantly, and bans from a caught attacker are undone.' : '♻️ Recovery off.'; },
+  async 'antinuke.autolock'(c) { const s = cfgOf(c.store, c.guild.id); s.autoLock = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return s.autoLock ? '🔒 **Auto-lock ON.** When an attack is caught every text channel is locked until you run `/antinuke recover`.' : '🔓 Auto-lock off.'; },
   async 'antinuke.panel'(c) { return render('antinuke', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
   async 'antiraid.panel'(c) { return render('antiraid', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
   async 'antinuke.toggle'(c) { const s = cfgOf(c.store, c.guild.id); s.on = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return `🛡️ Anti-Nuke ${s.on ? 'ENABLED' : 'DISABLED'}.`; },
@@ -148,6 +177,7 @@ export const component: Module['component'] = async (i, d) => {
   }
   if (kind === 'tg') {
     if (what === 'nuke') { const s = cfgOf(d.store, g.id); s.on = !s.on; saveSec(d.store, g.id, s); } else if (what === 'restore') { const s = cfgOf(d.store, g.id); s.autoRestore = !s.autoRestore; saveSec(d.store, g.id, s); } else if (what === 'raid') { const r = raidCfg(d.store, g.id); r.on = !r.on; saveRaid(d.store, g.id, r); }
+    else if (what === 'beast' || what === 'recovery') { if (what === 'beast' && tier !== 0) return void refuse(i, '⛔ Only the server owner can change Beast Mode.'); const s = cfgOf(d.store, g.id), f = what as 'beast' | 'recovery'; s[f] = !s[f]; saveSec(d.store, g.id, s); }
     done(d, i, `dashboard.toggle.${what}`); return void show(tab);
   }
   if (kind === 'bk' && what === 'export') { // the file goes only to the person who pressed the button
@@ -186,22 +216,31 @@ export const component: Module['component'] = async (i, d) => {
 export const hook: Module['hook'] = (d) => {
   const c = d.client, on = (g: Guild) => cfgOf(d.store, g.id).on, isCat = (x: any) => x.type === ChannelType.GuildCategory;
   c.on('channelCreate', (x) => void watch(d, x.guild, isCat(x) ? 'categoryCreate' : 'channelCreate'));
-  c.on('channelDelete', (x) => 'guild' in x && void watch(d, x.guild, isCat(x) ? 'categoryDelete' : 'channelDelete'));
+  c.on('channelDelete', (x) => 'guild' in x && void watch(d, x.guild, isCat(x) ? 'categoryDelete' : 'channelDelete', { recover: () => x.guild.channels.create(channelClone(x)) }));
   c.on('channelUpdate', (o, n) => 'guild' in n && void watch(d, n.guild, isCat(n) ? 'categoryUpdate' : 'channelUpdate'));
   c.on('roleCreate', (r) => void watch(d, r.guild, 'roleCreate'));
-  c.on('roleDelete', (r) => void watch(d, r.guild, 'roleDelete'));
+  c.on('roleDelete', (r) => void watch(d, r.guild, 'roleDelete', { recover: () => r.guild.roles.create(roleClone(r)).catch(() => r.guild.roles.create({ ...roleClone(r), position: undefined })) }));
   c.on('roleUpdate', (o, n) => {
     const gained = n.permissions.bitfield & DANGEROUS_PERMS & ~o.permissions.bitfield;
     if (gained) void watch(d, n.guild, 'dangerousPerm', { rollback: () => n.setPermissions(o.permissions, 'anti-nuke rollback') }); else if (o.permissions.bitfield !== n.permissions.bitfield || o.name !== n.name) void watch(d, n.guild, 'roleUpdate');
   });
   c.on('webhooksUpdate', (ch) => 'guild' in ch && void watch(d, ch.guild, 'webhook', { channel: ch }));
-  c.on('guildBanAdd', (b) => void watch(d, b.guild, 'ban'));
+  c.on('guildBanAdd', (b) => void watch(d, b.guild, 'ban', { undo: () => b.guild.members.unban(b.user.id, 'anti-nuke recovery') }));
   c.on('guildBanRemove', (b) => void watch(d, b.guild, 'unban'));
   c.on('guildUpdate', (o, n) => { if (o.vanityURLCode !== n.vanityURLCode) void watch(d, n, 'vanity'); if (o.name !== n.name || o.icon !== n.icon || o.banner !== n.banner) void watch(d, n, 'guildEdit'); });
   c.on('emojiDelete', (e) => void watch(d, e.guild, 'emojiDelete'));
   c.on('stickerDelete', (s) => s.guild && void watch(d, s.guild, 'stickerDelete'));
   c.on('channelUpdate', (o, n) => { if ('guild' in n && 'permissionOverwrites' in o && o.permissionOverwrites.cache.size + n.permissionOverwrites.cache.size > 0 && !o.permissionOverwrites.cache.equals(n.permissionOverwrites.cache)) void watch(d, n.guild, 'overwrite'); });
-  c.on('guildMemberRemove', (m) => void watch(d, m.guild, 'kick'));
+  const pruneAt = new Map<string, number>();
+  c.on('guildMemberRemove', (m) => {
+    void watch(d, m.guild, 'kick');
+    if (Date.now() - (pruneAt.get(m.guild.id) ?? 0) > 3000) { pruneAt.set(m.guild.id, Date.now()); void watch(d, m.guild, 'prune', { once: true }); } // a prune fires one remove per member: check its audit entry once
+  });
+  c.on('messageCreate', async (msg) => {
+    if (!msg.inGuild() || msg.author.bot || !msg.mentions.everyone || !msg.member) return;
+    if (!msg.member.permissions.has(P.MentionEveryone)) return; // without the permission Discord pinged nobody
+    await strike(d, msg.guild, msg.member, 'everyone', { onTrip: () => msg.delete() });
+  });
   c.on('guildMemberUpdate', (o, n) => { // dangerous role handed to someone: take it back
     const added = n.roles.cache.filter((r) => !o.roles.cache.has(r.id) && isDangerous(r)); if (!added.size || !on(n.guild)) return;
     void watch(d, n.guild, 'dangerousPerm', { rollback: () => n.roles.remove(added, 'anti-nuke rollback') });
