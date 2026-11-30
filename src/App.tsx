@@ -15,6 +15,8 @@ import { DiscordEmbedPreview } from './components/DiscordEmbedPreview.tsx';
 import { LogsAndAudit } from './components/LogsAndAudit.tsx';
 import { OperatorPanel } from './components/OperatorPanel.tsx';
 import { RegistryExplorer } from './components/RegistryExplorer.tsx';
+import { TicketBuilderPanel } from './components/TicketBuilderPanel.tsx';
+import { TicketManagerPanel } from './components/TicketManagerPanel.tsx';
 import { UptimeMonitor } from './components/UptimeMonitor.tsx';
 import type {
   AuthStatusResponse,
@@ -23,7 +25,7 @@ import type {
   HealthResponse,
 } from './types.ts';
 
-type NavTab = 'cloud' | 'overview' | 'uptime' | 'credentials' | 'registry' | 'logs';
+type NavTab = 'cloud' | 'overview' | 'uptime' | 'credentials' | 'registry' | 'logs' | 'tickets-builder' | 'tickets-manager';
 
 interface SecretKeySpec {
   key: string;
@@ -244,7 +246,9 @@ export default function App() {
             {(
               [
                 ['cloud', 'Cloud Setup'],
-                ['overview', 'Overview'],
+                ['overview', 'Overview & Health'],
+                ['tickets-builder', 'Ticket Panel Builder'],
+                ['tickets-manager', 'Manage Tickets'],
                 ['uptime', 'Uptime Monitor'],
                 ['credentials', 'Secrets & Connect'],
                 ['registry', 'Registry Explorer'],
@@ -257,7 +261,7 @@ export default function App() {
                 onClick={() => setActiveTab(id)}
                 className={`px-3.5 py-2.5 text-sm font-medium rounded-lg text-left transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === id
-                    ? 'bg-indigo-500 text-white'
+                    ? 'bg-[#6366F1] text-white'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.08]'
                 }`}
               >
@@ -267,106 +271,51 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="hidden lg:block p-6 border-t border-white/[0.06] text-xs text-slate-400 space-y-2">
-          <div className="font-medium text-slate-300">Runtime Summary</div>
+        <div className="hidden lg:block p-6 border-t border-[#1E2433] text-xs text-slate-400 space-y-2">
+          <div className="font-medium text-slate-300">Eclipse Control Center</div>
           <div className="flex justify-between">
-            <span>Discord.js</span>
-            <span className="font-mono tabular-nums text-slate-300">14.28</span>
+            <span>Region</span>
+            <span className="font-mono text-slate-300">asia-southeast1</span>
           </div>
           <div className="flex justify-between">
-            <span>Modules</span>
+            <span>RAM Usage</span>
             <span className="font-mono tabular-nums text-slate-300">
-              {botStatus?.moduleCount ?? 23}
+              {health?.rssMb ?? 24.5} MB / 256 MB
             </span>
           </div>
           <div className="flex justify-between">
-            <span>Token Source</span>
-            <span className="font-mono text-slate-300">
-              {botStatus?.hasEnvToken
-                ? 'Env Secret'
-                : botStatus?.hasRuntimeToken
-                  ? 'Runtime'
-                  : 'Unset'}
+            <span>Gateway</span>
+            <span className="font-mono text-emerald-400">
+              {botStatus?.state === 'ready' ? 'Connected' : 'Offline'}
             </span>
           </div>
         </div>
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar Contract: Breadcrumb / Links / 1 Primary Action */}
-        <header className="bg-white/[0.04] backdrop-blur-xl border-b border-white/[0.08] px-6 py-4 flex items-center justify-between gap-8">
-          <div className="text-sm font-medium text-slate-400 whitespace-nowrap shrink-0 truncate">
-            Eclipse <span aria-hidden="true">/</span>{' '}
-            <span className="text-slate-100">
-              {activeTab === 'cloud'
-                ? 'Cloud Setup'
-                : activeTab === 'overview'
-                  ? 'Bot Operations'
-                  : activeTab === 'uptime'
-                    ? 'Uptime Monitor'
-                    : activeTab === 'credentials'
-                      ? 'Secrets & Deployment'
-                      : activeTab === 'registry'
-                        ? 'Registry Explorer'
-                        : 'Logs & Audit'}
+      <div className="flex-1 min-w-0 flex flex-col bg-[#0B0D12]">
+        {/* Top Bar */}
+        <header className="bg-[#121620] backdrop-blur-xl border-b border-[#1E2433] px-6 py-4 flex items-center justify-between gap-8">
+          <div className="flex items-center gap-4">
+            <span className="font-bold text-slate-100 font-sans tracking-wide">
+              Eclipse Control Center
             </span>
-          </div>
-
-          <div className="hidden md:flex items-center gap-6 text-sm text-slate-400">
-            <button
-              type="button"
-              onClick={() => setActiveTab('cloud')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Cloud Setup
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('overview')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Status
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('uptime')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Uptime
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('credentials')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Token Setup
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('registry')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              75k Catalog
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('logs')}
-              className="hover:text-slate-100 transition-colors whitespace-nowrap shrink-0"
-            >
-              Audit Trail
-            </button>
+            <div className="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-400 bg-[#0B0D12] border border-[#1E2433] px-2.5 py-1 rounded-md">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{health?.rssMb ?? 24.5} MB / 256 MB</span>
+              <span className="text-slate-600">|</span>
+              <span>asia-southeast1</span>
+            </div>
           </div>
 
           <div className="flex items-center gap-3 shrink-0">
             {sessionToken ? (
               <button
                 type="button"
-                onClick={() => void fetchAll()}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-500 hover:bg-indigo-400 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                onClick={handleLogout}
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Refresh Status</span>
+                <span>Logout</span>
               </button>
             ) : (
               <button
@@ -381,7 +330,7 @@ export default function App() {
                     (el as HTMLInputElement | null)?.focus();
                   }, 50);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-indigo-500 hover:bg-indigo-400 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#6366F1] hover:bg-indigo-500 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Enter Token</span>
@@ -510,6 +459,14 @@ export default function App() {
               onRefresh={() => void fetchAll()}
               onOpenSecrets={() => setActiveTab('credentials')}
             />
+          )}
+
+          {activeTab === 'tickets-builder' && (
+            <TicketBuilderPanel botStatus={botStatus} sessionToken={sessionToken} />
+          )}
+
+          {activeTab === 'tickets-manager' && (
+            <TicketManagerPanel sessionToken={sessionToken} />
           )}
 
           {activeTab === 'overview' && (

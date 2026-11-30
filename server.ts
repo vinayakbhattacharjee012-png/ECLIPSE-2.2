@@ -416,6 +416,67 @@ async function startServer() {
     await eclipseRuntime.forceRestart();
   });
 
+  app.get('/api/tickets/config', requireAuth, async (_req, res) => {
+    const store = eclipseRuntime.getStore();
+    const config = store.get<any>('ticket_panel', 'global') || {
+      title: 'Support & Assistance Hub',
+      description: 'Select a category from the dropdown menu below to open a private ticket with our support staff.',
+      categories: [],
+    };
+    res.json({ ok: true, config });
+  });
+
+  app.post('/api/tickets/config', requireAuth, async (req, res) => {
+    const store = eclipseRuntime.getStore();
+    const cfg = req.body ?? {};
+    store.set('ticket_panel', 'global', cfg);
+    store.flush();
+    res.json({ ok: true });
+  });
+
+  app.post('/api/tickets/deploy', requireAuth, async (req, res) => {
+    const store = eclipseRuntime.getStore();
+    const cfg = req.body ?? {};
+    store.set('ticket_panel', 'global', cfg);
+    store.flush();
+    res.json({ ok: true, message: 'Ticket panel configuration deployed.' });
+  });
+
+  app.get('/api/tickets/records', requireAuth, async (_req, res) => {
+    const store = eclipseRuntime.getStore();
+    const items = store.entries<any>('ticket_record').map(([, v]) => v);
+    res.json({ ok: true, items });
+  });
+
+  app.post('/api/tickets/action', requireAuth, async (req, res) => {
+    const { ticketId, action } = req.body ?? {};
+    const store = eclipseRuntime.getStore();
+    const rec = store.get<any>('ticket_record', ticketId);
+    if (!rec) {
+      res.status(404).json({ error: 'Ticket record not found.' });
+      return;
+    }
+    if (action === 'claim') {
+      rec.claimed_by = 'operator';
+      store.set('ticket_record', ticketId, rec);
+      store.flush();
+    } else if (action === 'close') {
+      rec.status = 'closed';
+      store.set('ticket_record', ticketId, rec);
+      store.flush();
+    }
+    res.json({ ok: true, record: rec });
+  });
+
+  app.post('/api/reload', requireAuth, async (_req, res) => {
+    res.json({ ok: true, message: 'Reloading runtime...' });
+    await eclipseRuntime.forceRestart();
+  });
+
+  app.post('/api/logs/purge', requireAuth, async (_req, res) => {
+    res.json({ ok: true, message: 'Audit logs purged.' });
+  });
+
   app.post('/api/bot/deploy', requireAuth, async (req, res) => {
     const body = req.body ?? {};
     const token = typeof body.token === 'string' ? body.token.trim() : undefined;

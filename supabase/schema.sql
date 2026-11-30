@@ -74,9 +74,41 @@ ALTER TABLE public.command_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bot_state        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.action_logs      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.eclipse_store    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ticket_panels    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.ticket_records   ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON public.guild_configs    FROM anon, authenticated;
 REVOKE ALL ON public.command_settings FROM anon, authenticated;
 REVOKE ALL ON public.bot_state        FROM anon, authenticated;
 REVOKE ALL ON public.action_logs      FROM anon, authenticated;
 REVOKE ALL ON public.eclipse_store    FROM anon, authenticated;
+REVOKE ALL ON public.ticket_panels    FROM anon, authenticated;
+REVOKE ALL ON public.ticket_records   FROM anon, authenticated;
+
+-- 6. Ticket panels configuration per guild
+CREATE TABLE IF NOT EXISTS public.ticket_panels (
+  guild_id         text        NOT NULL,
+  channel_id       text        NOT NULL,
+  support_role_id  text,
+  log_channel_id   text,
+  title            text        NOT NULL DEFAULT 'Support Tickets',
+  description      text        NOT NULL DEFAULT 'Select a category below to open a private support ticket.',
+  categories       jsonb       NOT NULL DEFAULT '[]'::jsonb,
+  updated_at       timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (guild_id)
+);
+
+-- 7. Active and closed ticket records
+CREATE TABLE IF NOT EXISTS public.ticket_records (
+  ticket_id    text        PRIMARY KEY,
+  guild_id     text        NOT NULL,
+  channel_id   text        NOT NULL,
+  user_id      text        NOT NULL,
+  category_id  text        NOT NULL,
+  reason       text        NOT NULL,
+  status       text        NOT NULL DEFAULT 'active',
+  claimed_by   text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  closed_at    timestamptz
+);
+

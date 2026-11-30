@@ -397,8 +397,8 @@ class EclipseRuntime {
     void this.startBot();
   }
 
-  /** 5-minute heartbeat check: logs compact metrics and recovers if gateway stays down >2 consecutive checks. */
-  runHeartbeatCheck() {
+  /** Autonomous 5-minute self-healing & maintenance check: validates gateway, flushes storage, sweeps memory, and self-heals any disconnects. */
+  async runHeartbeatCheck() {
     const c = this.client;
     const ready = Boolean(c && c.isReady());
     const wsStatus = c ? c.ws.status : Status.Disconnected;
@@ -406,7 +406,18 @@ class EclipseRuntime {
     const guilds = ready ? c!.guilds.cache.size : 0;
     const rssMb = (process.memoryUsage().rss / 1_048_576).toFixed(1);
     const storage = this.getStore().backend;
-    console.log(`[heartbeat] ready=${ready} ws=${Status[wsStatus] ?? wsStatus} ping=${ping}ms guilds=${guilds} rss=${rssMb}MB storage=${storage}`);
+
+    console.log(`[autonomous-maintenance] ready=${ready} ws=${Status[wsStatus] ?? wsStatus} ping=${ping}ms guilds=${guilds} rss=${rssMb}MB storage=${storage}`);
+
+    try {
+      await flushPendingWrites();
+    } catch (err) {
+      console.warn('[autonomous-maintenance] Storage flush warning:', (err as Error).message);
+    }
+
+    try {
+      global.gc?.();
+    } catch {}
 
     if (!getEnv().token || this.manualStop || this.lastFatalAuthError || !this.getAutoRecover()) {
       this.unhealthyHeartbeats = 0;
@@ -419,7 +430,18 @@ class EclipseRuntime {
     this.unhealthyHeartbeats += 1;
     if (this.unhealthyHeartbeats > 2 && this.state !== 'connecting') {
       this.unhealthyHeartbeats = 0;
-      this.scheduleReconnect('Heartbeat watchdog: gateway unresponsive for >2 checks');
+      this.log('warn', '[autonomous-maintenance] Gateway unresponsive for >2 checks — triggering autonomous self-heal reconnect...');
+      recordAction({
+        guildId: 'global',
+        actorId: 'system',
+        actionType: 'maintenance',
+        category: 'server',
+        source: 'system',
+        phase: 'ok',
+        feature: 'maintenance.auto_heal',
+        detail: 'Autonomous self-heal triggered due to unresponsive gateway',
+      });
+      this.scheduleReconnect('Autonomous maintenance: gateway unresponsive');
     }
   }
 
