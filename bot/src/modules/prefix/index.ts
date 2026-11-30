@@ -4,7 +4,7 @@ import { problemCard, stackedEmbed } from '../../ui/theme.ts';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
-import { parseDurationMs } from '../util.ts';
+import { parseDurationMs, parseDurationStrict } from '../util.ts';
 
 export const DEFAULT_PREFIX = 'e.';
 /** Split on spaces; "quoted text" stays one argument. */
@@ -106,9 +106,13 @@ export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: str
       if (s.req) return { err: `Missing \`${s.n}\`.`, opt: s };
       continue;
     }
+    const next = b.opts[k + 1];
     if (s.t === 's' && k === b.opts.length - 1) {
       raw = t.slice(i).join(' ');
       i = t.length;
+    } else if (s.t === 's' && next && (next.n === 'duration' || next.n === 'in')) { // "Nitro Classic 1d": the text runs up to the first duration-looking word
+      let j = i + 1; while (j < t.length && parseDurationStrict(t[j]) === null) j++;
+      if (j < t.length) { raw = t.slice(i, j).join(' '); i = j; } else i++;
     } else {
       i++;
     }

@@ -327,6 +327,12 @@ const participants = (mid: string, g: Gw, page: number) => {
   return v2(c, [], true);
 };
 
+/** A giveaway from its message ID or link; with nothing given, the newest one that fits (`active`, or `ended` for rerolls). */
+export function resolveGwId(store: Store, gid: string, raw: unknown, want: 'active' | 'ended' | 'any' = 'active'): string | null {
+  const ids = String(raw ?? '').match(/\d{15,22}/g); if (ids) return ids[ids.length - 1]; // a link ends with the message ID
+  const fit = guildGiveaways(store, gid).filter(({ gw }) => (want === 'active' ? !gw.ended && !gw.cancelled : want === 'ended' ? gw.ended && !gw.cancelled : true));
+  return fit.sort((a, b) => (b.gw.startedAt ?? b.gw.end) - (a.gw.startedAt ?? a.gw.end))[0]?.id ?? null;
+}
 export function guildGiveaways(store: Store, gid: string): { id: string; gw: Gw }[] {
   return store
     .entries<Gw>('giveaway')
@@ -728,6 +734,7 @@ function isGiveawayStaff(d: Deps, i: any): boolean {
   );
 }
 
+const NO_GW = '⚠️ No matching giveaway found. Paste its message link or ID, or start one with `/giveaway start`.';
 export const H: Record<string, Handler> = {
   async 'giveaway.start'(c) {
     const durMs = parseDurationStrict(c.a.duration);
@@ -781,7 +788,7 @@ export const H: Record<string, Handler> = {
   },
 
   async 'giveaway.edit'(c) {
-    const id = String(c.a.message_id);
+    const id = resolveGwId(c.store, c.guild.id, c.a.message_id, 'active'); if (!id) return NO_GW;
     const res = await editGiveaway(c, id, c.guild.id, {
       prize: c.a.prize,
       addTime: c.a.add_time,
@@ -799,7 +806,7 @@ export const H: Record<string, Handler> = {
   },
 
   async 'giveaway.pause'(c) {
-    const id = String(c.a.message_id);
+    const id = resolveGwId(c.store, c.guild.id, c.a.message_id, 'active'); if (!id) return NO_GW;
     const res = await setGiveawayPaused(c, id, c.guild.id, c.a.paused);
     if (!res.ok) return `⚠️ ${res.err}`;
     audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'giveaway.pause', phase: 'ok', detail: `${id}: paused=${res.g.paused}` });
@@ -809,17 +816,17 @@ export const H: Record<string, Handler> = {
   },
 
   async 'giveaway.end'(c) {
-    const g = await finish(c, String(c.a.message_id), c.guild.id);
-    return g ? `✅ Ended: ${g.won.length ? g.won.map((w) => `<@${w}>`).join(', ') : 'no valid entries'}.` : 'No active giveaway with that message ID.';
+    const id = resolveGwId(c.store, c.guild.id, c.a.message_id, 'active'), g = id ? await finish(c, id, c.guild.id) : null;
+    return g ? `✅ Ended **${g.prize}**: ${g.won.length ? g.won.map((w) => `<@${w}>`).join(', ') : 'no valid entries'}.` : NO_GW;
   },
 
   async 'giveaway.reroll'(c) {
-    const g = await finish(c, String(c.a.message_id), c.guild.id, true, Number(c.a.winners ?? 1));
-    return g ? '🔁 Rerolled winners.' : 'Giveaway not found, cancelled, or not ended yet.';
+    const id = resolveGwId(c.store, c.guild.id, c.a.message_id, 'ended'), g = id ? await finish(c, id, c.guild.id, true, Number(c.a.winners ?? 1)) : null;
+    return g ? `🔁 Rerolled **${g.prize}**: ${g.won.map((w) => `<@${w}>`).join(', ') || 'no valid entries'}.` : '⚠️ No ended giveaway found to reroll. Paste its message link or ID.';
   },
 
   async 'giveaway.cancel'(c) {
-    const id = String(c.a.message_id);
+    const id = resolveGwId(c.store, c.guild.id, c.a.message_id, 'active'); if (!id) return NO_GW;
     const g = c.store.get<Gw>('giveaway', id);
     if (!g || g.gid !== c.guild.id) return 'Giveaway not found.';
     if (g.ended || g.cancelled) return 'That giveaway has already ended or been cancelled.';
@@ -842,7 +849,7 @@ export const H: Record<string, Handler> = {
   },
 
   async 'giveaway.info'(c) {
-    const id = String(c.a.message_id);
+    const id = resolveGwId(c.store, c.guild.id, c.a.message_id, 'any'); if (!id) return NO_GW;
     const g = c.store.get<Gw>('giveaway', id);
     if (!g || g.gid !== c.guild.id) return 'Giveaway not found.';
     return renderGiveawayInfo(c.guild, id, g, true);

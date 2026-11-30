@@ -95,6 +95,7 @@ d('security', 'antiraid', 'recover', 'Recover / unlock', { t: 1, risk: true, cd:
 d('verification', 'verify', 'setup', 'Post the verification gate', { t: 1, risk: true, o: 'role:r!,level:i,mode:s,channel:c,difficulty:s,failure:s,min_age:i,quarantine:r', ax: axis({ mode: ['button', 'captcha', 'hybrid'], difficulty: ['easy', 'medium', 'hard'], failure: ['silent', 'cooldown', 'quarantine', 'kick'], min_age: [1, 3, 7, 14, 30, 90] }) });
 d('verification', 'verify', 'status', 'Show verification config', { g: 2, e: true });
 d('verification', 'verify', 'config', 'Log channel, unverified role, auto-kick, tries, welcome DM', { t: 1, risk: true, o: 'log_channel:c,unverified_role:r,kick_after_hours:i,max_tries:i,welcome_dm:b', ax: axis({ kick_after_hours: [1, 6, 12, 24, 48, 72], max_tries: range(1, 10), welcome_dm: [true, false] }) });
+d('verification', 'verify', 'scroll', 'Interactive scroll verification: scroll, emoji, quiz, fast or off', { t: 1, risk: true, o: 'preset:s!,rules:s,question:s,answer:s', ax: axis({ preset: ['scroll', 'emoji', 'quiz', 'fast', 'off'] }) });
 d('verification', 'verify', 'stats', 'Verification pass/fail statistics', { g: 2, e: true });
 d('verification', 'verify', 'override', 'Manually verify a member', { g: 2, risk: true, o: 'user:u!' });
 d('backups', 'backup', 'create', 'Snapshot roles, channels, overwrites, settings', { t: 1, risk: true, cd: 30000 });
@@ -112,12 +113,12 @@ d('backups', 'backup', 'delete', 'Delete a snapshot', { t: 1, risk: true, o: 'id
 d('afk', 'afk', 'set', 'Go AFK (mentions are logged and summarised)', { cd: 5000, o: 'reason:s' });
 d('afk', 'afk', 'clear', 'Clear someone else’s AFK', { g: 3, o: 'user:u!' });
 d('giveaways', 'giveaway', 'start', 'Start a giveaway', { g: 2, risk: true, o: 'prize:s!,duration:s!,winners:i,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,claim_channel:c,channel:c,host:u,sponsor:s,description:s,accent_color:s,image_url:s,ping_role:r,dm_winner:b', ax: axis({ duration: ['10m', '30m', '1h', '3h', '6h', '12h', '1d', '3d', '1w'], winners: range(1, 10), min_level: [0, 1, 5, 10, 20, 30], bonus_entries: [1, 2, 3, 5], claim_hours: [0, 6, 24, 48, 72] }) });
-d('giveaways', 'giveaway', 'edit', 'Edit an active or paused giveaway', { g: 2, risk: true, o: 'message_id:s!,prize:s,add_time:s,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,accent_color:s' });
-d('giveaways', 'giveaway', 'pause', 'Pause or resume an active giveaway', { g: 2, risk: true, o: 'message_id:s!,paused:b' });
-d('giveaways', 'giveaway', 'end', 'End a giveaway now', { g: 2, risk: true, o: 'message_id:s!' });
-d('giveaways', 'giveaway', 'reroll', 'Reroll winners', { g: 2, risk: true, o: 'message_id:s!,winners:i', ax: axis({ winners: range(1, 10) }) });
-d('giveaways', 'giveaway', 'cancel', 'Cancel an active giveaway', { g: 2, risk: true, o: 'message_id:s!' });
-d('giveaways', 'giveaway', 'info', 'Inspect giveaway details, odds and staff actions', { g: 2, e: true, o: 'message_id:s!' });
+d('giveaways', 'giveaway', 'edit', 'Edit an active or paused giveaway', { g: 2, risk: true, o: 'message_id:s,prize:s,add_time:s,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,accent_color:s' });
+d('giveaways', 'giveaway', 'pause', 'Pause or resume an active giveaway', { g: 2, risk: true, o: 'message_id:s,paused:b' });
+d('giveaways', 'giveaway', 'end', 'End a giveaway now', { g: 2, risk: true, o: 'message_id:s' });
+d('giveaways', 'giveaway', 'reroll', 'Reroll winners', { g: 2, risk: true, o: 'message_id:s,winners:i', ax: axis({ winners: range(1, 10) }) });
+d('giveaways', 'giveaway', 'cancel', 'Cancel an active giveaway', { g: 2, risk: true, o: 'message_id:s' });
+d('giveaways', 'giveaway', 'info', 'Inspect giveaway details, odds and staff actions', { g: 2, e: true, o: 'message_id:s' });
 d('giveaways', 'giveaway', 'list', 'List active and recent giveaways', { g: 2, e: true });
 d('giveaways', 'giveaway', 'panel', 'Interactive giveaways control panel', { g: 2, e: true });
 

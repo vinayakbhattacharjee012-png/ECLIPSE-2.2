@@ -149,24 +149,89 @@ export function Jail({ gid, api, onError }: P) {
   );
 }
 
-// ── 🛂 Quarantine (verification gate) ─────────────────────────────────────────
-export function Quarantine({ gid, api, meta, onError }: P) {
+// ── 🛂 Quarantine: Interactive Scroll Verification ───────────────────────────
+export const FLOW_CARDS = [
+  { id: 'scroll', emoji: '📜', title: 'Scroll Rules & Unlock', blurb: 'Read every rules page, then Verify unlocks' },
+  { id: 'emoji', emoji: '🔑', title: 'Scroll + Emoji Challenge', blurb: 'Read the rules, then press the named emoji' },
+  { id: 'quiz', emoji: '🧠', title: 'Scroll + Mini Quiz', blurb: 'Read the rules, then answer one question' },
+  { id: 'fast', emoji: '⚡', title: 'Fast Gate (1 page)', blurb: 'One terms card and an instant Verify' },
+] as const;
+const DEMO_EMOJIS = ['🍎', '🚀', '🌙', '🍀', '💎'];
+const md = (t: string) => t.split(/(\*\*[^*]+\*\*)/g).map((x, k) => (x.startsWith('**') ? <b key={k} className="text-white">{x.slice(2, -2)}</b> : <span key={k}>{x}</span>));
+
+/** A Discord-looking preview of the private rules reader, so staff see exactly what members get. */
+function ScrollPreview({ flow, pages, question, server }: { flow: string; pages: string[]; question: string; server: string }) {
+  const list = flow === 'fast' ? [pages.join('\n\n')] : pages, [p, setP] = useState(0), n = list.length, page = Math.min(p, n - 1), last = page === n - 1;
+  useEffect(() => setP(0), [flow, n]);
+  const fill = Math.round(((page + 1) / n) * 10), barTxt = `${'■'.repeat(fill)}${'□'.repeat(10 - fill)} ${page + 1}/${n}`;
+  const dbtn = 'rounded-[4px] bg-[#4E5058] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50';
+  return (
+    <div className="rounded-xl bg-[#313338] p-4 font-sans">
+      <div className="mb-1 text-[11px] text-[#949BA4]">Only you can see this · preview</div>
+      <div className="rounded-[4px] border-l-4 border-[#6366F1] bg-[#2B2D31] p-3">
+        <div className="font-semibold text-white">📜 {flow === 'fast' ? `${server} · Terms` : `Server Rules · Page ${page + 1}/${n}`}</div>
+        <div className="mt-1 whitespace-pre-wrap text-sm text-[#DBDEE1]">{md(list[page] || '…')}</div>
+        <div className="mt-2 text-xs font-semibold text-white">📖 Progress</div><div className="font-mono text-xs text-[#DBDEE1]">{barTxt}{last ? ' · ✅ every page read' : ''}</div>
+        {last && flow === 'emoji' && <><div className="mt-2 text-xs font-semibold text-white">🔑 Final step</div><div className="text-sm text-[#DBDEE1]">Press the <b className="text-white">🚀</b> button below to finish.</div></>}
+        {last && flow === 'quiz' && <><div className="mt-2 text-xs font-semibold text-white">🧠 Final step</div><div className="text-sm text-[#DBDEE1]">Answer one question: <b className="text-white">{question || 'Your question'}</b></div></>}
+        <div className="mt-2 text-[11px] text-[#949BA4]">Eclipse Verification • {last ? 'Final step below' : 'Read every page to unlock verification'}</div>
+      </div>
+      {n > 1 && <div className="mt-2 flex gap-2"><button className={dbtn} disabled={page === 0} onClick={() => setP(page - 1)}>◀ Back</button><button className={dbtn} disabled>Page {page + 1}/{n}</button><button className={`${dbtn} bg-[#5865F2]`} disabled={last} onClick={() => setP(page + 1)}>Next ▶</button></div>}
+      {last && <div className="mt-2 flex flex-wrap gap-2">{flow === 'emoji' ? DEMO_EMOJIS.map((e) => <span key={e} className={dbtn}>{e}</span>) : flow === 'quiz' ? <span className={`${dbtn} bg-[#5865F2]`}>📝 Answer the question</span> : <span className={`${dbtn} bg-[#248046]`}>✅ I agree, verify me</span>}</div>}
+    </div>
+  );
+}
+
+export function Quarantine({ gid, api, meta, onError, server }: P & { server?: string }) {
   const [f, setF] = useState<any>(null), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { api(`/api/dash/guild/${gid}/quarantine`).then((j) => setF({ ...j, quarantineRole: j.quarantineRole ?? '', memberRole: j.memberRole ?? '', channelId: j.channelId ?? '' })).catch((e) => onError(e.message)); }, [gid]);
   const send = async (post: boolean) => { setBusy(true); onError(''); setMsg(''); try { await api(`/api/dash/guild/${gid}/quarantine${post ? '/post' : ''}`, { method: post ? 'POST' : 'PUT', body: JSON.stringify(f) }); setMsg(post ? '✅ Saved and posted the verification message.' : '✅ Saved.'); } catch (x) { onError((x as Error).message); } finally { setBusy(false); } };
   if (!f) return <p className="text-sm text-slate-500">Loading…</p>;
+  const setPage = (k: number, v: string) => setF({ ...f, pages: f.pages.map((x: string, j: number) => (j === k ? v : x)) });
   return (
-    <form className={`${card} max-w-2xl space-y-4`} onSubmit={(e) => { e.preventDefault(); void send(false); }}>
-      <div className="flex items-center justify-between gap-4"><div><h2 className="font-semibold text-slate-100">🛂 Quarantine system</h2><p className="text-xs text-slate-400">New members get the quarantine role and must press a button before they can see the server.</p></div>
-        <button type="button" role="switch" aria-checked={f.enabled} aria-label="Enable Quarantine System" onClick={() => setF({ ...f, enabled: !f.enabled })} className={`relative h-6 w-11 shrink-0 rounded-full ${f.enabled ? 'bg-emerald-500' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${f.enabled ? 'left-[22px]' : 'left-0.5'}`} /></button></div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="Quarantine role" hint="Given on join, removed after verifying"><RoleSelect meta={meta} label="Quarantine role" value={f.quarantineRole} onChange={(v) => setF({ ...f, quarantineRole: v })} empty="None" /></Field>
-        <Field label="Member role" hint="Given after verifying"><RoleSelect meta={meta} label="Member role" value={f.memberRole} onChange={(v) => setF({ ...f, memberRole: v })} /></Field>
-        <div className="sm:col-span-2"><Field label="Welcome channel" hint="Where the verification button is posted"><ChannelSelect meta={meta} value={f.channelId} onChange={(v) => setF({ ...f, channelId: v })} /></Field></div>
-        <div className="sm:col-span-2"><Field label="Verification message" hint="{server} becomes your server's name. Leave empty for the default."><textarea className={input} rows={3} maxLength={1000} placeholder="Click the button below to verify you are human and gain access to {server}." value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field></div>
+    <div className="space-y-5">
+      <section className={card}>
+        <div className="mb-3 flex items-baseline justify-between gap-3"><h2 className="font-semibold text-slate-100">🧭 Verification mode</h2><span className="text-xs text-slate-500">Scroll → pick one</span></div>
+        <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]" role="radiogroup" aria-label="Verification mode">
+          {FLOW_CARDS.map((c) => (
+            <button key={c.id} role="radio" aria-checked={f.flow === c.id} onClick={() => setF({ ...f, flow: c.id })}
+              className={`w-52 shrink-0 snap-start rounded-xl border p-4 text-left transition-colors ${f.flow === c.id ? 'border-[#6366F1] bg-[#6366F1]/15' : 'border-[#1E2433] bg-[#0B0D12] hover:border-[#6366F1]/60'}`}>
+              <div className="text-2xl">{c.emoji}</div><div className="mt-2 text-sm font-semibold text-slate-100">{c.title}</div><div className="mt-0.5 text-[11px] text-slate-500">{c.blurb}</div>
+            </button>))}
+        </div>
+      </section>
+      <div className="grid gap-5 lg:grid-cols-2">
+        <form className={`${card} space-y-4`} onSubmit={(e) => { e.preventDefault(); void send(false); }}>
+          <div className="flex items-center justify-between gap-4"><div><h2 className="font-semibold text-slate-100">🛂 Quarantine Scroll Gate</h2><p className="text-xs text-slate-400">New members get the quarantine role until they finish the flow.</p></div>
+            <button type="button" role="switch" aria-checked={f.enabled} aria-label="Enable Quarantine Scroll Gate" onClick={() => setF({ ...f, enabled: !f.enabled })} className={`relative h-6 w-11 shrink-0 rounded-full ${f.enabled ? 'bg-emerald-500' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${f.enabled ? 'left-[22px]' : 'left-0.5'}`} /></button></div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Guild ID"><input className={`${input} font-mono opacity-70`} value={gid} readOnly aria-readonly /></Field>
+            <Field label="Welcome channel" hint="Where the Start Verification card is posted"><ChannelSelect meta={meta} value={f.channelId} onChange={(v) => setF({ ...f, channelId: v })} /></Field>
+            <Field label="Quarantine role" hint="Given on join, removed after verifying"><RoleSelect meta={meta} label="Quarantine role" value={f.quarantineRole} onChange={(v) => setF({ ...f, quarantineRole: v })} empty="None" /></Field>
+            <Field label="Member role" hint="Given after verifying"><RoleSelect meta={meta} label="Member role" value={f.memberRole} onChange={(v) => setF({ ...f, memberRole: v })} /></Field>
+          </div>
+          <Field label="Card message" hint="{server} becomes your server's name. Leave empty for the default."><textarea className={input} rows={2} maxLength={1000} placeholder="Press Start Verification and read the rules to get into {server}." value={f.message} onChange={(e) => setF({ ...f, message: e.target.value })} /></Field>
+          <div>
+            <div className="mb-1 flex items-center justify-between"><span className="text-xs font-medium text-slate-400">{f.flow === 'fast' ? 'Terms (all pages are joined into one card)' : `Rules pages (${f.pages.length}/10)`}</span>
+              <button type="button" className={ghost} disabled={f.pages.length >= 10} onClick={() => setF({ ...f, pages: [...f.pages, ''] })}>+ Add page</button></div>
+            <div className="space-y-2">{f.pages.map((pg: string, k: number) => (
+              <div key={k} className="flex gap-2"><span className="w-6 pt-2 text-right font-mono text-xs text-slate-500">{k + 1}</span>
+                <textarea className={input} rows={2} maxLength={1500} aria-label={`Rules page ${k + 1}`} value={pg} onChange={(e) => setPage(k, e.target.value)} />
+                <button type="button" className={ghost} aria-label={`Remove page ${k + 1}`} disabled={f.pages.length <= 1} onClick={() => setF({ ...f, pages: f.pages.filter((_: string, j: number) => j !== k) })}>✕</button></div>))}</div>
+            <p className="mt-1 text-[11px] text-slate-500">Use **double stars** for bold, like in Discord.</p>
+          </div>
+          {f.flow === 'quiz' && <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Quiz question"><input className={input} maxLength={200} placeholder="What is rule 1 about?" value={f.question} onChange={(e) => setF({ ...f, question: e.target.value })} /></Field>
+            <Field label="Accepted answer(s)" hint="Split several answers with |"><input className={input} maxLength={100} placeholder="respect|being respectful" value={f.answer} onChange={(e) => setF({ ...f, answer: e.target.value })} /></Field></div>}
+          {msg && <p className="text-sm text-emerald-400">{msg}</p>}
+          <div className="flex flex-wrap gap-2"><button className={btn} disabled={busy}>Save</button><button type="button" className={ghost} disabled={busy || !f.enabled} onClick={() => send(true)}>Save & post verification card</button></div>
+        </form>
+        <section className={`${card} space-y-3`}>
+          <h2 className="font-semibold text-slate-100">👀 Live Discord preview</h2>
+          <p className="text-xs text-slate-400">What a member sees after pressing <b>Start Verification</b>. Use Back / Next to scroll through it.</p>
+          <ScrollPreview flow={f.flow} pages={f.pages.filter((x: string) => x.trim()).length ? f.pages.filter((x: string) => x.trim()) : ['…']} question={f.question} server={server ?? 'Your server'} />
+        </section>
       </div>
-      {msg && <p className="text-sm text-emerald-400">{msg}</p>}
-      <div className="flex flex-wrap gap-2"><button className={btn} disabled={busy}>Save</button><button type="button" className={ghost} disabled={busy || !f.enabled} onClick={() => send(true)}>Save & post verification message</button></div>
-    </form>
+    </div>
   );
 }

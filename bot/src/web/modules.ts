@@ -9,6 +9,7 @@ import { activeJails, jailCfg, jailMember, unjailMember } from '../modules/jail/
 import { outranked, staffTier } from '../modules/staff/tiers.ts';
 import { levelOf, wallet } from '../modules/util.ts';
 import { cfgOf as verifyCfg, gateCard, type VerifyCfg } from '../modules/verification/index.ts';
+import { DEFAULT_PAGES, MAX_PAGES, isFlow } from '../modules/verification/scroll.ts';
 
 type D = Pick<Deps, 'store' | 'client'>;
 type R<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
@@ -104,14 +105,20 @@ export async function unjailUser(d: D, g: Guild, m: GuildMember, uid: string): P
 export const searchMembers = async (g: Guild, q: string) => (q.trim().length < 2 ? [] : [...(await g.members.search({ query: q.trim().slice(0, 32), limit: 10 }).catch(() => new Map() as any)).values()].map((x: any) => ({ id: x.id, name: x.displayName, tag: x.user.username })));
 
 // ── Quarantine (verification gate) ────────────────────────────────────────────
-export const quarantineView = (d: D, g: Guild) => { const v = verifyCfg(d.store, g.id); return { enabled: !!v && !v.off, quarantineRole: v?.unverified ?? null, memberRole: v?.role ?? null, channelId: v?.channel ?? null, message: v?.message ?? '' }; };
+export const quarantineView = (d: D, g: Guild) => { const v = verifyCfg(d.store, g.id); return { enabled: !!v && !v.off, quarantineRole: v?.unverified ?? null, memberRole: v?.role ?? null, channelId: v?.channel ?? null, message: v?.message ?? '', flow: v?.flow ?? 'scroll', pages: v?.pages?.length ? v.pages : DEFAULT_PAGES, question: v?.question ?? '', answer: v?.answer ?? '' }; };
 export async function saveQuarantine(d: D, g: Guild, m: GuildMember, b: any, post: boolean): Promise<R> {
   if (staffTier(d.store, g, m) > 1) return fail('Only the Owner and Extra Owners can change verification.');
   const qr = b?.quarantineRole ? g.roles.cache.get(String(b.quarantineRole)) : undefined, mr = g.roles.cache.get(String(b?.memberRole ?? '')), ch: any = g.channels.cache.get(String(b?.channelId ?? ''));
   if (!mr) return fail('Pick the role members get after verifying.'); if (!ch?.isSendable?.()) return fail('Pick a channel I can post in.');
   for (const r of [mr, qr].filter(Boolean)) { const e = checkRole(g as any, m as any, r as any) ?? (isDangerous(r!) ? `${r!.name} has dangerous permissions.` : null); if (e) return fail(e); }
   const msg = String(b?.message ?? '').trim(); if (msg.length > 1000) return fail('Message is too long (max 1000 characters).');
-  const prev = verifyCfg(d.store, g.id), cfg: VerifyCfg = { mode: 'button', difficulty: 'easy', failure: 'silent', minAgeDays: 0, ...(prev ?? {}), role: mr.id, unverified: qr?.id, channel: ch.id, message: msg || undefined, off: !b?.enabled };
+  if (!isFlow(b?.flow)) return fail('Pick a verification mode.');
+  const pages = (Array.isArray(b?.pages) ? b.pages : []).map((x: unknown) => String(x ?? '').trim()).filter(Boolean);
+  if (!pages.length || pages.length > MAX_PAGES || pages.some((x: string) => x.length > 1500)) return fail(`Add 1-${MAX_PAGES} rules pages of up to 1500 characters each.`);
+  const question = String(b?.question ?? '').trim(), answer = String(b?.answer ?? '').trim();
+  if (b.flow === 'quiz' && (!question || question.length > 200 || !answer || answer.length > 100)) return fail('The quiz needs a question (max 200 characters) and an answer (max 100; split several with |).');
+  const prev = verifyCfg(d.store, g.id), cfg: VerifyCfg = { mode: 'button', difficulty: 'easy', failure: 'silent', minAgeDays: 0, ...(prev ?? {}), role: mr.id, unverified: qr?.id, channel: ch.id, message: msg || undefined, off: !b?.enabled,
+    flow: b.flow, pages, question: question || undefined, answer: answer || undefined };
   d.store.set('cfg:verify', g.id, cfg); log(d, g, m, 'web.quarantine', `${cfg.off ? 'off' : 'on'}; role ${mr.name}`);
   if (post) { if (cfg.off) return fail('Turn the system on before posting the verification message.'); await ch.send(gateCard(cfg, g.name)); }
   return { ok: true };

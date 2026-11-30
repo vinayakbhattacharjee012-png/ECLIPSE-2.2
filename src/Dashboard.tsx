@@ -87,7 +87,7 @@ export function Dashboard() {
       {tab === 'giveaways' && <Giveaways gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
       {tab === 'leveling' && <Leveling gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
       {tab === 'jail' && <Jail gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
-      {tab === 'quarantine' && <Quarantine gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+      {tab === 'quarantine' && <Quarantine gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} server={s.guild.name} />}
       {tab === 'overview' && <div className="grid gap-4 lg:grid-cols-2">
         <section className={card}><h2 className="mb-1 font-semibold text-slate-100">☢️ Anti-Nuke</h2>
           <Toggle label="Anti-Nuke" hint="Watch for mass deletes, bans, webhooks and bots" on={a.on} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { on: v } })} />
