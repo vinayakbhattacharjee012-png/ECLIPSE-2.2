@@ -62,6 +62,9 @@ export interface BotStatusResponse {
   aiConfigured: boolean;
   audioConfigured: boolean;
   privilegedIntentsEnabled?: boolean;
+  autoRecover?: boolean;
+  autoRecoverPending?: boolean;
+  reconnectAttempts?: number;
   lastError: string | null;
   logs: LogEntry[];
 }

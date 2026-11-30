@@ -22,4 +22,10 @@ export class Limiter {
     for (const [k, u] of this.until) if (u <= t) this.until.delete(k);
     for (const [k, a] of this.hits) if (!a.length || a[a.length - 1] < t - 600_000) this.hits.delete(k);
   }
+  clear() {
+    const cleared = this.until.size + this.hits.size;
+    this.until.clear();
+    this.hits.clear();
+    return cleared;
+  }
 }

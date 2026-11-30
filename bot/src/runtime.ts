@@ -1,4 +1,4 @@
-import { ActivityType, Client, GatewayIntentBits as G, Options, Partials, MessageFlags } from 'discord.js';
+import { ActivityType, Client, GatewayIntentBits as G, MessageFlags, Options, Partials, Status } from 'discord.js';
 import {
   aiConfigured,
   clearRuntimeEnv,
@@ -28,6 +28,21 @@ import {
   type WarnRecord,
 } from './modules/warnings.ts';
 import { activeJails, jailCfg } from './modules/jail/index.ts';
+import {
+  flushPendingWrites,
+  initDb,
+  isDbConnected,
+  listActions,
+  recordAction,
+  upsertBotState,
+  upsertGuildConfig,
+  type ActionListFilters,
+} from '../../src/lib/db.js';
+import {
+  DAILY_RESET_MS,
+  getLastDailyRamReset,
+  resetDailyRam,
+} from './modules/cleanup/index.ts';
 
 export type BotState = 'awaiting_token' | 'connecting' | 'ready' | 'error' | 'stopped';
 
@@ -78,6 +93,14 @@ class EclipseRuntime {
   private logs: LogEntry[] = [];
   private commandCount = buildCommands().length;
   private heartbeatTimer: NodeJS.Timeout | null = null;
+  private reconnectTimer: NodeJS.Timeout | null = null;
+  private watchdogTimer: NodeJS.Timeout | null = null;
+  private dailyRamTimer: NodeJS.Timeout | null = null;
+  private reconnectAttempts = 0;
+  private manualStop = false;
+  private lastDisconnectedAt: number | null = null;
+  private lastFatalAuthError = false;
+  private unhealthyHeartbeats = 0;
 
   private readUptimeState(): PersistedUptimeState {
     const raw = this.getStore().get<Partial<PersistedUptimeState>>('uptime', 'bot');
@@ -165,14 +188,151 @@ class EclipseRuntime {
     }
   }
 
+  private isFatalAuthError(message: string, closeCode?: number): boolean {
+    if (closeCode === 4004 || closeCode === 4013 || closeCode === 4014) return true;
+    return /invalid token|improper token|disallowed intents/i.test(message);
+  }
+
+  private cancelReconnect() {
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+  }
+
+  getAutoRecover(): boolean {
+    const saved = this.getStore().get<boolean>('runtime', 'autoRecover');
+    return saved !== false;
+  }
+
+  setAutoRecover(enabled: boolean) {
+    this.getStore().set('runtime', 'autoRecover', enabled);
+    this.getStore().flush();
+    void upsertBotState('auto_recover', { enabled, updatedAt: Date.now() });
+    recordAction({
+      guildId: 'global',
+      actorId: 'operator',
+      actionType: 'config_change',
+      category: 'server',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'runtime.auto_recover',
+      detail: `Auto-Recover ${enabled ? 'enabled' : 'disabled'}`,
+      metadata: { enabled },
+    });
+    if (!enabled) {
+      this.cancelReconnect();
+      this.stopWatchdog();
+      this.reconnectAttempts = 0;
+      this.log('info', 'Auto-Recover disabled by operator.');
+      return;
+    }
+    this.manualStop = false;
+    this.lastFatalAuthError = false;
+    this.reconnectAttempts = 0;
+    this.lastDisconnectedAt = null;
+    this.startWatchdog();
+    this.log('info', 'Auto-Recover enabled by operator.');
+    if (getEnv().token && this.state !== 'connecting' && (!this.client || !this.client.isReady())) {
+      this.log('info', 'Auto-Recover detected disconnected/error state — attempting immediate gateway reconnect...');
+      void this.startBot();
+    }
+  }
+
+  private scheduleReconnect(reason: string) {
+    if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer) return;
+    if (!getEnv().token) return;
+    const delayMs = Math.min(60_000, 5_000 * 2 ** Math.min(this.reconnectAttempts, 4));
+    this.reconnectAttempts += 1;
+    this.log('warn', `Auto-reconnect #${this.reconnectAttempts} scheduled in ${Math.round(delayMs / 1000)}s (${reason}).`);
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError) return;
+      void this.startBot();
+    }, delayMs);
+    this.reconnectTimer.unref();
+  }
+
+  private startWatchdog() {
+    this.stopWatchdog();
+    if (!this.getAutoRecover()) return;
+    this.watchdogTimer = setInterval(() => {
+      if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer || this.state === 'connecting') return;
+      if (!getEnv().token) return;
+      if (this.client && this.client.isReady()) {
+        this.lastDisconnectedAt = null;
+        return;
+      }
+      const now = Date.now();
+      if (!this.lastDisconnectedAt) {
+        this.lastDisconnectedAt = now;
+        return;
+      }
+      if (now - this.lastDisconnectedAt >= 60_000) {
+        this.lastDisconnectedAt = now;
+        this.scheduleReconnect('Watchdog detected offline gateway');
+      }
+    }, 30_000);
+    this.watchdogTimer.unref();
+  }
+
+  private stopWatchdog() {
+    if (this.watchdogTimer) {
+      clearInterval(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
   private log(level: LogEntry['level'], message: string) {
     this.logs.push({ ts: Date.now(), level, message });
-    if (this.logs.length > 150) {
-      this.logs.splice(0, this.logs.length - 150);
+    if (this.logs.length > 60) {
+      this.logs.splice(0, this.logs.length - 60);
     }
     const prefix = '[eclipse]';
     if (level === 'error') console.error(prefix, message);
     else console.log(prefix, message);
+  }
+
+  private startDailyRamResetSchedule() {
+    if (this.dailyRamTimer) return;
+    this.dailyRamTimer = setInterval(() => {
+      void this.runDailyRamReset();
+    }, DAILY_RESET_MS);
+    this.dailyRamTimer.unref();
+  }
+
+  async runDailyRamReset() {
+    this.logs.length = 0;
+    const res = await resetDailyRam({
+      client: this.client ?? undefined,
+      store: this.getStore(),
+      limiter: this.deps?.limiter,
+    });
+    recordAction({
+      guildId: 'global',
+      actorId: 'system',
+      actionType: 'maintenance',
+      category: 'server',
+      source: 'scheduler',
+      phase: 'ok',
+      feature: 'runtime.daily_ram_reset',
+      detail: `RAM ${res.beforeRssMb}MB -> ${res.afterRssMb}MB (heap ${res.beforeHeapMb}MB -> ${res.afterHeapMb}MB, swept ${res.sweptMessages} msgs/${res.sweptUsers} users/${res.sweptMembers} members, gc=${res.gcTriggered})`,
+      metadata: res as unknown as Record<string, unknown>,
+    });
+    this.log(
+      'info',
+      `Daily 24h RAM reset complete: RSS ${res.beforeRssMb}MB -> ${res.afterRssMb}MB, swept ${res.sweptMessages} msgs / ${res.sweptUsers} users / ${res.sweptMembers} members.`,
+    );
+    if (process.env.DAILY_PROCESS_RESTART === '1') {
+      this.log('info', 'DAILY_PROCESS_RESTART=1 enabled — flushing and exiting cleanly for fresh host process restart.');
+      await this.stopBot(false, 'Scheduled 24h RAM reset restart');
+      process.exit(0);
+    }
+    return res;
+  }
+
+  getLastDailyRamReset() {
+    return getLastDailyRamReset();
   }
 
   getStore(): Store {
@@ -183,7 +343,43 @@ class EclipseRuntime {
     return this.storeInstance;
   }
 
+  ensureOnline() {
+    if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer || this.state === 'connecting') return;
+    if (!getEnv().token) return;
+    if (this.client && this.client.isReady()) return;
+    this.log('info', 'Health ping triggered bot wake-up reconnect...');
+    void this.startBot();
+  }
+
+  /** 5-minute heartbeat check: logs compact metrics and recovers if gateway stays down >2 consecutive checks. */
+  runHeartbeatCheck() {
+    const c = this.client;
+    const ready = Boolean(c && c.isReady());
+    const wsStatus = c ? c.ws.status : Status.Disconnected;
+    const ping = ready ? Math.round(c!.ws.ping) : -1;
+    const guilds = ready ? c!.guilds.cache.size : 0;
+    const rssMb = (process.memoryUsage().rss / 1_048_576).toFixed(1);
+    const storage = this.getStore().backend;
+    console.log(`[heartbeat] ready=${ready} ws=${Status[wsStatus] ?? wsStatus} ping=${ping}ms guilds=${guilds} rss=${rssMb}MB storage=${storage}`);
+
+    if (!getEnv().token || this.manualStop || this.lastFatalAuthError || !this.getAutoRecover()) {
+      this.unhealthyHeartbeats = 0;
+      return;
+    }
+    if (ready && wsStatus === Status.Ready) {
+      this.unhealthyHeartbeats = 0;
+      return;
+    }
+    this.unhealthyHeartbeats += 1;
+    if (this.unhealthyHeartbeats > 2 && this.state !== 'connecting') {
+      this.unhealthyHeartbeats = 0;
+      this.scheduleReconnect('Heartbeat watchdog: gateway unresponsive for >2 checks');
+    }
+  }
+
   async initAutoStart() {
+    initDb();
+    this.startDailyRamResetSchedule();
     const env = getEnv();
     const prev = this.readUptimeState();
     if (prev.activeSessionStart) {
@@ -197,6 +393,7 @@ class EclipseRuntime {
     );
     if (env.token) {
       this.log('info', 'DISCORD_TOKEN detected in environment. Starting Eclipse bot...');
+      if (this.getAutoRecover()) this.startWatchdog();
       await this.startBot();
     } else {
       this.state = 'awaiting_token';
@@ -224,7 +421,9 @@ class EclipseRuntime {
       partials: [Partials.Message, Partials.Reaction, Partials.Channel],
       makeCache: Options.cacheWithLimits({
         ...Options.DefaultMakeCacheSettings,
-        MessageManager: 50,
+        MessageManager: 20,
+        GuildMemberManager: 100,
+        UserManager: 100,
         PresenceManager: 0,
         ReactionManager: 0,
         GuildScheduledEventManager: 0,
@@ -236,13 +435,14 @@ class EclipseRuntime {
         ThreadManager: 0,
         ThreadMemberManager: 0,
         ReactionUserManager: 0,
+        GuildBanManager: 0,
+        AutoModerationRuleManager: 0,
       }),
       sweepers: {
         ...Options.DefaultSweeperSettings,
-        messages: { interval: 300, lifetime: 600 },
-        // Hourly: forget cached users and members (never the bot or the owner). Features fetch what they need on demand.
-        users: { interval: 3600, filter: () => (u) => u.id !== u.client.user?.id },
-        guildMembers: { interval: 3600, filter: () => (m) => m.id !== m.client.user?.id && m.id !== m.guild.ownerId },
+        messages: { interval: 180, lifetime: 300 },
+        users: { interval: 600, filter: () => (u) => u.id !== u.client.user?.id },
+        guildMembers: { interval: 600, filter: () => (m) => m.id !== m.client.user?.id && m.id !== m.guild.ownerId },
       },
     });
   }
@@ -267,12 +467,29 @@ class EclipseRuntime {
       this.state = 'ready';
       this.startedAt = now;
       this.lastError = null;
+      this.reconnectAttempts = 0;
+      this.lastDisconnectedAt = null;
+      this.lastFatalAuthError = false;
+      this.cancelReconnect();
       this.recordOnlineStart(now);
+      this.startWatchdog();
       this.syncPresence(client);
       this.log(
         'info',
         `Eclipse ready as ${client.user?.tag ?? 'unknown'} (${client.guilds.cache.size} guilds, ${catalog.size.toLocaleString()} entries${this.privilegedIntentsEnabled ? '' : ', standard intents mode'}).`,
       );
+      recordAction({
+        guildId: 'global',
+        actorId: client.user?.id ?? 'system',
+        actorTag: client.user?.tag ?? null,
+        actionType: 'lifecycle',
+        category: 'server',
+        source: 'bot',
+        phase: 'ok',
+        feature: 'bot.ready',
+        detail: `Connected to ${client.guilds.cache.size} guild(s)`,
+        metadata: { guilds: client.guilds.cache.size, privilegedIntents: this.privilegedIntentsEnabled },
+      });
 
       if (process.env.AUTO_REGISTER_COMMANDS === '1') {
         try {
@@ -308,13 +525,60 @@ class EclipseRuntime {
       this.lastError = err.message;
     });
 
+    client.on('shardError', (err, id) => {
+      this.log('warn', `Discord shard #${id} error: ${err.message}`);
+      this.lastError = err.message;
+    });
+
+    client.on('shardReconnecting', () => {
+      if (this.client !== client) return;
+      this.lastDisconnectedAt ??= Date.now();
+      this.log('warn', 'Discord gateway reconnecting...');
+    });
+
+    client.on('shardResume', () => {
+      if (this.client !== client) return;
+      this.reconnectAttempts = 0;
+      this.lastDisconnectedAt = null;
+      this.cancelReconnect();
+      if (this.state !== 'ready') {
+        const now = Date.now();
+        this.state = 'ready';
+        this.startedAt = now;
+        this.recordOnlineStart(now);
+      }
+      this.syncPresence(client);
+      this.log('info', 'Discord gateway session resumed.');
+    });
+
     client.on('shardDisconnect', (event) => {
+      if (this.client !== client) return;
       this.log('warn', `Discord gateway disconnected (code ${event.code}).`);
+      this.lastDisconnectedAt = Date.now();
       if (this.state === 'ready') {
         this.recordStop(`Gateway disconnect (code ${event.code})`);
         this.startedAt = null;
         this.state = 'stopped';
       }
+      if (this.isFatalAuthError('', event.code)) {
+        this.lastFatalAuthError = true;
+        this.state = 'error';
+        this.lastError = `Discord closed the gateway with fatal code ${event.code}. Check your bot token and intents.`;
+        return;
+      }
+      this.scheduleReconnect(`Gateway disconnect (code ${event.code})`);
+    });
+
+    client.on('invalidated', () => {
+      if (this.client !== client) return;
+      this.log('warn', 'Discord gateway session invalidated.');
+      this.lastDisconnectedAt = Date.now();
+      if (this.state === 'ready') {
+        this.recordStop('Session invalidated');
+        this.startedAt = null;
+        this.state = 'stopped';
+      }
+      this.scheduleReconnect('Session invalidated');
     });
 
     client.on('interactionCreate', async (i) => {
@@ -472,7 +736,10 @@ class EclipseRuntime {
       return { ok: false, status: this.getStatus() };
     }
 
-    await this.stopBot(false);
+    await this.stopBot(false, 'Reconnecting', true);
+    this.manualStop = false;
+    this.lastFatalAuthError = false;
+    this.cancelReconnect();
     this.state = 'connecting';
     this.lastError = null;
     this.startedAt = null;
@@ -494,13 +761,17 @@ class EclipseRuntime {
       }
       this.state = 'error';
       this.lastError = this.formatLoginError(fallbackAttempt.message);
+      this.lastFatalAuthError = this.isFatalAuthError(fallbackAttempt.message);
       this.log('warn', this.lastError);
+      if (!this.lastFatalAuthError) this.scheduleReconnect('Fallback login failed');
       return { ok: false, status: this.getStatus() };
     }
 
     this.state = 'error';
     this.lastError = this.formatLoginError(firstAttempt.message);
+    this.lastFatalAuthError = this.isFatalAuthError(firstAttempt.message);
     this.log('warn', this.lastError);
+    if (!this.lastFatalAuthError) this.scheduleReconnect('Login failed');
     return { ok: false, status: this.getStatus() };
   }
 
@@ -511,7 +782,13 @@ class EclipseRuntime {
     return raw;
   }
 
-  async stopBot(clearToken = false, reason = 'Manual disconnect') {
+  async stopBot(clearToken = false, reason = 'Manual disconnect', internal = false) {
+    if (!internal) {
+      this.manualStop = true;
+      this.cancelReconnect();
+      this.stopWatchdog();
+      this.reconnectAttempts = 0;
+    }
     stopScheduler();
     if (this.startedAt || this.readUptimeState().activeSessionStart) {
       this.recordStop(reason);
@@ -521,6 +798,7 @@ class EclipseRuntime {
     if (this.storeInstance) {
       await this.storeInstance.flushAsync();
     }
+    await flushPendingWrites();
     if (this.client) {
       const c = this.client;
       this.client = null;
@@ -569,6 +847,14 @@ class EclipseRuntime {
     }
     all.sort((a, b) => b.ts - a.ts);
     return all.slice(0, limit);
+  }
+
+  async getActionHistory(filters: ActionListFilters = {}) {
+    return listActions(filters);
+  }
+
+  isSupabaseDbConnected(): boolean {
+    return isDbConnected();
   }
 
   searchCatalog(query: string, limit = 30) {
@@ -676,6 +962,9 @@ class EclipseRuntime {
       aiConfigured: aiConfigured(),
       audioConfigured: Boolean(env.audioUrl),
       privilegedIntentsEnabled: this.privilegedIntentsEnabled,
+      autoRecover: this.getAutoRecover(),
+      autoRecoverPending: Boolean(this.reconnectTimer),
+      reconnectAttempts: this.reconnectAttempts,
       lastError: this.lastError,
       logs: this.logs.slice(-40),
     };
@@ -770,6 +1059,18 @@ class EclipseRuntime {
     const store = this.getStore();
     saveWarnCfg(store, guildId, normalized.config);
     store.flush();
+    void upsertGuildConfig(guildId, 'warnings', normalized.config);
+    recordAction({
+      guildId,
+      actorId: 'operator',
+      actionType: 'config_change',
+      category: 'moderation',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'warnings.config.update',
+      detail: `expireDays=${normalized.config.expireDays}, thresholds=${normalized.config.thresholds.length}`,
+      metadata: { expireDays: normalized.config.expireDays, dmUser: normalized.config.dmUser, thresholds: normalized.config.thresholds.length },
+    });
     return { ok: true as const, data: this.getWarningPanelData(guildId) };
   }
 
@@ -785,6 +1086,17 @@ class EclipseRuntime {
       store.del('cfg:warn', guildId);
     }
     store.flush();
+    void upsertGuildConfig(guildId, 'warnings', defaultWarnCfg());
+    recordAction({
+      guildId,
+      actorId: 'operator',
+      actionType: 'config_change',
+      category: 'moderation',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'warnings.config.reset',
+      detail: 'Reset warning policy to defaults',
+    });
     return { ok: true as const, data: this.getWarningPanelData(guildId) };
   }
 }

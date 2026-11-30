@@ -1,36 +1,88 @@
-import { ActivityType, Client, GatewayIntentBits as G, Options, Partials, MessageFlags } from 'discord.js';
+import { ActivityType, Client, GatewayIntentBits as G, MessageFlags, Options, Partials, Status } from 'discord.js';
+import { createServer } from 'node:http';
 import { getEnv } from './core/env.ts';
 import { Store } from './storage/store.ts';
 import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, loadModule } from './core/modules.ts';
 import { autoDefer, direct, exec, findEntry, respond, resolveRun } from './core/dispatch.ts';
-import { startScheduler } from './core/scheduler.ts';
+import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import type { Deps } from './core/types.ts';
 import { registerCommands } from './core/register.ts';
-import { createServer } from 'node:http';
 import { moduleOff, scopedClient } from './core/scope.ts';
+import { flushPendingWrites, initDb, isDbConnected } from '../../src/lib/db.js';
+import { DAILY_RESET_MS, getLastDailyRamReset, resetDailyRam } from './modules/cleanup/index.ts';
+
+process.on('unhandledRejection', (reason) => console.error('[eclipse] unhandledRejection:', reason));
+process.on('uncaughtException', (err) => console.error('[eclipse] uncaughtException:', err));
 
 const env = getEnv();
 if (!env.token) { console.error('DISCORD_TOKEN is not set. Copy .env.example to .env and fill it in.'); process.exit(1); }
+
+const HEARTBEAT_MS = 5 * 60_000;
+const PORT = Number(process.env.PORT || 3000);
+const FATAL_CLOSE_CODES = new Set([4004, 4013, 4014]);
 
 const client = new Client({
   // MessageContent + GuildMembers are privileged intents: enable them in the Developer Portal.
   intents: [G.Guilds, G.GuildMembers, G.GuildMessages, G.MessageContent, G.GuildModeration, G.GuildWebhooks, G.GuildMessageReactions, G.GuildVoiceStates, G.GuildInvites],
   partials: [Partials.Message, Partials.Reaction, Partials.Channel],
-  makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 50, PresenceManager: 0, ReactionManager: 0, GuildScheduledEventManager: 0, VoiceStateManager: 0, GuildInviteManager: 0, GuildEmojiManager: 0, GuildStickerManager: 0, StageInstanceManager: 0, ThreadManager: 0, ThreadMemberManager: 0, ReactionUserManager: 0 }),
+  makeCache: Options.cacheWithLimits({
+    ...Options.DefaultMakeCacheSettings,
+    MessageManager: 20,
+    GuildMemberManager: 100,
+    UserManager: 100,
+    PresenceManager: 0,
+    ReactionManager: 0,
+    GuildScheduledEventManager: 0,
+    VoiceStateManager: 0,
+    GuildInviteManager: 0,
+    GuildEmojiManager: 0,
+    GuildStickerManager: 0,
+    StageInstanceManager: 0,
+    ThreadManager: 0,
+    ThreadMemberManager: 0,
+    ReactionUserManager: 0,
+    GuildBanManager: 0,
+    AutoModerationRuleManager: 0,
+  }),
   sweepers: {
     ...Options.DefaultSweeperSettings,
-    messages: { interval: 300, lifetime: 600 },
-    // Hourly: forget cached users and members (never the bot or the owner). Features fetch what they need on demand.
-    users: { interval: 3600, filter: () => (u) => u.id !== u.client.user?.id },
-    guildMembers: { interval: 3600, filter: () => (m) => m.id !== m.client.user?.id && m.id !== m.guild.ownerId },
+    messages: { interval: 180, lifetime: 300 },
+    users: { interval: 600, filter: () => (u) => u.id !== u.client.user?.id },
+    guildMembers: { interval: 600, filter: () => (m) => m.id !== m.client.user?.id && m.id !== m.guild.ownerId },
   },
 });
 const deps: Deps = { client, store: new Store(`${env.dataDir}/eclipse.json`), limiter: new Limiter() };
 
-// Web hosts (e.g. Render free web service) need an open port and a URL for an uptime pinger.
-if (process.env.PORT) createServer((_, r) => r.end('eclipse ok')).listen(Number(process.env.PORT));
+let shuttingDown = false;
+let reconnecting = false;
+let unhealthyChecks = 0;
+
+// Built-in lightweight HTTP health server for uptime monitors & container probes.
+const healthServer = createServer((req, res) => {
+  const path = (req.url ?? '/').split('?')[0];
+  if (path !== '/' && path !== '/health') { res.writeHead(404, { 'content-type': 'application/json' }); res.end('{"ok":false}'); return; }
+  const rssMb = Number((process.memoryUsage().rss / 1_048_576).toFixed(1));
+  res.writeHead(200, { 'content-type': 'application/json' });
+  res.end(JSON.stringify({
+    ok: true,
+    status: client.isReady() ? 'ready' : 'connecting',
+    wsStatus: Status[client.ws.status] ?? client.ws.status,
+    uptimeSec: Math.floor(process.uptime()),
+    guilds: client.guilds.cache.size,
+    pingMs: Math.round(client.ws.ping),
+    rssMb,
+    storage: deps.store.backend,
+    dbConnected: isDbConnected(),
+    lastDailyRamReset: getLastDailyRamReset(),
+  }));
+});
+healthServer.on('error', (err: NodeJS.ErrnoException) => {
+  if (err.code === 'EADDRINUSE') console.warn(`[health] Port ${PORT} already in use; continuing without health listener.`);
+  else console.error('[health] HTTP server error:', err.message);
+});
+healthServer.listen(PORT, '0.0.0.0', () => console.log(`[health] Listening on http://0.0.0.0:${PORT} (/ and /health)`));
 
 const syncPresence = () => {
   const n = client.guilds.cache.size;
@@ -40,7 +92,37 @@ const syncPresence = () => {
   });
 };
 
+const shutdown = async (signal: string, exitCode = 0) => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`[eclipse] Shutting down (${signal})...`);
+  clearInterval(heartbeat);
+  clearInterval(dailyRamResetTimer);
+  stopScheduler();
+  try { await deps.store.flushAsync(); } catch (e) { console.error('[eclipse] Final store flush failed:', e); }
+  try { await flushPendingWrites(); } catch (e) { console.error('[eclipse] Final Supabase flush failed:', e); }
+  try { await client.destroy(); } catch { /* ignore */ }
+  await new Promise<void>((resolve) => healthServer.listening ? healthServer.close(() => resolve()) : resolve());
+  process.exit(exitCode);
+};
+
+const reconnectGateway = async (reason: string) => {
+  if (shuttingDown || reconnecting) return;
+  reconnecting = true;
+  console.warn(`[gateway] Attempting clean reconnect (${reason})...`);
+  try {
+    await client.login(env.token);
+    unhealthyChecks = 0;
+  } catch (err) {
+    console.error('[gateway] Reconnect failed; exiting so host auto-restart creates a fresh session:', (err as Error).message);
+    await shutdown('reconnect-failed', 1);
+  } finally {
+    reconnecting = false;
+  }
+};
+
 client.once('clientReady', async () => {
+  unhealthyChecks = 0;
   syncPresence();
   if (process.env.AUTO_REGISTER_COMMANDS === '1') console.log(await registerCommands().catch((e) => `command registration failed: ${e.message}`));
   for (const m of HOOK_MODULES) (await loadModule(m)).hook?.({ ...deps, client: scopedClient(client, m, deps.store) });
@@ -50,6 +132,38 @@ client.once('clientReady', async () => {
 
 client.on('guildCreate', syncPresence);
 client.on('guildDelete', syncPresence);
+client.on('error', (err) => console.error('[gateway] client error:', err.message));
+client.on('shardError', (err, id) => console.error(`[gateway] shard #${id} error:`, err.message));
+client.on('shardReconnecting', (id) => console.warn(`[gateway] shard #${id} reconnecting...`));
+client.on('shardResume', (id, replayed) => { unhealthyChecks = 0; syncPresence(); console.log(`[gateway] shard #${id} resumed (${replayed} replayed).`); });
+client.on('shardDisconnect', (event, id) => {
+  console.warn(`[gateway] shard #${id} disconnected (code ${event.code}).`);
+  if (!shuttingDown && !FATAL_CLOSE_CODES.has(event.code)) void reconnectGateway(`shardDisconnect ${event.code}`);
+});
+
+// 5-minute .ref() heartbeat keeps the event loop alive 24/7 when idle and watches gateway health.
+const heartbeat = setInterval(() => {
+  const ready = client.isReady();
+  const wsStatus = client.ws.status;
+  const rssMb = (process.memoryUsage().rss / 1_048_576).toFixed(1);
+  console.log(`[heartbeat] ready=${ready} ws=${Status[wsStatus] ?? wsStatus} ping=${Math.round(client.ws.ping)}ms guilds=${client.guilds.cache.size} rss=${rssMb}MB storage=${deps.store.backend}`);
+  if (ready && wsStatus === Status.Ready) { unhealthyChecks = 0; return; }
+  unhealthyChecks += 1;
+  if (unhealthyChecks === 3) void reconnectGateway(`unresponsive for ${unhealthyChecks} checks`);
+  else if (unhealthyChecks > 3) void shutdown('gateway-unresponsive', 1);
+}, HEARTBEAT_MS);
+heartbeat.ref();
+
+// Daily (every 24h) RAM reset: clears transient caches/maps, flushes storage, and triggers V8 GC.
+const dailyRamResetTimer = setInterval(() => {
+  void resetDailyRam(deps).then((res) => {
+    console.log(`[ram-reset] 24h reset complete: RSS ${res.beforeRssMb}MB -> ${res.afterRssMb}MB (heap ${res.beforeHeapMb}MB -> ${res.afterHeapMb}MB, gc=${res.gcTriggered})`);
+    if (process.env.DAILY_PROCESS_RESTART === '1') {
+      void shutdown('daily-ram-reset', 0);
+    }
+  });
+}, DAILY_RESET_MS);
+dailyRamResetTimer.unref();
 
 client.on('interactionCreate', async (i) => {
   try {
@@ -90,6 +204,7 @@ client.on('interactionCreate', async (i) => {
   }
 });
 
-for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, async () => { await deps.store.flushAsync(); void client.destroy(); process.exit(0); });
+for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => void shutdown(sig, 0));
+initDb();
 await deps.store.load(); // saved data must be in memory before the bot handles anything
-void client.login(env.token);
+void client.login(env.token).catch((err) => { console.error('[eclipse] Initial login failed:', (err as Error).message); void shutdown('login-failed', 1); });

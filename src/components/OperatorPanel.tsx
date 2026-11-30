@@ -55,6 +55,8 @@ export function OperatorPanel({
   const [clientId, setClientId] = useState('');
   const [devGuildId, setDevGuildId] = useState(botStatus.devGuildId || '');
   const [autoDeployOnConnect, setAutoDeployOnConnect] = useState(true);
+  const [firstRunAutoRecover, setFirstRunAutoRecover] = useState(botStatus.autoRecover !== false);
+  const [autoRecoverBusy, setAutoRecoverBusy] = useState(false);
   const [showAdvancedAi, setShowAdvancedAi] = useState(false);
   const [aiUrl, setAiUrl] = useState('');
   const [aiKey, setAiKey] = useState('');
@@ -63,6 +65,8 @@ export function OperatorPanel({
   const [opBusy, setOpBusy] = useState<'connect' | 'deploy' | 'disconnect' | null>(null);
   const [opMessage, setOpMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
+
+  const autoRecoverEnabled = botStatus.autoRecover !== false;
 
   const isClaimMode = !authStatus.envConfigured && !authStatus.claimed;
 
@@ -156,6 +160,7 @@ export function OperatorPanel({
           aiUrl: aiUrl.trim() || undefined,
           aiKey: aiKey.trim() || undefined,
           aiModel: aiModel.trim() || undefined,
+          autoRecover: firstRunAutoRecover,
         }),
       });
       const connectData = await connectRes.json();
@@ -325,6 +330,39 @@ export function OperatorPanel({
     }
   }
 
+  async function handleToggleAutoRecover() {
+    if (!sessionToken || autoRecoverBusy) return;
+    const nextEnabled = !autoRecoverEnabled;
+    setOpMessage(null);
+    setAutoRecoverBusy(true);
+    try {
+      const res = await fetch('/api/bot/auto-recover', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({ enabled: nextEnabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOpMessage({ kind: 'error', text: data.error || 'Failed to update Auto-Recover setting.' });
+        return;
+      }
+      if (data.status) onStatusUpdated(data.status);
+      setOpMessage({
+        kind: 'ok',
+        text: nextEnabled
+          ? 'Auto-Recover enabled. The bot will automatically re-authenticate and reconnect if it disconnects or errors.'
+          : 'Auto-Recover disabled. Automatic gateway reconnection is paused.',
+      });
+    } catch {
+      setOpMessage({ kind: 'error', text: 'Network error while updating Auto-Recover.' });
+    } finally {
+      setAutoRecoverBusy(false);
+    }
+  }
+
   // First-run setup: allow entering Discord Bot Token + setting Operator Secret Key in one step
   if (!sessionToken && isClaimMode) {
     return (
@@ -459,15 +497,44 @@ export function OperatorPanel({
             </div>
           </div>
 
-          <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoDeployOnConnect}
-              onChange={(e) => setAutoDeployOnConnect(e.target.checked)}
-              className="w-4 h-4 rounded border-white/[0.14] text-slate-100 focus:ring-slate-900"
-            />
-            <span>Automatically register {botStatus.commandCount} slash commands on Discord when Client ID is set</span>
-          </label>
+          <div className="space-y-3">
+            <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoDeployOnConnect}
+                onChange={(e) => setAutoDeployOnConnect(e.target.checked)}
+                className="w-4 h-4 rounded border-white/[0.14] text-slate-100 focus:ring-slate-900"
+              />
+              <span>Automatically register {botStatus.commandCount} slash commands on Discord when Client ID is set</span>
+            </label>
+
+            <div className="flex items-center justify-between gap-4 rounded-lg border border-white/[0.08] bg-black/20 px-4 py-3">
+              <div>
+                <div className="text-sm font-medium text-slate-100">Auto-Recover</div>
+                <p className="mt-0.5 text-xs text-slate-400">
+                  Automatically re-authenticate and reconnect to the Discord gateway if the bot reports a connection error or disconnects.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={firstRunAutoRecover}
+                aria-label="Toggle Auto-Recover"
+                onClick={() => setFirstRunAutoRecover((v) => !v)}
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-400/50 ${
+                  firstRunAutoRecover
+                    ? 'bg-emerald-500 border-emerald-400/60'
+                    : 'bg-white/[0.08] border-white/[0.14]'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                    firstRunAutoRecover ? 'translate-x-5' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </div>
+          </div>
 
           {authError && (
             <p role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-3.5 py-2.5">
@@ -683,6 +750,49 @@ export function OperatorPanel({
           </div>
         )}
 
+        <div className="rounded-lg border border-white/[0.08] bg-black/20 px-4 py-3.5 flex items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-slate-100">Auto-Recover</span>
+              <span
+                className={`text-xs font-mono ${
+                  autoRecoverEnabled ? 'text-emerald-400' : 'text-slate-400'
+                }`}
+              >
+                {autoRecoverBusy
+                  ? 'Updating...'
+                  : autoRecoverEnabled
+                    ? botStatus.autoRecoverPending
+                      ? `Active · Retry #${botStatus.reconnectAttempts ?? 1} scheduled`
+                      : 'Active'
+                    : 'Off'}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-400">
+              Automatically re-authenticates and reconnects to the Discord gateway if the bot reports a connection error or disconnected state.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoRecoverEnabled}
+            aria-label="Toggle Auto-Recover"
+            disabled={autoRecoverBusy}
+            onClick={() => void handleToggleAutoRecover()}
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 ${
+              autoRecoverEnabled
+                ? 'bg-emerald-500 border-emerald-400/60'
+                : 'bg-white/[0.08] border-white/[0.14]'
+            }`}
+          >
+            <span
+              className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                autoRecoverEnabled ? 'translate-x-5' : 'translate-x-1'
+              }`}
+            />
+          </button>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-4">
           <label className="inline-flex items-center gap-2 text-sm text-slate-300 cursor-pointer select-none">
             <input
@@ -697,7 +807,7 @@ export function OperatorPanel({
           <button
             type="button"
             onClick={() => setShowAdvancedAi((v) => !v)}
-            className="text-xs font-medium text-slate-400 hover:text-slate-900 underline underline-offset-4"
+            className="text-xs font-medium text-slate-400 hover:text-slate-200 underline underline-offset-4"
           >
             {showAdvancedAi ? 'Hide optional AI backend fields' : 'Configure optional /ai OpenAI-compatible backend'}
           </button>

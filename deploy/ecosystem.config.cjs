@@ -1,0 +1,42 @@
+module.exports = {
+  apps: [
+    {
+      name: 'eclipse-server',
+      script: 'server.ts',
+      interpreter: 'node',
+      node_args: '--max-old-space-size=256 --expose-gc',
+      cwd: __dirname + '/..',
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      watch: false,
+      max_memory_restart: '384M',
+      exp_backoff_restart_delay: 2000,
+      kill_timeout: 10000,
+      env: {
+        NODE_ENV: 'production',
+        PORT: 3000,
+        DAILY_PROCESS_RESTART: '0',
+      },
+    },
+    {
+      name: 'eclipse-bot-only',
+      script: 'bot/src/index.ts',
+      interpreter: 'node',
+      node_args: '--max-old-space-size=256 --expose-gc',
+      cwd: __dirname + '/..',
+      instances: 1,
+      exec_mode: 'fork',
+      autorestart: true,
+      watch: false,
+      max_memory_restart: '320M',
+      exp_backoff_restart_delay: 2000,
+      kill_timeout: 10000,
+      env: {
+        NODE_ENV: 'production',
+        PORT: 3000,
+        DAILY_PROCESS_RESTART: '0',
+      },
+    },
+  ],
+};
