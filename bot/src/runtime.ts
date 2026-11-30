@@ -239,6 +239,49 @@ class EclipseRuntime {
     }
   }
 
+  getDailyProcessRestart(): boolean {
+    const saved = this.getStore().get<boolean>('runtime', 'dailyProcessRestart');
+    if (saved !== undefined) return saved;
+    return process.env.DAILY_PROCESS_RESTART === '1';
+  }
+
+  setDailyProcessRestart(enabled: boolean) {
+    this.getStore().set('runtime', 'dailyProcessRestart', enabled);
+    this.getStore().flush();
+    process.env.DAILY_PROCESS_RESTART = enabled ? '1' : '0';
+    void upsertBotState('daily_process_restart', { enabled, updatedAt: Date.now() });
+    recordAction({
+      guildId: 'global',
+      actorId: 'operator',
+      actionType: 'config_change',
+      category: 'server',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'runtime.daily_process_restart',
+      detail: `Daily Process Restart mode ${enabled ? 'enabled (DAILY_PROCESS_RESTART=1)' : 'disabled (DAILY_PROCESS_RESTART=0)'}`,
+      metadata: { enabled },
+    });
+  }
+
+  async forceRestart(): Promise<void> {
+    this.log('info', 'Operator triggered Force Restart (clean exit & cold-start)...');
+    recordAction({
+      guildId: 'global',
+      actorId: 'operator',
+      actionType: 'operator',
+      category: 'server',
+      source: 'operator',
+      phase: 'ok',
+      feature: 'runtime.force_restart',
+      detail: 'Operator triggered Force Restart',
+    });
+    await this.stopBot(false, 'Operator forced restart');
+    await flushPendingWrites();
+    setTimeout(() => {
+      process.exit(0);
+    }, 500);
+  }
+
   private scheduleReconnect(reason: string) {
     if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer) return;
     if (!getEnv().token) return;
@@ -963,6 +1006,7 @@ class EclipseRuntime {
       audioConfigured: Boolean(env.audioUrl),
       privilegedIntentsEnabled: this.privilegedIntentsEnabled,
       autoRecover: this.getAutoRecover(),
+      dailyProcessRestart: this.getDailyProcessRestart(),
       autoRecoverPending: Boolean(this.reconnectTimer),
       reconnectAttempts: this.reconnectAttempts,
       lastError: this.lastError,

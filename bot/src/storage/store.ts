@@ -44,7 +44,12 @@ export class Store {
     try {
       const client = await this.connect(url, key);
       const { data, error } = await client.from(TABLE).select('payload, updated_at').eq('store_key', KEY).maybeSingle();
-      if (error) throw error;
+      if (error) {
+        if (error.code === '42P01' || /Could not find the table|does not exist|relation .* does not exist/i.test(error.message)) {
+          console.warn(`[store] ⚠️ Supabase table '${TABLE}' not found in your Supabase project. Please run the SQL script from supabase/schema.sql in your Supabase SQL Editor. Falling back to local/memory storage.`);
+        }
+        throw error;
+      }
       const localAt = existsSync(this.file) ? statSync(this.file).mtimeMs : 0, remoteAt = data?.updated_at ? Date.parse(data.updated_at) : 0;
       this.remote = client;
       const hasRemote = data?.payload && typeof data.payload === 'object';
@@ -52,7 +57,10 @@ export class Store {
       else if (this.d.size) { console.log(`[store] ${hasRemote ? 'Local file is newer than Supabase' : 'Supabase is empty'}: uploading ${this.d.size} local collections.`); await this.flushAsync(); }
     } catch (e) {
       this.remote = null;
-      console.warn(`[store] Supabase unavailable (${(e as Error).message}). Using local file ${this.file}.`);
+      const msg = (e as Error).message || '';
+      if (!/Could not find the table|does not exist|42P01/i.test(msg)) {
+        console.warn(`[store] Supabase unavailable (${msg}). Using local file ${this.file}.`);
+      }
     }
   }
 
@@ -113,13 +121,22 @@ export class Store {
         do {
           this.pending = false;
           const { error } = await this.remote.from(TABLE).upsert({ store_key: KEY, payload: this.snapshot(), updated_at: new Date().toISOString() }, { onConflict: 'store_key' });
-          if (error) throw error;
+          if (error) {
+            if (error.code === '42P01' || /Could not find the table|does not exist|relation .* does not exist/i.test(error.message)) {
+              console.warn(`[store] ⚠️ Supabase table '${TABLE}' not found. Please run supabase/schema.sql. Falling back to local file.`);
+              this.remote = null;
+            }
+            throw error;
+          }
         } while (this.pending);
         if (this.retry) { clearTimeout(this.retry); this.retry = undefined; }
       } catch (e) {
-        console.error(`[store] Supabase write failed (${(e as Error).message}). Saved to the local file; retrying in 30s.`);
+        const msg = (e as Error).message || '';
+        if (!/Could not find the table|does not exist|42P01/i.test(msg)) {
+          console.error(`[store] Supabase write failed (${msg}). Saved to the local file; retrying in 30s.`);
+        }
         try { this.writeLocal(); } catch { /* disk unavailable: the retry still holds the data in memory */ }
-        if (!this.retry) { this.retry = setTimeout(() => { this.retry = undefined; void this.flushAsync(); }, 30_000); this.retry.unref(); }
+        if (!this.retry && this.remote) { this.retry = setTimeout(() => { this.retry = undefined; void this.flushAsync(); }, 30_000); this.retry.unref(); }
       } finally { this.pushing = null; }
     })();
     return this.pushing;

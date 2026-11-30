@@ -396,6 +396,24 @@ async function startServer() {
     });
   });
 
+  app.post('/api/bot/daily-restart-config', requireAuth, (req, res) => {
+    if (typeof req.body?.enabled !== 'boolean') {
+      res.status(400).json({ error: 'Expected boolean "enabled" field.' });
+      return;
+    }
+    eclipseRuntime.setDailyProcessRestart(req.body.enabled);
+    res.json({
+      ok: true,
+      dailyProcessRestart: eclipseRuntime.getDailyProcessRestart(),
+      status: eclipseRuntime.getStatus(),
+    });
+  });
+
+  app.post('/api/bot/restart', requireAuth, async (_req, res) => {
+    res.json({ ok: true, message: 'Initiating force restart / cold-start...' });
+    await eclipseRuntime.forceRestart();
+  });
+
   app.post('/api/bot/deploy', requireAuth, async (req, res) => {
     const body = req.body ?? {};
     const token = typeof body.token === 'string' ? body.token.trim() : undefined;

@@ -13,6 +13,8 @@ const MAX_PAYLOAD_BYTES = 64 * 1024;
 let supabase = null;
 let initialized = false;
 let warnedMissing = false;
+let tablesMissing = false;
+let warnedTablesMissing = false;
 let flushTimer = null;
 let flushingPromise = null;
 let flushAgain = false;
@@ -23,7 +25,7 @@ const pendingCommandSettings = new Map();
 const pendingBotState = new Map();
 const pendingActions = [];
 
-// Lightweight fallback-only storage used ONLY when Supabase env vars are missing.
+// Lightweight fallback-only storage used ONLY when Supabase env vars are missing or tables are not created.
 const fallbackGuildConfigs = new Map();
 const fallbackCommandSettings = new Map();
 const fallbackBotState = new Map();
@@ -42,6 +44,22 @@ function validateUrl(rawUrl) {
   } catch {
     return false;
   }
+}
+
+function checkTableError(err, tableName) {
+  const msg = err?.message || String(err);
+  const code = err?.code;
+  if (code === '42P01' || /Could not find the table|does not exist|relation .* does not exist/i.test(msg)) {
+    if (!warnedTablesMissing) {
+      warnedTablesMissing = true;
+      console.warn(
+        `[db] ⚠️ Supabase tables (including '${tableName}') are not created in your Supabase project yet. Please run the SQL script from supabase/schema.sql in your Supabase SQL Editor. Temporarily falling back to in-memory/local storage.`
+      );
+    }
+    tablesMissing = true;
+    return true;
+  }
+  return false;
 }
 
 function clampString(value, maxLen = 400) {
@@ -108,7 +126,7 @@ export function getSupabaseClient() {
 }
 
 export function isDbConnected() {
-  return Boolean(getSupabaseClient());
+  return Boolean(getSupabaseClient()) && !tablesMissing;
 }
 
 /** Reset module state (used by unit tests). */
@@ -120,6 +138,8 @@ export function resetDbForTests() {
   supabase = null;
   initialized = false;
   warnedMissing = false;
+  tablesMissing = false;
+  warnedTablesMissing = false;
   flushingPromise = null;
   flushAgain = false;
   pendingGuildConfigs.clear();
@@ -163,7 +183,7 @@ export async function getGuildConfig(guildId, section) {
     return pendingGuildConfigs.get(`${gid}:${sec}`).config;
   }
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     if (sec) return fallbackGuildConfigs.get(`${gid}:${sec}`) ?? null;
     const out = {};
@@ -199,6 +219,9 @@ export async function getGuildConfig(guildId, section) {
     }
     return result;
   } catch (err) {
+    if (checkTableError(err, 'guild_configs')) {
+      return sec ? (fallbackGuildConfigs.get(`${gid}:${sec}`) ?? null) : {};
+    }
     console.error('[db] getGuildConfig failed:', err?.message || err);
     return sec ? (fallbackGuildConfigs.get(`${gid}:${sec}`) ?? null) : {};
   }
@@ -219,7 +242,7 @@ export async function upsertGuildConfig(guildId, section, config, { immediate = 
     updated_at: new Date().toISOString(),
   };
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     fallbackGuildConfigs.set(`${gid}:${sec}`, row.config);
     return true;
@@ -246,7 +269,7 @@ export async function getCommandSettings(guildId, commandName) {
     return pendingCommandSettings.get(`${gid}:${cmd}`);
   }
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     if (cmd) return fallbackCommandSettings.get(`${gid}:${cmd}`) ?? null;
     const out = [];
@@ -276,6 +299,9 @@ export async function getCommandSettings(guildId, commandName) {
     if (error) throw error;
     return data ?? [];
   } catch (err) {
+    if (checkTableError(err, 'command_settings')) {
+      return cmd ? null : [];
+    }
     console.error('[db] getCommandSettings failed:', err?.message || err);
     return cmd ? null : [];
   }
@@ -303,7 +329,7 @@ export async function upsertCommandSetting(guildId, commandName, patch = {}, { i
     updated_at: new Date().toISOString(),
   };
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     fallbackCommandSettings.set(`${gid}:${cmd}`, row);
     return true;
@@ -329,7 +355,7 @@ export async function getBotState(stateKey) {
     return pendingBotState.get(key).payload;
   }
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     return fallbackBotState.get(key) ?? null;
   }
@@ -343,6 +369,9 @@ export async function getBotState(stateKey) {
     if (error) throw error;
     return data?.payload ?? null;
   } catch (err) {
+    if (checkTableError(err, 'bot_state')) {
+      return fallbackBotState.get(key) ?? null;
+    }
     console.error('[db] getBotState failed:', err?.message || err);
     return fallbackBotState.get(key) ?? null;
   }
@@ -361,7 +390,7 @@ export async function upsertBotState(stateKey, payload, { immediate = false } = 
     updated_at: new Date().toISOString(),
   };
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     fallbackBotState.set(key, row.payload);
     return true;
@@ -399,7 +428,7 @@ export function recordAction(entry) {
     metadata: sanitizeJsonPayload(entry.metadata ?? {}, {}),
   };
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     fallbackActions.push(row);
     if (fallbackActions.length > FALLBACK_ACTION_RING_MAX) {
@@ -433,7 +462,7 @@ export async function listActions(filters = {}) {
   const category = clampString(filters.category, 32);
   const before = clampString(filters.before, 64);
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
     let items = [...fallbackActions];
     if (guildId) items = items.filter((a) => a.guild_id === guildId);
@@ -463,6 +492,16 @@ export async function listActions(filters = {}) {
     if (error) throw error;
     return data ?? [];
   } catch (err) {
+    if (checkTableError(err, 'action_logs')) {
+      let items = [...fallbackActions];
+      if (guildId) items = items.filter((a) => a.guild_id === guildId);
+      if (actorId) items = items.filter((a) => a.actor_id === actorId);
+      if (targetId) items = items.filter((a) => a.target_id === targetId);
+      if (actionType) items = items.filter((a) => a.action_type === actionType);
+      if (category) items = items.filter((a) => a.category === category);
+      if (before) items = items.filter((a) => a.created_at < before);
+      return items.slice(-limit).reverse();
+    }
     console.error('[db] listActions failed:', err?.message || err);
     return [];
   }
@@ -478,7 +517,7 @@ export async function flushPendingWrites() {
     flushTimer = null;
   }
 
-  const client = getSupabaseClient();
+  const client = tablesMissing ? null : getSupabaseClient();
   if (!client) return { flushed: 0, connected: false };
 
   if (flushingPromise) {
@@ -501,10 +540,14 @@ export async function flushPendingWrites() {
             .from('guild_configs')
             .upsert(rows, { onConflict: 'guild_id,section' });
           if (error) {
-            for (const [k, row] of entries) {
-              if (!pendingGuildConfigs.has(k)) pendingGuildConfigs.set(k, row);
+            if (checkTableError(error, 'guild_configs')) {
+              for (const [k, row] of entries) fallbackGuildConfigs.set(k, row.config);
+            } else {
+              for (const [k, row] of entries) {
+                if (!pendingGuildConfigs.has(k)) pendingGuildConfigs.set(k, row);
+              }
+              console.error('[db] guild_configs upsert failed:', error.message);
             }
-            console.error('[db] guild_configs upsert failed:', error.message);
           } else {
             totalFlushed += rows.length;
           }
@@ -518,10 +561,14 @@ export async function flushPendingWrites() {
             .from('command_settings')
             .upsert(rows, { onConflict: 'guild_id,command_name' });
           if (error) {
-            for (const [k, row] of entries) {
-              if (!pendingCommandSettings.has(k)) pendingCommandSettings.set(k, row);
+            if (checkTableError(error, 'command_settings')) {
+              for (const [k, row] of entries) fallbackCommandSettings.set(k, row);
+            } else {
+              for (const [k, row] of entries) {
+                if (!pendingCommandSettings.has(k)) pendingCommandSettings.set(k, row);
+              }
+              console.error('[db] command_settings upsert failed:', error.message);
             }
-            console.error('[db] command_settings upsert failed:', error.message);
           } else {
             totalFlushed += rows.length;
           }
@@ -535,10 +582,14 @@ export async function flushPendingWrites() {
             .from('bot_state')
             .upsert(rows, { onConflict: 'state_key' });
           if (error) {
-            for (const [k, row] of entries) {
-              if (!pendingBotState.has(k)) pendingBotState.set(k, row);
+            if (checkTableError(error, 'bot_state')) {
+              for (const [k, row] of entries) fallbackBotState.set(k, row.payload);
+            } else {
+              for (const [k, row] of entries) {
+                if (!pendingBotState.has(k)) pendingBotState.set(k, row);
+              }
+              console.error('[db] bot_state upsert failed:', error.message);
             }
-            console.error('[db] bot_state upsert failed:', error.message);
           } else {
             totalFlushed += rows.length;
           }
@@ -548,18 +599,24 @@ export async function flushPendingWrites() {
           const batch = pendingActions.splice(0, pendingActions.length);
           const { error } = await client.from('action_logs').insert(batch);
           if (error) {
-            // Re-queue up to MAX_PENDING_ACTIONS so transient network hiccups don't drop recent actions.
-            const combined = [...batch, ...pendingActions];
-            pendingActions.length = 0;
-            pendingActions.push(...combined.slice(-MAX_PENDING_ACTIONS));
-            console.error('[db] action_logs insert failed:', error.message);
+            if (checkTableError(error, 'action_logs')) {
+              fallbackActions.push(...batch);
+              if (fallbackActions.length > FALLBACK_ACTION_RING_MAX) {
+                fallbackActions.splice(0, fallbackActions.length - FALLBACK_ACTION_RING_MAX);
+              }
+            } else {
+              const combined = [...batch, ...pendingActions];
+              pendingActions.length = 0;
+              pendingActions.push(...combined.slice(-MAX_PENDING_ACTIONS));
+              console.error('[db] action_logs insert failed:', error.message);
+            }
           } else {
             totalFlushed += batch.length;
           }
         }
-      } while (flushAgain);
+      } while (flushAgain && !tablesMissing);
 
-      return { flushed: totalFlushed, connected: true };
+      return { flushed: totalFlushed, connected: !tablesMissing };
     } finally {
       flushingPromise = null;
     }

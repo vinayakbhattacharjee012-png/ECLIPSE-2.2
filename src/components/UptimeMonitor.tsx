@@ -6,6 +6,7 @@ interface UptimeMonitorProps {
   botStatus: BotStatusResponse | null;
   statusFetchedAt: number;
   loading: boolean;
+  sessionToken: string | null;
   onRefreshStatus: () => void;
   showHistoryTable?: boolean;
 }
@@ -48,12 +49,18 @@ export function UptimeMonitor({
   botStatus,
   statusFetchedAt,
   loading,
+  sessionToken,
   onRefreshStatus,
   showHistoryTable = true,
 }: UptimeMonitorProps) {
   const [now, setNow] = useState(() => Date.now());
+  const [restartBusy, setRestartBusy] = useState(false);
+  const [toggleBusy, setToggleBusy] = useState(false);
+  const [restartMessage, setRestartMessage] = useState<string | null>(null);
+
   const monitor: UptimeMonitorData | undefined = botStatus?.uptimeMonitor;
   const isOnline = Boolean(monitor?.online ?? botStatus?.state === 'ready');
+  const dailyRestartEnabled = Boolean(botStatus?.dailyProcessRestart);
 
   useEffect(() => {
     setNow(Date.now());
@@ -78,6 +85,60 @@ export function UptimeMonitor({
   const lastStopReason = monitor?.lastStopReason ?? null;
   const recentSessions = monitor?.recentSessions ?? [];
 
+  async function handleToggleDailyRestart(enabled: boolean) {
+    if (!sessionToken || toggleBusy) return;
+    setToggleBusy(true);
+    try {
+      const res = await fetch('/api/bot/daily-restart-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({ enabled }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update configuration.');
+      onRefreshStatus();
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      setToggleBusy(false);
+    }
+  }
+
+  async function handleForceRestart() {
+    if (!sessionToken || restartBusy) return;
+    if (
+      !window.confirm(
+        'Trigger a clean Force Restart / cold-start now? The bot will exit cleanly and auto-restart via your host supervisor (PM2/Docker).',
+      )
+    ) {
+      return;
+    }
+    setRestartBusy(true);
+    setRestartMessage(null);
+    try {
+      const res = await fetch('/api/bot/restart', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to trigger restart.');
+      setRestartMessage('Force restart triggered successfully. Reconnecting in a moment...');
+      setTimeout(() => {
+        onRefreshStatus();
+      }, 3000);
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      setRestartBusy(false);
+    }
+  }
+
   return (
     <section
       aria-label="Uptime Monitor"
@@ -87,10 +148,10 @@ export function UptimeMonitor({
         <div>
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-slate-300 shrink-0" aria-hidden="true" />
-            <h2 className="text-lg font-semibold text-slate-100">Uptime Monitor</h2>
+            <h2 className="text-lg font-semibold text-slate-100">Uptime Monitor &amp; 24/7 Reliability</h2>
           </div>
           <p className="mt-0.5 text-sm text-slate-400">
-            Continuous online duration since the last stop, downtime tracking, and session history.
+            Continuous online duration, availability metrics, and force restart / cold-start controls.
           </p>
         </div>
 
@@ -180,6 +241,46 @@ export function UptimeMonitor({
           <div className="mt-1 text-xs text-slate-400 font-mono tabular-nums">
             {monitor ? `${monitor.totalSessions} sessions · ${monitor.totalStops} stops` : '0 sessions · 0 stops'}
           </div>
+        </div>
+      </div>
+
+      {/* Force Restart & 24/7 Reliability Controls */}
+      <div className="pt-5 border-t border-white/[0.06] bg-black/20 rounded-xl p-5 border border-white/[0.08] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <div className="text-sm font-semibold text-slate-100 flex items-center gap-2">
+            <span>Force Restart &amp; Daily Reset Mode</span>
+            <span className="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full">
+              {dailyRestartEnabled ? 'DAILY_PROCESS_RESTART=1' : 'DAILY_PROCESS_RESTART=0'}
+            </span>
+          </div>
+          <p className="text-xs text-slate-400 max-w-xl">
+            When enabled, daily memory maintenance performs a clean exit and cold-start (ideal for auto-restarting PM2/Docker hosts). You can also trigger a force restart immediately.
+          </p>
+          {restartMessage && <div className="text-xs font-medium text-emerald-400 mt-1">{restartMessage}</div>}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => handleToggleDailyRestart(!dailyRestartEnabled)}
+            disabled={!sessionToken || toggleBusy}
+            className={`px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap disabled:opacity-50 ${
+              dailyRestartEnabled
+                ? 'bg-indigo-500 text-white border-indigo-400'
+                : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-200'
+            }`}
+          >
+            {toggleBusy ? 'Updating...' : dailyRestartEnabled ? 'Daily Process Restart: ON' : 'Daily Process Restart: OFF'}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleForceRestart}
+            disabled={!sessionToken || restartBusy}
+            className="px-3.5 py-2 text-xs font-medium text-white bg-rose-600 hover:bg-rose-500 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap"
+          >
+            {restartBusy ? 'Restarting...' : 'Force Restart / Cold-Start'}
+          </button>
         </div>
       </div>
 

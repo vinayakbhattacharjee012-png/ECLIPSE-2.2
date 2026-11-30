@@ -11,6 +11,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { CloudSetupPanel } from './components/CloudSetupPanel.tsx';
+import { DiscordEmbedPreview } from './components/DiscordEmbedPreview.tsx';
 import { LogsAndAudit } from './components/LogsAndAudit.tsx';
 import { OperatorPanel } from './components/OperatorPanel.tsx';
 import { RegistryExplorer } from './components/RegistryExplorer.tsx';
@@ -509,11 +510,30 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'overview' && (
+            <div className="space-y-6">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold text-slate-300 uppercase tracking-wider">
+                    Discord Bot Dashboard Preview
+                  </h3>
+                  <span className="text-xs text-slate-400">Interactive preview matching Discord screenshot</span>
+                </div>
+                <DiscordEmbedPreview
+                  botStatus={botStatus}
+                  health={health}
+                  onNavigateTab={(tab) => setActiveTab(tab)}
+                />
+              </div>
+            </div>
+          )}
+
           {(activeTab === 'overview' || activeTab === 'uptime') && (
             <UptimeMonitor
               botStatus={botStatus}
               statusFetchedAt={statusFetchedAt}
               loading={loading}
+              sessionToken={sessionToken}
               onRefreshStatus={() => void fetchAll()}
             />
           )}
