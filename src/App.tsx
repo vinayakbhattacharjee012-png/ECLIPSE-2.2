@@ -117,12 +117,12 @@ export default function App() {
 
       try {
         const [authRes, statusRes, healthRes] = await Promise.all([
-          fetch('/api/auth/status', { headers }),
-          fetch('/api/bot/status', { headers }),
-          fetch('/api/health'),
+          fetch('/api/auth/status', { headers }).catch(() => null),
+          fetch('/api/bot/status', { headers }).catch(() => null),
+          fetch('/api/health').catch(() => null),
         ]);
 
-        if (authRes.ok && authRes.headers.get('content-type')?.includes('application/json')) {
+        if (authRes && authRes.ok && authRes.headers.get('content-type')?.includes('application/json')) {
           const authData: AuthStatusResponse = await authRes.json();
           setAuthStatus(authData);
           if (token && !authData.authenticated) {
@@ -130,16 +130,18 @@ export default function App() {
           }
         }
 
-        if (statusRes.ok && statusRes.headers.get('content-type')?.includes('application/json')) {
+        if (statusRes && statusRes.ok && statusRes.headers.get('content-type')?.includes('application/json')) {
           const statusData: BotStatusResponse = await statusRes.json();
           setBotStatus(statusData);
           setStatusFetchedAt(Date.now());
         }
 
-        if (healthRes.ok && healthRes.headers.get('content-type')?.includes('application/json')) {
+        if (healthRes && healthRes.ok && healthRes.headers.get('content-type')?.includes('application/json')) {
           const healthData: HealthResponse = await healthRes.json();
           setHealth(healthData);
         }
+      } catch (err) {
+        console.warn('[app] Status fetch warning:', err);
       } finally {
         setLoading(false);
       }
