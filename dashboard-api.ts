@@ -1,0 +1,88 @@
+// Web dashboard: "Log in with Discord", then manage any server you own or have Manage Server in.
+import crypto from 'node:crypto';
+import type { Express, Request, Response } from 'express';
+import { getEnv } from './bot/src/core/env.ts';
+import { eclipseRuntime } from './bot/src/runtime.ts';
+import { applyPatch, canManage, readSettings } from './bot/src/web/dashboard.ts';
+
+interface Session { uid: string; name: string; avatar: string | null; exp: number }
+// shortcut: sessions are kept in memory, so people log in again after a restart; move them into the store if that becomes annoying.
+const sessions = new Map<string, Session>(), hits = new Map<string, number[]>();
+const WEEK = 7 * 86_400_000, API = 'https://discord.com/api/v10';
+
+const cookies = (req: Request) => Object.fromEntries((req.headers.cookie ?? '').split(/;\s*/).filter(Boolean).map((c) => { const i = c.indexOf('='); return [c.slice(0, i), decodeURIComponent(c.slice(i + 1))]; }));
+const isHttps = (req: Request) => req.secure || String(req.headers['x-forwarded-proto'] ?? '').split(',')[0] === 'https';
+const setCookie = (req: Request, res: Response, name: string, value: string, maxAgeSec: number) =>
+  res.append('Set-Cookie', `${name}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps(req) ? '; Secure' : ''}`);
+const baseUrl = (req: Request) => (process.env.DASHBOARD_URL?.trim().replace(/\/+$/, '') || `${isHttps(req) ? 'https' : 'http'}://${req.headers['x-forwarded-host'] ?? req.headers.host}`);
+const secret = () => process.env.DISCORD_CLIENT_SECRET?.trim() ?? '';
+const session = (req: Request): Session | null => { const s = sessions.get(cookies(req).dash_sid ?? ''); if (!s || s.exp < Date.now()) return null; return s; };
+/** 40 requests per 10 seconds per session is plenty for a person clicking toggles. */
+const limited = (sid: string) => { const now = Date.now(), a = (hits.get(sid) ?? []).filter((t) => t > now - 10_000); a.push(now); hits.set(sid, a); return a.length > 40; };
+
+async function memberFor(guildId: string, uid: string) {
+  const c = eclipseRuntime.getClient(), g = c?.isReady() ? c.guilds.cache.get(guildId) : undefined; if (!g) return null;
+  const m = g.members.cache.get(uid) ?? (await g.members.fetch(uid).catch(() => null)); return m && canManage(g, m) ? { g, m } : null;
+}
+
+export function registerDashboard(app: Express) {
+  app.get('/api/dash/me', (req, res) => {
+    const s = session(req); res.json({ configured: !!(getEnv().clientId && secret()), user: s ? { id: s.uid, name: s.name, avatar: s.avatar } : null });
+  });
+
+  app.get('/api/dash/login', (req, res) => {
+    const clientId = getEnv().clientId; if (!clientId || !secret()) return void res.status(503).send('Dashboard login is not set up: add CLIENT_ID and DISCORD_CLIENT_SECRET to the bot secrets.');
+    const state = crypto.randomBytes(16).toString('hex'); setCookie(req, res, 'dash_state', state, 600);
+    const q = new URLSearchParams({ client_id: clientId, redirect_uri: `${baseUrl(req)}/api/dash/callback`, response_type: 'code', scope: 'identify', state, prompt: 'none' });
+    res.redirect(`https://discord.com/oauth2/authorize?${q}`);
+  });
+
+  app.get('/api/dash/callback', async (req, res) => {
+    const state = String(req.query.state ?? ''), code = String(req.query.code ?? ''), want = cookies(req).dash_state;
+    setCookie(req, res, 'dash_state', '', 0);
+    if (!code || !state || !want || state.length !== want.length || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(want))) return void res.redirect('/#/dashboard?error=state');
+    try {
+      const tok = await fetch(`${API}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: getEnv().clientId ?? '', client_secret: secret(), grant_type: 'authorization_code', code, redirect_uri: `${baseUrl(req)}/api/dash/callback` }) });
+      if (!tok.ok) return void res.redirect('/#/dashboard?error=login');
+      const { access_token } = (await tok.json()) as { access_token: string };
+      const me = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${access_token}` } }); if (!me.ok) return void res.redirect('/#/dashboard?error=login');
+      const u = (await me.json()) as { id: string; username: string; global_name?: string; avatar?: string };
+      const sid = crypto.randomBytes(32).toString('base64url');
+      sessions.set(sid, { uid: u.id, name: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null, exp: Date.now() + WEEK });
+      setCookie(req, res, 'dash_sid', sid, WEEK / 1000); res.redirect('/#/dashboard');
+    } catch { res.redirect('/#/dashboard?error=login'); }
+  });
+
+  app.post('/api/dash/logout', (req, res) => { sessions.delete(cookies(req).dash_sid ?? ''); setCookie(req, res, 'dash_sid', '', 0); res.json({ ok: true }); });
+
+  // Everything below needs a logged-in person; permissions are re-checked through the bot on every call.
+  app.use('/api/dash/', (req, res, next) => {
+    const s = session(req); if (!s) return void res.status(401).json({ error: 'Log in first.' });
+    if (limited(cookies(req).dash_sid)) return void res.status(429).json({ error: 'Too many requests. Slow down.' });
+    if (req.method !== 'GET' && req.headers['x-eclipse-dash'] !== '1') return void res.status(403).json({ error: 'Missing dashboard header.' }); // blocks cross-site form posts
+    (res.locals as any).s = s; next();
+  });
+
+  app.get('/api/dash/guilds', async (_req, res) => {
+    const c = eclipseRuntime.getClient(); if (!c?.isReady()) return void res.status(503).json({ error: 'The bot is offline right now.' });
+    const uid = (res.locals as any).s.uid, out = [];
+    for (const g of [...c.guilds.cache.values()].slice(0, 200)) {
+      const m = g.members.cache.get(uid) ?? (await g.members.fetch(uid).catch(() => null));
+      if (m && canManage(g, m)) out.push({ id: g.id, name: g.name, icon: g.iconURL({ size: 128 }), members: g.memberCount });
+    }
+    res.json({ guilds: out });
+  });
+
+  app.get('/api/dash/guild/:id', async (req, res) => {
+    const x = await memberFor(req.params.id, (res.locals as any).s.uid); if (!x) return void res.status(404).json({ error: 'Server not found, or you cannot manage it.' });
+    res.json(readSettings(eclipseRuntime.getStore(), x.g, x.m));
+  });
+
+  app.patch('/api/dash/guild/:id', async (req, res) => {
+    const x = await memberFor(req.params.id, (res.locals as any).s.uid); if (!x) return void res.status(404).json({ error: 'Server not found, or you cannot manage it.' });
+    const r = applyPatch(eclipseRuntime.getStore(), eclipseRuntime.getClient(), x.g, x.m, req.body);
+    if (!r.ok) return void res.status(400).json({ error: r.error });
+    res.json(readSettings(eclipseRuntime.getStore(), x.g, x.m));
+  });
+}

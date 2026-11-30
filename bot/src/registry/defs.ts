@@ -285,6 +285,16 @@ d('moderation', 'clear', 'attachments', 'Delete recent messages with attachments
 d('moderation', 'clear', 'contains', 'Delete recent messages containing text', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'text:s!,amount:i' });
 d('moderation', 'clear', 'until', 'Delete every message after a message ID', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'message_id:s!' });
 d('moderation', 'clear', 'all', 'Delete the last N messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i!' });
+d('servertools', 'temprole', 'add', 'Give a member a role for a set time', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,duration:s!,reason:s' });
+d('servertools', 'temprole', 'remove', 'Take a temporary role away early', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!' });
+d('servertools', 'temprole', 'list', 'Active temporary roles', { g: 3, p: 'ManageRoles', e: true });
+d('servertools', 'tag', 'create', 'Create or update a tag (custom command)', { p: 'ManageMessages', g: 3, o: 'name:s!,content:s!' });
+d('servertools', 'tag', 'delete', 'Delete a tag', { p: 'ManageMessages', g: 3, o: 'name:s!' });
+d('servertools', 'tag', 'show', 'Post a tag', { cd: 2000, o: 'name:s!' });
+d('servertools', 'tag', 'list', 'List every tag');
+d('servertools', 'announce', 'schedule', 'Schedule an announcement (repeat: none, daily, weekly)', { p: 'ManageGuild', g: 2, risk: true, o: 'channel:c!,in:s!,message:s!,repeat:s,title:s', ax: axis({ repeat: ['none', 'daily', 'weekly'] }) });
+d('servertools', 'announce', 'list', 'Scheduled announcements', { p: 'ManageGuild', g: 2, e: true });
+d('servertools', 'announce', 'cancel', 'Cancel a scheduled announcement', { p: 'ManageGuild', g: 2, o: 'id:i!' });
 d('autoresponder', 'autoresponder', 'add', 'Reply automatically when a message matches', { p: 'ManageGuild', g: 2, risk: true, o: 'trigger:s!,response:s!,match:s', ax: axis({ match: ['contains', 'exact', 'starts', 'word'] }) });
 d('autoresponder', 'autoresponder', 'remove', 'Delete an auto responder', { p: 'ManageGuild', g: 2, risk: true, o: 'id:i!' });
 d('autoresponder', 'autoresponder', 'toggle', 'Turn an auto responder on or off', { p: 'ManageGuild', g: 2, o: 'id:i!' });

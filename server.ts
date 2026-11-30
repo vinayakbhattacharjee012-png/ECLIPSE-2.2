@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
 import { commandsOverview } from './bot/src/modules/help/index.ts';
+import { registerDashboard } from './dashboard-api.ts';
 import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -105,6 +106,7 @@ async function startServer() {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
+  registerDashboard(app);
 
   const healthPayload = () => {
     eclipseRuntime.ensureOnline();

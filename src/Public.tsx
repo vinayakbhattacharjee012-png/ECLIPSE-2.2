@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Dashboard } from './Dashboard';
 
 interface Cmd { name: string; desc: string; args: string; who: string }
 interface Group { root: string; desc: string; cmds: Cmd[] }
 interface Category { id: string; label: string; emoji: string; blurb: string; groups: Group[] }
 interface Overview { total: number; categories: Category[] }
 
-export const PUBLIC_ROUTES = ['#/commands', '#/terms', '#/privacy', '#/features'] as const;
-const NAV: [string, string][] = [['#/features', 'Features'], ['#/commands', 'Commands'], ['#/terms', 'Terms'], ['#/privacy', 'Privacy']];
+export const PUBLIC_ROUTES = ['#/commands', '#/terms', '#/privacy', '#/features', '#/dashboard'] as const;
+const NAV: [string, string][] = [['#/features', 'Features'], ['#/dashboard', 'Dashboard'], ['#/commands', 'Commands'], ['#/terms', 'Terms'], ['#/privacy', 'Privacy']];
 const UPDATED = '30 November 2026';
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -157,7 +158,7 @@ export function PublicSite({ route }: { route: string }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-6 py-10">{route === '#/commands' ? <Commands /> : route === '#/terms' ? <Terms /> : route === '#/privacy' ? <Privacy /> : <Features />}</main>
+      <main className="mx-auto max-w-4xl px-6 py-10">{route === '#/dashboard' ? <Dashboard /> : route === '#/commands' ? <Commands /> : route === '#/terms' ? <Terms /> : route === '#/privacy' ? <Privacy /> : <Features />}</main>
       <footer className="border-t border-white/[0.08] px-6 py-6 text-center text-xs text-slate-500">Eclipse · <a className="underline" href="#/terms">Terms</a> · <a className="underline" href="#/privacy">Privacy</a> · Not affiliated with Discord Inc.</footer>
     </div>
   );

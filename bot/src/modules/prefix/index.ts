@@ -166,7 +166,11 @@ export const hook: Module['hook'] = (d) => {
     const p = getGuildPrefix(d.store, m.guildId);
     if (!m.content.startsWith(p)) return;
     const found = resolveBase(tokenize(m.content.slice(p.length)));
-    if (!found) return;
+    if (!found) { // `<prefix><tagname>` posts a tag, Carl-style
+      const name = m.content.slice(p.length).trim().split(/\s+/)[0]?.toLowerCase() ?? '', { renderTag } = await import('../servertools/index.ts');
+      const t = name && renderTag(d.store, m.guild, name, m.author, m.channelId); if (t) await m.channel.send({ content: t, allowedMentions: { parse: [] } }).catch(() => {});
+      return;
+    }
     const { base, rest } = found;
     if (NO_TEXT.has(base.handlerKey)) {
       return void m.reply({ content: 'Use the slash command for this one.', allowedMentions: { parse: [] } }).catch(() => {});

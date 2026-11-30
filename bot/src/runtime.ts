@@ -378,6 +378,9 @@ class EclipseRuntime {
     return getLastDailyRamReset();
   }
 
+  /** The live Discord client (null until logged in); used by the web dashboard. */
+  getClient(): Client | null { return this.client; }
+
   getStore(): Store {
     if (!this.storeInstance) {
       const env = getEnv();

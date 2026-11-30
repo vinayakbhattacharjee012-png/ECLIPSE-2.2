@@ -19,7 +19,7 @@ export const CATS: Cat[] = [
   { id: 'ar', label: 'AutoResponder', emoji: '🔔', blurb: 'Keyword auto-replies, sticky messages & auto-slowmode', roots: ['autoresponder', 'sticky', 'autoslowmode'] },
   { id: 'self', label: 'SelfRoles', emoji: '🏷️', blurb: 'Role buttons, select menus & reaction roles', roots: ['panel', 'reactionrole'] },
   { id: 'fun', label: 'Fun & Music', emoji: '🎮', blurb: 'Music, games, economy, levels & profiles', roots: ['music', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', '8ball', 'rps'] },
-  { id: 'util', label: 'Utility', emoji: '✨', blurb: 'Command book, prefix, AFK, polls, logs & info', roots: ['commands', 'help', 'prefix', 'afk', 'poll', 'info', 'userinfo', 'botstats', 'ping', 'embed', 'starboard', 'logs', 'setup', 'eclipse'] },
+  { id: 'util', label: 'Utility', emoji: '✨', blurb: 'Command book, prefix, AFK, polls, logs & info', roots: ['commands', 'help', 'prefix', 'tag', 'announce', 'temprole', 'afk', 'poll', 'info', 'userinfo', 'botstats', 'ping', 'embed', 'starboard', 'logs', 'setup', 'eclipse'] },
 ];
 export const PER_PAGE = 6;
 const FALLBACK = CATS[CATS.length - 1];

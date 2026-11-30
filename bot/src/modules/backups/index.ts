@@ -18,7 +18,7 @@ export function takeSnapshot(d: Pick<Deps, 'store'>, g: Guild, auto = false): nu
   const keep = cfgOf(d.store, g.id).keep; for (const old of listSnaps(d.store, g.id).slice(keep)) d.store.del('snap', `${g.id}:${old.id}`);
   void auto; return n;
 }
-function arm(d: Pick<Deps, 'store'>, gid: string) {
+export function arm(d: Pick<Deps, 'store'>, gid: string) {
   const c = cfgOf(d.store, gid); if (c.jobId) d.store.del('jobs', c.jobId);
   c.jobId = c.hours > 0 ? schedule(d as Deps, { at: Date.now() + c.hours * 3600_000, kind: 'autobackup', module: 'backups', guildId: gid, data: {} }) : undefined; d.store.set('cfg:backup', gid, c);
 }

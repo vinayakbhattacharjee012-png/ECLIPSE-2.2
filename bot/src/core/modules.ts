@@ -32,6 +32,7 @@ const L: Record<string, () => Promise<Module>> = {
   invites: () => import('../modules/invites/index.ts'),
   appeals: () => import('../modules/appeals/index.ts'),
   access: () => import('../modules/access/index.ts'),
+  servertools: () => import('../modules/servertools/index.ts'),
   autoresponder: () => import('../modules/autoresponder/index.ts'),
   sticky: () => import('../modules/sticky/index.ts'),
   reactionrole: () => import('../modules/reactionrole/index.ts'),
