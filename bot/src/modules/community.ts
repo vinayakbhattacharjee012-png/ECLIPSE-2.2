@@ -3,7 +3,7 @@ import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
-import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields } from '../ui/theme.ts';
+import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig } from '../ui/theme.ts';
 import { armedBar, toggleStates } from './security/controlcenter.ts';
 import { staffTier, TIER_NAMES } from './staff/tiers.ts';
 import { activePoints, renderWarningsPanel, warnMax } from './warnings.ts';
@@ -58,15 +58,15 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   const g = m.guild, n = g.memberCount, ts = (x?: number | null) => (x ? `<t:${Math.floor(x / 1000)}:R>` : 'unknown');
   const text = tpl.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username).replaceAll('{server}', g.name).replaceAll('{count}', String(n)).slice(0, 1500);
   const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
-  if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`)
+  if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`).setDescription(`${text}\n-# Say hi in chat, grab your roles and enjoy the server.`)
     .addFields({ name: '👤 Member', value: `\`${m.user.username}\``, inline: true }, { name: '🎉 You are our', value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
-    .setFooter({ text: 'Eclipse • Glad you are here!' });
+    .setFooter({ text: sig('Welcome') });
   else if (kind === 'leave') e.setColor(COLOR.danger).setTitle(`👋 Goodbye, ${m.user.username}`)
     .addFields({ name: '📅 Joined', value: ts(m.joinedTimestamp), inline: true }, { name: '👥 Members now', value: `\`${n}\``, inline: true })
-    .setFooter({ text: 'Eclipse • See you around' });
+    .setFooter({ text: sig('Farewell') });
   else e.setColor(BOOST_PINK).setTitle('💜 New Server Boost!')
     .addFields({ name: '🚀 Boosts', value: `\`${g.premiumSubscriptionCount ?? 0}\``, inline: true }, { name: '⭐ Boost level', value: `\`${g.premiumTier}\``, inline: true })
-    .setFooter({ text: 'Eclipse • Thank you for the support' });
+    .setFooter({ text: sig('Boost') });
   return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
 }
 

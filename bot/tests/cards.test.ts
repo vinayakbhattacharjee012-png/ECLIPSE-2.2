@@ -21,7 +21,7 @@ test('welcome card pings the new member and shows their number; goodbye does not
     guild: { name: 'Robloxy', memberCount: 386, iconURL: () => null, premiumSubscriptionCount: 14, premiumTier: 3 } };
   const w = welcomeCard(m, 'welcome', 'Hey {user}, welcome to {server}!'), e = w.embeds[0].toJSON();
   assert.equal(w.content, '<@u1>'); assert.deepEqual(w.allowedMentions.users, ['u1']);
-  assert.equal(e.title, '👋 Welcome to Robloxy!'); assert.equal(e.description, 'Hey <@u1>, welcome to Robloxy!'); assert.equal(e.fields![1].value, '`386th` member');
+  assert.equal(e.title, '👋 Welcome to Robloxy!'); assert.equal(e.description, 'Hey <@u1>, welcome to Robloxy!\n-# Say hi in chat, grab your roles and enjoy the server.'); assert.equal(e.fields![1].value, '`386th` member');
   const l = welcomeCard(m, 'leave', '{username} left'); assert.equal(l.content, undefined); assert.equal(l.embeds[0].toJSON().title, '👋 Goodbye, spidy');
   assert.deepEqual([ordinal(1), ordinal(2), ordinal(3), ordinal(11), ordinal(22), ordinal(113)], ['1st', '2nd', '3rd', '11th', '22nd', '113th']);
 });

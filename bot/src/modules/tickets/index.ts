@@ -21,12 +21,12 @@ export function panelPayload(cfg: TicketCfg, ids: string[], style: 'buttons' | '
   const controls = style === 'select'
     ? [row(new StringSelectMenuBuilder().setCustomId('tickets:pick').setPlaceholder('🎫 What do you need help with?').addOptions(types.map((t) => ({ label: t.label, value: t.id, description: (t.description || 'Open a private ticket').slice(0, 100), emoji: t.emoji ?? '🎫' }))))]
     : Array.from({ length: Math.ceil(types.length / 5) }, (_, k) => row(...types.slice(k * 5, k * 5 + 5).map((t, j) => { const b = btn(`tickets:open:${t.id}`, t.label, k === 0 && j === 0 ? ButtonStyle.Primary : ButtonStyle.Secondary); b.setEmoji(t.emoji ?? '🎫'); return b; })));
-  return panel({ dividers: true, title, badge: '🟢 Support is open · tickets are private to you and staff', accent: 0x6366f1, icon: 'shield',
+  return panel({ dividers: true, title, badge: '🟢 Support is open · only you and staff can see your ticket', accent: 0x6366f1, icon: 'shield',
     body: [description,
       `**📂 What can we help with?**\n${types.map((t) => `${t.emoji ?? '🎫'} **${t.label}**\n-# ${(t.description || 'Open a private ticket').slice(0, 120)}`).join('\n')}`,
       `**🧭 How it works**\n1️⃣ ${style === 'select' ? 'Pick a topic in the menu below' : 'Press the button for your topic'}\n2️⃣ A private channel opens for you and our team\n3️⃣ Explain the problem; staff reply right there\n4️⃣ A transcript is saved when it closes`,
       '**💡 Before you open one**\n› Have screenshots, links or IDs ready\n› One ticket per issue, please\n› Don\'t ping staff; we see every new ticket'],
-    controls, footer: `Eclipse Tickets • ${types.length} topic${types.length === 1 ? '' : 's'}` });
+    controls, footer: `🌒 Eclipse · Support · ${types.length} topic${types.length === 1 ? '' : 's'}` });
 }
 
 /** The card pinned at the top of every ticket channel. Re-rendered when claimed / re-prioritised / moved. */
