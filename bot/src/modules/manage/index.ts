@@ -43,7 +43,7 @@ export function managePanel(d: Pick<Deps, 'store'>, gid: string, userId?: string
     title: '🛠️ Manage', badge: userId ? `Target: <@${userId}>` : 'Pick a member to manage', icon: 'shield', ephemeral: true,
     body: [userId ? `🔑 **Keyring:** ${roles} roles · ${people} people can also use these` : `🔑 **Keyring:** ${roles} roles · ${people} people can also use these\n-# Pick a member from the list above.`],
     controls: [pick, ...buttons],
-    footer: '🌒 Eclipse · Manage',
+    footer: `🌒 Eclipse · Manage · Prefix: ${d.store.get<string>('cfg:prefix', gid) ?? 'e.'}manage panel`,
   });
 }
 
