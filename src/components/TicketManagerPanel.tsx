@@ -1,6 +1,5 @@
 import { useState, useEffect } from 'react';
-import { RefreshCw, CheckCircle, Lock, Shield, MessageSquare } from 'lucide-react';
-import type { Session } from 'node:inspector';
+import { RefreshCw, MessageSquare } from 'lucide-react';
 
 interface TicketRecord {
   ticket_id: string;
@@ -67,26 +66,28 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#121620] border border-[#1E2433] rounded-xl p-6 shadow-xl space-y-6">
+      <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2433]">
           <div>
-            <div className="flex items-center gap-2">
-              <MessageSquare className="w-5 h-5 text-indigo-400" />
-              <h2 className="text-xl font-semibold text-slate-100">Active &amp; Closed Tickets</h2>
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+                <MessageSquare className="w-5 h-5" />
+              </div>
+              <h2 className="text-xl font-bold text-slate-100">Active &amp; Closed Tickets</h2>
             </div>
             <p className="mt-1 text-sm text-slate-400">
               Monitor, claim, or close support tickets managed by Eclipse across your servers.
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex items-center bg-[#0B0D12] border border-[#1E2433] rounded-lg p-1 text-xs">
+            <div className="flex items-center bg-[#0B0D12] border border-[#1E2433] rounded-xl p-1 text-xs">
               {(['active', 'closed', 'all'] as const).map((s) => (
                 <button
                   key={s}
                   type="button"
                   onClick={() => setFilterStatus(s)}
-                  className={`px-3 py-1 rounded-md capitalize transition-colors ${
-                    filterStatus === s ? 'bg-indigo-600 text-white font-medium' : 'text-slate-400 hover:text-slate-200'
+                  className={`px-3.5 py-1.5 rounded-lg capitalize transition-colors ${
+                    filterStatus === s ? 'bg-indigo-600 text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {s}
@@ -96,7 +97,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
             <button
               type="button"
               onClick={fetchTickets}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-300 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-xl transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -104,10 +105,10 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-[#1E2433] rounded-lg">
+        <div className="overflow-x-auto border border-[#1E2433] rounded-xl">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#0B0D12] border-b border-[#1E2433] text-slate-400 font-medium">
+              <tr className="bg-[#0B0D12] border-b border-[#1E2433] text-slate-400 font-semibold">
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Ticket ID / Channel</th>
                 <th className="py-3 px-4">Category</th>
@@ -120,16 +121,16 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
             <tbody className="divide-y divide-[#1E2433]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-slate-500">
+                  <td colSpan={7} className="py-12 text-center text-slate-500">
                     {loading ? 'Loading tickets...' : 'No ticket records found.'}
                   </td>
                 </tr>
               ) : (
                 filtered.map((t) => (
                   <tr key={t.ticket_id} className="hover:bg-white/[0.02] transition-colors">
-                    <td className="py-3 px-4 whitespace-nowrap">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
                       <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-medium font-mono ${
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-semibold font-mono ${
                           t.status === 'active'
                             ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30'
                             : 'bg-slate-500/10 text-slate-400 border border-slate-500/30'
@@ -139,35 +140,35 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
                         {t.status.toUpperCase()}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-slate-300 font-semibold">
+                    <td className="py-3.5 px-4 font-mono text-slate-300 font-bold">
                       #{t.ticket_id.slice(-6)}
                     </td>
-                    <td className="py-3 px-4 text-indigo-300 font-medium capitalize">
+                    <td className="py-3.5 px-4 text-indigo-300 font-semibold capitalize">
                       {t.category_id}
                     </td>
-                    <td className="py-3 px-4 font-mono text-slate-400">
+                    <td className="py-3.5 px-4 font-mono text-slate-400">
                       {t.user_id}
                     </td>
-                    <td className="py-3 px-4 text-slate-200 max-w-xs truncate" title={t.reason}>
+                    <td className="py-3.5 px-4 text-slate-200 max-w-xs truncate" title={t.reason}>
                       {t.reason}
                     </td>
-                    <td className="py-3 px-4 font-mono text-slate-400">
+                    <td className="py-3.5 px-4 font-mono text-slate-400">
                       {t.claimed_by ? `Staff <@${t.claimed_by}>` : 'Unclaimed'}
                     </td>
-                    <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                    <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
                       {t.status === 'active' && (
                         <>
                           <button
                             type="button"
                             onClick={() => handleAction(t.ticket_id, 'claim')}
-                            className="px-2.5 py-1 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 rounded transition-colors"
+                            className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 rounded-lg transition-colors font-semibold"
                           >
                             Claim
                           </button>
                           <button
                             type="button"
                             onClick={() => handleAction(t.ticket_id, 'close')}
-                            className="px-2.5 py-1 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded transition-colors"
+                            className="px-3 py-1.5 bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 rounded-lg transition-colors font-semibold"
                           >
                             Close
                           </button>

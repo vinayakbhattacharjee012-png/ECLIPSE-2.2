@@ -11,7 +11,7 @@ export const DEFAULT_PREFIX = 'e.';
 export const tokenize = (s: string) => (s.match(/"[^"]*"|\S+/g) ?? []).map((t) => t.replace(/^"|"$/g, ''));
 /** Matches <@id>, <@!id>, <@&id>, <#id> or a raw snowflake. */
 const ID = /^<?[@#&!]*(\d{17,20})>?$/;
-const NO_TEXT = new Set(['core.eclipse.run', 'ai.workflow.run']); // these take their arguments from slash-only pickers
+const NO_TEXT = new Set<string>(); // All commands supported via prefix
 
 const DEFAULT_SUBS: Record<string, string> = {
   logs: 'panel',
@@ -47,14 +47,34 @@ export function getGuildPrefix(store: { get<T>(ns: string, k: string): T | undef
 export function resolveBase(t: string[]): { base: Base; rest: string[] } | undefined {
   const a = (t[0] ?? '').toLowerCase();
   const b = (t[1] ?? '').toLowerCase();
+  
+  // 1. Check explicit root + name (e.g. "mod ban")
   const sub = catalog.base(a, b);
   if (sub) return { base: sub, rest: t.slice(2) };
+
+  // 2. Check slash/hyphen separated (e.g. "mod/ban" or "mod-ban")
+  if (a.includes('/') || a.includes('-')) {
+    const parts = a.split(/[/_-]/);
+    if (parts.length >= 2) {
+      const splitSub = catalog.base(parts[0], parts[1]);
+      if (splitSub) return { base: splitSub, rest: t.slice(1) };
+    }
+  }
+
+  // 3. Check solo root (e.g. "help")
   const solo = catalog.base(a, a);
   if (solo) return { base: solo, rest: t.slice(1) };
+
+  // 4. Check direct command name matching (e.g. "ban", "kick", "play", "start", "setup", etc.)
+  const byName = catalog.bases.find((base) => base.name === a);
+  if (byName) return { base: byName, rest: t.slice(1) };
+
+  // 5. Check default sub for single token (e.g. "economy" -> "balance")
   if (t.length === 1 && DEFAULT_SUBS[a]) {
     const def = catalog.base(a, DEFAULT_SUBS[a]);
     if (def) return { base: def, rest: [] };
   }
+
   return undefined;
 }
 

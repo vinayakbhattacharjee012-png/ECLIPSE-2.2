@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
-import { SleekSelect } from './components/SleekSelect';
 
 interface Me { configured: boolean; user: { id: string; name: string; avatar: string | null } | null }
 interface G { id: string; name: string; icon: string | null; members: number }
@@ -16,7 +15,7 @@ const api = async (url: string, init?: RequestInit) => {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j;
 };
 const card = darkCard;
-const TABS = [['overview', '🏠 Overview'], ['shield', '🛡️ Shield'], ['giveaways', '🎁 Giveaways'], ['leveling', '📈 Leveling'], ['jail', '⛓️ Jail'], ['quarantine', '🛂 Quarantine']] as const;
+const TABS = [['overview', 'Overview'], ['shield', 'Shield'], ['giveaways', 'Giveaways'], ['leveling', 'Leveling'], ['jail', 'Jail'], ['quarantine', 'Verification']] as const;
 const Icon = ({ g, size = 'w-12 h-12' }: { g: G; size?: string }) => g.icon ? <img src={g.icon} alt="" className={`${size} rounded-xl`} /> : <div className={`${size} rounded-xl bg-indigo-500/30 grid place-items-center font-bold`}>{g.name.slice(0, 1)}</div>;
 
 function Toggle({ label, hint, on, disabled, lock, onChange }: { label: string; hint: string; on: boolean; disabled?: boolean; lock?: string; onChange: (v: boolean) => void }) {
@@ -91,31 +90,33 @@ export function Dashboard() {
       {tab === 'jail' && <Jail gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
       {tab === 'quarantine' && <Quarantine gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} server={s.guild.name} />}
       {tab === 'overview' && <div className="grid gap-4 lg:grid-cols-2">
-        <section className={card}><h2 className="mb-1 font-semibold text-slate-100">☢️ Anti-Nuke</h2>
+        <section className={card}><h2 className="mb-1 font-semibold text-slate-100">Anti-Nuke Protection</h2>
           <Toggle label="Anti-Nuke" hint="Watch for mass deletes, bans, webhooks and bots" on={a.on} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { on: v } })} />
-          <Toggle label="🦁 Beast Mode" hint="First destructive action by anyone not whitelisted is punished" on={a.beast} disabled={!s.rank.owner} lock={ownLock} onChange={(v) => save({ antinuke: { beast: v } })} />
-          <Toggle label="♻️ Recovery" hint="Recreate deleted channels and roles instantly; undo an attacker's bans" on={a.recovery} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { recovery: v } })} />
-          <Toggle label="🔒 Auto-lock" hint="Lock every channel when an attack is caught" on={a.autoLock} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { autoLock: v } })} />
-          <Toggle label="💾 Auto-restore" hint="Restore missing items from the latest backup after an attack" on={a.autoRestore} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { autoRestore: v } })} />
+          <Toggle label="Beast Mode" hint="First destructive action by anyone not whitelisted is punished" on={a.beast} disabled={!s.rank.owner} lock={ownLock} onChange={(v) => save({ antinuke: { beast: v } })} />
+          <Toggle label="Recovery" hint="Recreate deleted channels and roles instantly; undo an attacker's bans" on={a.recovery} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { recovery: v } })} />
+          <Toggle label="Auto-lock" hint="Lock every channel when an attack is caught" on={a.autoLock} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { autoLock: v } })} />
+          <Toggle label="Auto-restore" hint="Restore missing items from the latest backup after an attack" on={a.autoRestore} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { autoRestore: v } })} />
           <div className="flex items-center justify-between gap-4 pt-3"><div><div className="text-sm font-medium text-slate-100">Punishment</div><div className="text-xs text-slate-400">{s.rank.owner ? 'What happens to a caught attacker' : `🔒 ${ownLock}`}</div></div>
-            <SleekSelect ariaLabel="Punishment" value={a.punish} disabled={!s.rank.owner} onChange={(value) => save({ antinuke: { punish: value } })} options={['quarantine', 'strip', 'kick', 'ban'].map((p) => ({ value: p, label: p }))} /></div>
+            <select value={a.punish} disabled={!s.rank.owner} onChange={(e) => save({ antinuke: { punish: e.target.value } })} className="rounded-lg border border-white/[0.08] bg-black/40 px-3 py-1.5 text-sm text-slate-100 disabled:opacity-40">
+              {['quarantine', 'strip', 'kick', 'ban'].map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
           <p className="mt-3 text-xs text-slate-500">{a.whitelisted} whitelisted user/role(s). Manage the whitelist with /antinuke whitelist.</p>
         </section>
-        <section className={card}><h2 className="mb-1 font-semibold text-slate-100">🌊 Anti-Raid & 💾 Backups</h2>
+        <section className={card}><h2 className="mb-1 font-semibold text-slate-100">Anti-Raid & Backups</h2>
           <Toggle label="Anti-Raid" hint="Detect join surges and suspicious new accounts" on={s.antiraid.on} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antiraid: { on: v } })} />
           <div className="flex items-center justify-between gap-4 py-3 border-b border-white/[0.06]"><div><div className="text-sm font-medium text-slate-100">Auto-backup</div><div className="text-xs text-slate-400">{s.backups.snapshots} snapshot(s){s.backups.latest ? ` · latest ${new Date(s.backups.latest).toLocaleString()}` : ''}</div></div>
-            <SleekSelect ariaLabel="Auto-backup frequency" value={String(s.backups.hours)} disabled={!s.rank.security} onChange={(value) => save({ backups: { hours: Number(value) } })} options={[0, 6, 12, 24, 48, 168].map((h) => ({ value: String(h), label: h === 0 ? 'Off' : h === 168 ? 'Weekly' : h === 24 ? 'Daily' : `Every ${h}h` }))} /></div>
-          <Toggle label="📬 Send backups to my DMs" hint="Get every auto-backup file privately" on={s.backups.dmMe} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ backups: { dmMe: v } })} />
+            <select value={s.backups.hours} disabled={!s.rank.security} onChange={(e) => save({ backups: { hours: Number(e.target.value) } })} className="rounded-lg border border-white/[0.08] bg-black/40 px-3 py-1.5 text-sm text-slate-100 disabled:opacity-40">
+              {[0, 6, 12, 24, 48, 168].map((h) => <option key={h} value={h}>{h === 0 ? 'Off' : h === 168 ? 'Weekly' : h === 24 ? 'Daily' : `Every ${h}h`}</option>)}</select></div>
+          <Toggle label="Send backups to my DMs" hint="Get every auto-backup file privately" on={s.backups.dmMe} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ backups: { dmMe: v } })} />
         </section>
-        <section className={card}><h2 className="mb-1 font-semibold text-slate-100">🤖 AutoMod <span className="text-xs font-normal text-slate-400">{pct}/{Object.keys(s.automod).length} rules on</span></h2>
+        <section className={card}><h2 className="mb-1 font-semibold text-slate-100">AutoMod <span className="text-xs font-normal text-slate-400">{pct}/{Object.keys(s.automod).length} rules on</span></h2>
           {Object.entries(s.automod).map(([k, v]) => <Toggle key={k} label={k[0].toUpperCase() + k.slice(1)} hint={`Filter ${k}`} on={v} onChange={(x) => save({ automod: { [k]: x } })} />)}
         </section>
-        <section className={card}><h2 className="mb-3 font-semibold text-slate-100">⚙️ General</h2>
+        <section className={card}><h2 className="mb-3 font-semibold text-slate-100">General Settings</h2>
           <label className="text-sm text-slate-300" htmlFor="pfx">Command prefix</label>
           <div className="mt-1 flex gap-2"><input id="pfx" value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value)} className="w-28 rounded-lg border border-white/[0.08] bg-black/40 px-3 py-1.5 font-mono text-slate-100" />
             <button disabled={prefix === s.prefix} onClick={() => save({ prefix })} className="rounded-lg bg-indigo-500 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">Save</button></div>
           <p className="mt-4 text-sm text-slate-400">{s.counts.autoresponders} auto responder(s) · {s.counts.tags} tag(s)</p>
-          <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-100">🚨 Recent incidents</h3>
+          <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-100">Recent Incidents</h3>
           {s.incidents.length ? <ul className="space-y-2">{s.incidents.map((x, i) => <li key={i} className="text-xs text-slate-400"><span className="text-slate-200">{x.guard}</span> · {new Date(x.ts).toLocaleString()}<br />{x.note}</li>)}</ul> : <p className="text-xs text-slate-500">No incidents. All quiet.</p>}
         </section>
       </div>}
