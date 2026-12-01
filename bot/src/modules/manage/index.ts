@@ -9,12 +9,12 @@ import { accessCfg } from '../access/grants.ts';
 /** Quick actions: button key → the existing moderation command it runs, and what the form asks for. */
 export const ACTIONS = {
   timeout: { label: 'Timeout', emoji: '🔇', root: 'mod', name: 'timeout', style: ButtonStyle.Primary, ask: 'Minutes (default 10)' },
-  untimeout: { label: 'Remove Timeout', emoji: '🔊', root: 'mod', name: 'unmute', style: ButtonStyle.Secondary, ask: '' },
+  untimeout: { label: 'Untimeout', emoji: '🔊', root: 'mod', name: 'unmute', style: ButtonStyle.Secondary, ask: '' },
   warn: { label: 'Warn', emoji: '⚠️', root: 'mod', name: 'warn', style: ButtonStyle.Primary, ask: '' },
   kick: { label: 'Kick', emoji: '👢', root: 'mod', name: 'kick', style: ButtonStyle.Danger, ask: '' },
   ban: { label: 'Ban', emoji: '🔨', root: 'mod', name: 'ban', style: ButtonStyle.Danger, ask: '' },
-  addrole: { label: 'Add Role', emoji: '➕', root: 'role', name: 'add', style: ButtonStyle.Secondary, ask: 'Role ID' },
-  removerole: { label: 'Remove Role', emoji: '➖', root: 'role', name: 'remove', style: ButtonStyle.Secondary, ask: 'Role ID' },
+  addrole: { label: '+ Role', emoji: '🏷️', root: 'role', name: 'add', style: ButtonStyle.Secondary, ask: 'Role ID' },
+  removerole: { label: '− Role', emoji: '🏷️', root: 'role', name: 'remove', style: ButtonStyle.Secondary, ask: 'Role ID' },
 } as const;
 type Key = keyof typeof ACTIONS;
 const isKey = (k: string): k is Key => k in ACTIONS;
@@ -30,11 +30,11 @@ export function argsFor(key: Key, value: string, reason: string): { reason?: str
 const button = (k: Key) => new ButtonBuilder().setCustomId(`manage:act:${k}`).setLabel(ACTIONS[k].label).setEmoji(ACTIONS[k].emoji).setStyle(ACTIONS[k].style);
 /** The panel: quick action buttons, plus a short read-out of who the Keyring lets use these. */
 export function managePanel(d: Pick<Deps, 'store'>, gid: string) {
-  const keys = Object.keys(ACTIONS) as Key[], rowsOf = [keys.slice(0, 3), keys.slice(3, 6), keys.slice(6)];
+  const keys = Object.keys(ACTIONS) as Key[], rowsOf = [['timeout', 'untimeout', 'warn'], ['kick', 'ban'], ['addrole', 'removerole']] as Key[][];
   const keyring = accessCfg(d.store, gid), people = Object.values(keyring).reduce((n, a) => n + a.users.length, 0), roles = Object.values(keyring).reduce((n, a) => n + a.roles.length, 0);
   return panel({
-    title: '🛠️ Manage', badge: 'Pick an action, then enter the member’s ID', icon: 'shield', dividers: true, ephemeral: true,
-    body: [rows([['Quick actions', `${keys.length} buttons`], ['Keyring', `${roles} roles · ${people} people may also use these`]]), '-# Every action runs the same command as its slash version and checks the same permissions.'],
+    title: '🛠️ Manage', badge: 'Pick an action, then enter the member’s ID', icon: 'shield', ephemeral: true,
+    body: [`🔑 **Keyring:** ${roles} roles · ${people} people can also use these`],
     controls: rowsOf.map((r) => new ActionRowBuilder<ButtonBuilder>().addComponents(r.map(button))),
     footer: '🌒 Eclipse · Manage',
   });
