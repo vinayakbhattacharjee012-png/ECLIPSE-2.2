@@ -11,6 +11,11 @@ import { levelOf, wallet } from '../modules/util.ts';
 import { cfgOf as verifyCfg, gateCard, type VerifyCfg } from '../modules/verification/index.ts';
 import { DEFAULT_PAGES, MAX_PAGES, isFlow } from '../modules/verification/scroll.ts';
 
+import { GUARDS, cfgOf as secCfg, saveSec } from '../modules/security/engine.ts';
+import { raidCfg, saveRaid } from '../modules/security/raid.ts';
+import { cfgOf as amCfg, syncNative, type Native } from '../modules/automod.ts';
+import { setGcfg } from '../modules/util.ts';
+
 type D = Pick<Deps, 'store' | 'client'>;
 type R<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
 const fail = (error: string): R<never> => ({ ok: false, error });
@@ -122,4 +127,79 @@ export async function saveQuarantine(d: D, g: Guild, m: GuildMember, b: any, pos
   d.store.set('cfg:verify', g.id, cfg); log(d, g, m, 'web.quarantine', `${cfg.off ? 'off' : 'on'}; role ${mr.name}`);
   if (post) { if (cfg.off) return fail('Turn the system on before posting the verification message.'); await ch.send(gateCard(cfg, g.name)); }
   return { ok: true };
+}
+
+// ── 🛡️ Eclipse Shield: anti-nuke, auto-mod and anti-raid on one page ─────────
+
+export const SHIELD_GUARDS = ['channelDelete', 'roleDelete', 'ban', 'kick', 'webhook'] as const, TIMEOUTS = [5, 15, 60, 1440];
+const LANGUAGE = new Set(['profanity']), FLOOD = new Set(['spam', 'duplicates', 'emoji', 'mentions', 'lines', 'stretch', 'caps', 'zalgo']);
+export function shieldView(d: D, g: Guild, m: GuildMember) {
+  const sec = secCfg(d.store, g.id), am = amCfg(d.store, g.id), raid = raidCfg(d.store, g.id), tier = staffTier(d.store, g, m);
+  const incidents = sec.incidents.map((x) => ({ ts: x.ts, target: x.by, module: x.guard === 'raid' ? 'Anti-Raid' : 'Anti-Nuke', reason: x.guard === 'raid' ? 'Join surge / risky account' : GUARDS[x.guard]?.label ?? x.guard, action: x.note.slice(0, 160) }));
+  const strikes = d.store.entries<any>('cases', `${g.id}:`).map(([, v]) => v).filter((v) => v.type === 'automod').slice(-40).map((v) => {
+    const rule = String(v.reason).replace(/^rule:/, ''); return { ts: v.ts, target: v.userId, module: LANGUAGE.has(rule) ? 'Abusive Language' : FLOOD.has(rule) ? 'Spam Flood' : 'Links & Invites', reason: `AutoMod rule: ${rule}`, action: 'Message deleted · strike added' };
+  });
+  return {
+    rank: { owner: tier === 0, security: tier <= 1 },
+    master: { antinuke: sec.on, automod: !am.off, antiraid: raid.on },
+    thresholds: SHIELD_GUARDS.map((k) => ({ key: k, label: GUARDS[k].label, limit: sec.limits[k].limit, windowSec: sec.limits[k].windowSec })), punish: sec.punish,
+    whitelist: sec.trusted.map((id) => ({ id, name: g.members.cache.get(id)?.displayName ?? g.roles.cache.get(id)?.name ?? g.client.users.cache.get(id)?.username ?? null, role: g.roles.cache.has(id) })),
+    automod: { native: am.native ?? { profanity: false, slurs: false, sexual: false, invites: false }, words: am.words.join(', '), floodOn: am.rules.spam.on, flood: am.rules.spam.limit, mentionsOn: am.rules.mentions.on, mentions: am.rules.mentions.limit, timeoutMin: am.timeoutMin },
+    raid: { joins: raid.joins, windowSec: raid.windowSec },
+    feed: [...incidents, ...strikes].sort((a, b) => b.ts - a.ts).slice(0, 40).map((x) => ({ ...x, targetName: name(g, x.target) })),
+  };
+}
+/** Save one Shield form. Same rank rules as the slash commands: thresholds & punishment owner-only, security switches Owner/Extra Owner, AutoMod Manage Server. */
+export function saveShield(d: D, g: Guild, m: GuildMember, b: any): R {
+  if (!b || typeof b !== 'object') return fail('Bad request.');
+  const tier = staffTier(d.store, g, m), bool = (v: unknown) => typeof v === 'boolean', changed: string[] = [];
+  if (b.master) {
+    const x = b.master;
+    if (('antinuke' in x || 'antiraid' in x) && tier > 1) return fail('Only the Owner and Extra Owners can switch Anti-Nuke or Anti-Raid.');
+    if ('antinuke' in x) { if (!bool(x.antinuke)) return fail('antinuke must be true or false.'); const s = secCfg(d.store, g.id); s.on = x.antinuke; saveSec(d.store, g.id, s); changed.push(`antinuke=${x.antinuke}`); }
+    if ('antiraid' in x) { if (!bool(x.antiraid)) return fail('antiraid must be true or false.'); const r = raidCfg(d.store, g.id); r.on = x.antiraid; saveRaid(d.store, g.id, r); changed.push(`antiraid=${x.antiraid}`); }
+    if ('automod' in x) { if (!bool(x.automod)) return fail('automod must be true or false.'); const a = amCfg(d.store, g.id); a.off = !x.automod; setGcfg(d.store, g.id, 'automod', a); changed.push(`automod=${x.automod}`); }
+  }
+  if (b.thresholds || b.punish) {
+    if (tier !== 0) return fail('Only the server owner can change anti-nuke limits or the punishment.');
+    const s = secCfg(d.store, g.id);
+    for (const [k, v] of Object.entries<any>(b.thresholds ?? {})) {
+      if (!(SHIELD_GUARDS as readonly string[]).includes(k)) return fail(`Unknown guard ${k}.`);
+      const limit = int(v?.limit, 0, 25), win = int(v?.windowSec, 1, 300); if (limit === null || win === null) return fail('Limits must be 0-25 actions within 1-300 seconds.');
+      s.limits[k] = { limit, windowSec: win }; changed.push(`${k}=${limit}/${win}s`);
+    }
+    if (b.punish !== undefined) { if (!['ban', 'kick', 'strip', 'quarantine'].includes(b.punish)) return fail('Punishment must be strip, quarantine, kick or ban.'); s.punish = b.punish; changed.push(`punish=${b.punish}`); }
+    saveSec(d.store, g.id, s);
+  }
+  if (b.automod) {
+    const x = b.automod, a = amCfg(d.store, g.id), n: Native = { ...(a.native ?? { profanity: false, slurs: false, sexual: false, invites: false }) };
+    for (const k of ['profanity', 'slurs', 'sexual', 'invites'] as const) if (x.native && k in x.native) { if (!bool(x.native[k])) return fail(`${k} must be true or false.`); n[k] = x.native[k]; }
+    a.native = n;
+    if ('words' in x) { const w = [...new Set(String(x.words ?? '').split(/[,\n]/).map((s) => s.trim().toLowerCase()).filter(Boolean))]; if (w.length > 1000 || w.some((s) => s.length > 60)) return fail('Up to 1,000 banned words, each at most 60 characters.'); a.words = w; }
+    if ('floodOn' in x) { if (!bool(x.floodOn)) return fail('floodOn must be true or false.'); a.rules.spam.on = x.floodOn; }
+    if ('flood' in x) { const v = int(x.flood, 2, 20); if (v === null) return fail('Messages per window must be 2-20.'); a.rules.spam.limit = v; }
+    if ('mentionsOn' in x) { if (!bool(x.mentionsOn)) return fail('mentionsOn must be true or false.'); a.rules.mentions.on = x.mentionsOn; }
+    if ('mentions' in x) { const v = int(x.mentions, 1, 50); if (v === null) return fail('Mentions per message must be 1-50.'); a.rules.mentions.limit = v; }
+    if ('timeoutMin' in x) { if (!TIMEOUTS.includes(x.timeoutMin)) return fail('Timeout must be 5m, 15m, 1h or 24h.'); a.timeoutMin = x.timeoutMin; }
+    setGcfg(d.store, g.id, 'automod', a); changed.push('automod settings');
+  }
+  if (b.raid) {
+    if (tier > 1) return fail('Only the Owner and Extra Owners can change Anti-Raid.');
+    const j = int(b.raid.joins, 2, 50), w = int(b.raid.windowSec, 5, 120); if (j === null || w === null) return fail('Join surge must be 2-50 joins within 5-120 seconds.');
+    const r = raidCfg(d.store, g.id); r.joins = j; r.windowSec = w; saveRaid(d.store, g.id, r); changed.push(`raid=${j}/${w}s`);
+  }
+  if (!changed.length) return fail('Nothing to change.');
+  log(d, g, m, 'web.shield', changed.join(', ')); return { ok: true };
+}
+export function whitelistEdit(d: D, g: Guild, m: GuildMember, b: any): R {
+  if (staffTier(d.store, g, m) > 1) return fail('Only the Owner and Extra Owners can edit the whitelist.');
+  const id = String(b?.id ?? '').trim(); if (!/^\d{15,22}$/.test(id)) return fail('Paste a user, bot or role ID (15-22 digits).');
+  const s = secCfg(d.store, g.id);
+  if (b?.remove) s.trusted = s.trusted.filter((x) => x !== id); else { if (s.trusted.length >= 100) return fail('The whitelist is full (100 entries).'); s.trusted = [...new Set([...s.trusted, id])]; }
+  saveSec(d.store, g.id, s); log(d, g, m, 'web.shield.whitelist', `${b?.remove ? 'removed' : 'added'} ${id}`); return { ok: true };
+}
+export async function syncShield(d: D, g: Guild, m: GuildMember): Promise<R<{ created: number; updated: number; removed: number }>> {
+  if (!m.permissions.has(P.ManageGuild) && m.id !== g.ownerId) return fail('You need Manage Server to change Discord AutoMod.');
+  const r = await syncNative(g, d.store); if (r.error) return fail(r.error);
+  log(d, g, m, 'web.shield.sync', `${r.created} created, ${r.updated} updated, ${r.removed} removed`); return { ok: true, data: r };
 }

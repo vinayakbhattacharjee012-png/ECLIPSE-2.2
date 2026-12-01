@@ -46,6 +46,7 @@ d('automod', 'automod', 'status', 'Show automod config', { p: 'ManageGuild' });
 d('automod', 'automod', 'escalate', 'Strike counts that trigger timeout/kick/ban', { p: 'ManageGuild', o: 'timeout_at:i!,kick_at:i!,ban_at:i!', ax: axis({ timeout_at: range(1, 10), kick_at: range(2, 15), ban_at: range(3, 20) }) });
 d('automod', 'automod', 'exempt', 'Exempt a channel/role from automod', { p: 'ManageGuild', o: 'channel:c,role:r,remove:b' });
 d('automod', 'automod', 'config', 'Timeout length, notices and allowed link domains', { p: 'ManageGuild', o: 'timeout_minutes:i,notify:b,domain:s,remove:b', ax: axis({ timeout_minutes: [1, 5, 10, 30, 60, 1440], notify: [true, false] }) });
+d('automod', 'automod', 'sync', 'Push presets, banned words and invite/mention blocking into Discord\'s own AutoMod', { p: 'ManageGuild', risk: true, cd: 15000, o: 'profanity:b,slurs:b,sexual:b,invites:b' });
 d('automod', 'automod', 'strikes', 'Show a user’s strikes', { p: 'ModerateMembers', o: 'user:u!' });
 d('automod', 'automod', 'clearstrikes', 'Clear a user’s strikes', { p: 'ModerateMembers', risk: true, o: 'user:u!' });
 d('automod', 'automod', 'wordadd', 'Add a profanity word', { p: 'ManageGuild', o: 'word:s!' });

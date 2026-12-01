@@ -110,6 +110,10 @@ export function registerDashboard(app: Express) {
   route('get', '/jail', ({ d, g }) => mod.jailList(d, g));
   route('post', '/jail', ({ d, g, m }, req) => mod.jailUser(d, g, m, req.body));
   route('post', '/jail/:uid/release', ({ d, g, m }, req) => mod.unjailUser(d, g, m, String(req.params.uid)));
+  route('get', '/shield', ({ d, g, m }) => mod.shieldView(d, g, m));
+  route('put', '/shield', ({ d, g, m }, req) => mod.saveShield(d, g, m, req.body));
+  route('post', '/shield/whitelist', ({ d, g, m }, req) => mod.whitelistEdit(d, g, m, req.body));
+  route('post', '/shield/sync', ({ d, g, m }) => mod.syncShield(d, g, m));
   route('get', '/quarantine', ({ d, g }) => mod.quarantineView(d, g));
   route('put', '/quarantine', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, false));
   route('post', '/quarantine/post', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, true));

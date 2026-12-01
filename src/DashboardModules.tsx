@@ -235,3 +235,81 @@ export function Quarantine({ gid, api, meta, onError, server }: P & { server?: s
     </div>
   );
 }
+
+// ── 🛡️ Eclipse Shield: anti-nuke, auto-mod, anti-raid ─────────────────────────
+const MODULE_TONE: Record<string, string> = { 'Anti-Nuke': 'text-red-300 border-red-500/30', 'Anti-Raid': 'text-amber-300 border-amber-500/30', 'Abusive Language': 'text-fuchsia-300 border-fuchsia-500/30', 'Spam Flood': 'text-sky-300 border-sky-500/30', 'Links & Invites': 'text-indigo-300 border-indigo-500/30' };
+function Switch({ on, label, disabled, onChange }: { on: boolean; label: string; disabled?: boolean; onChange: (v: boolean) => void }) {
+  return <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={() => onChange(!on)} className={`relative h-6 w-11 shrink-0 rounded-full disabled:opacity-40 ${on ? 'bg-emerald-500' : 'bg-white/15'}`}><span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} /></button>;
+}
+export function Shield({ gid, api, onError }: P) {
+  const [v, setV] = useState<any>(null), [wl, setWl] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
+  const load = () => api(`/api/dash/guild/${gid}/shield`).then(setV).catch((e) => onError(e.message));
+  useEffect(() => { void load(); }, [gid]);
+  const run = async (fn: () => Promise<any>, ok?: string) => { setBusy(true); onError(''); setMsg(''); try { const r = await fn(); await load(); if (ok) setMsg(typeof ok === 'string' ? ok : ''); return r; } catch (x) { onError((x as Error).message); } finally { setBusy(false); } };
+  const put = (body: any, ok = '✅ Saved.') => run(() => api(`/api/dash/guild/${gid}/shield`, { method: 'PUT', body: JSON.stringify(body) }), ok);
+  if (!v) return <p className="text-sm text-slate-500">Loading…</p>;
+  const a = v.automod, set = (patch: any) => setV({ ...v, automod: { ...a, ...patch } }), ownerLock = !v.rank.owner, secLock = !v.rank.security;
+  return (
+    <div className="space-y-5">
+      <section className={`${card} grid gap-3 sm:grid-cols-3`} aria-label="Master defense switches">
+        {([['antinuke', '☢️ Anti-Nuke Engine', 'Mass deletes, bans, webhooks, bots', secLock], ['automod', '🤖 Auto-Mod Filter', 'Spam, slurs, banned words, links', false], ['antiraid', '🌊 Anti-Raid Lockdown', 'Join surges & suspicious accounts', secLock]] as const).map(([k, l, h, lock]) => (
+          <div key={k} className="flex items-center justify-between gap-3 rounded-xl border border-[#1E2433] bg-[#0B0D12] px-4 py-3">
+            <div><div className="text-sm font-semibold text-slate-100">{l}</div><div className="text-[11px] text-slate-500">{lock ? '🔒 Owner or Extra Owner only' : h}</div></div>
+            <Switch on={v.master[k]} label={l} disabled={busy || lock} onChange={(x) => put({ master: { [k]: x } })} />
+          </div>))}
+      </section>
+      {msg && <p role="status" className="text-sm text-emerald-400">{msg}</p>}
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section className={`${card} space-y-4`}>
+          <h2 className="font-semibold text-slate-100">☢️ Anti-Nuke limits</h2>
+          <table className="w-full"><thead><tr><th className={th}>Action</th><th className={th}>Max actions</th><th className={th}>Within (s)</th></tr></thead>
+            <tbody>{v.thresholds.map((t: any, k: number) => (
+              <tr key={t.key} className="border-t border-[#1E2433]/60"><td className={td}>{t.label}</td>
+                <td className="px-3 py-1.5"><input type="number" min={0} max={25} disabled={ownerLock} aria-label={`${t.label} max actions`} className={`${input} w-20 font-mono`} value={t.limit} onChange={(e) => setV({ ...v, thresholds: v.thresholds.map((x: any, j: number) => (j === k ? { ...x, limit: Math.trunc(Number(e.target.value)) } : x)) })} /></td>
+                <td className="px-3 py-1.5"><input type="number" min={1} max={300} disabled={ownerLock} aria-label={`${t.label} window seconds`} className={`${input} w-20 font-mono`} value={t.windowSec} onChange={(e) => setV({ ...v, thresholds: v.thresholds.map((x: any, j: number) => (j === k ? { ...x, windowSec: Math.trunc(Number(e.target.value)) } : x)) })} /></td></tr>))}</tbody></table>
+          <Field label="Punishment for a caught attacker"><select className={input} disabled={ownerLock} value={v.punish} onChange={(e) => setV({ ...v, punish: e.target.value })}>
+            <option value="strip">Strip all dangerous roles</option><option value="quarantine">Quarantine user</option><option value="kick">Kick executor</option><option value="ban">Ban executor</option></select></Field>
+          <button className={btn} disabled={busy || ownerLock} onClick={() => put({ thresholds: Object.fromEntries(v.thresholds.map((t: any) => [t.key, { limit: t.limit, windowSec: t.windowSec }])), punish: v.punish })}>{ownerLock ? '🔒 Server owner only' : 'Save limits'}</button>
+          <div className="border-t border-[#1E2433] pt-4">
+            <h3 className="mb-2 text-sm font-semibold text-slate-100">🤝 Trusted whitelist <span className="font-normal text-slate-500">· bypasses anti-nuke</span></h3>
+            <ul className="mb-3 space-y-1.5">{v.whitelist.length ? v.whitelist.map((w: any) => (
+              <li key={w.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm"><span>{w.role ? '🎭' : '👤'} {w.name ?? 'Unknown'} <span className="font-mono text-xs text-slate-500">{w.id}</span></span>
+                <button className={ghost} disabled={busy || secLock} onClick={() => run(() => api(`/api/dash/guild/${gid}/shield/whitelist`, { method: 'POST', body: JSON.stringify({ id: w.id, remove: true }) }), 'Removed from the whitelist.')}>Remove</button></li>)) : <li className="text-sm text-slate-500">Nobody yet. The owner and Extra Owners are always trusted.</li>}</ul>
+            <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(() => api(`/api/dash/guild/${gid}/shield/whitelist`, { method: 'POST', body: JSON.stringify({ id: wl.trim() }) }), 'Added to the whitelist.').then(() => setWl('')); }}>
+              <input className={`${input} font-mono`} inputMode="numeric" placeholder="User, bot or role ID" aria-label="ID to whitelist" value={wl} onChange={(e) => setWl(e.target.value)} disabled={secLock} />
+              <button className={btn} disabled={busy || secLock || !/^\d{15,22}$/.test(wl.trim())}>Add</button></form>
+          </div>
+        </section>
+        <section className={`${card} space-y-4`}>
+          <h2 className="font-semibold text-slate-100">🤖 Auto-Mod: spam & abusive language</h2>
+          <fieldset><legend className="mb-2 text-xs font-medium text-slate-400">Discord native presets (blocked before the message posts)</legend>
+            <div className="grid gap-2 sm:grid-cols-3">{([['slurs', 'Insults & Slurs'], ['profanity', 'Severe Profanity'], ['sexual', 'Sexual Content']] as const).map(([k, l]) => (
+              <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm text-slate-200"><input type="checkbox" className="accent-[#6366F1]" checked={a.native[k]} onChange={(e) => set({ native: { ...a.native, [k]: e.target.checked } })} />{l}</label>))}</div></fieldset>
+          <Field label="Banned words & phrases" hint={`Comma-separated, up to 1,000. Use * as a wildcard. ${a.words ? a.words.split(',').filter((x: string) => x.trim()).length : 0} / 1000`}>
+            <textarea className={`${input} font-mono`} rows={3} placeholder="word1, bad phrase, slur*" value={a.words} onChange={(e) => set({ words: e.target.value })} /></Field>
+          <label className="flex items-center justify-between gap-3 text-sm text-slate-200">🔗 Block invites & phishing links (discord.gg/*, fake nitro)<Switch on={a.native.invites} label="Block invites and phishing links" onChange={(x) => set({ native: { ...a.native, invites: x } })} /></label>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <Field label="Flood: msgs / 5s"><div className="flex items-center gap-2"><Switch on={a.floodOn} label="Flood filter" onChange={(x) => set({ floodOn: x })} /><input type="number" min={2} max={20} className={`${input} font-mono`} aria-label="Messages per 5 seconds" value={a.flood} onChange={(e) => set({ flood: Math.trunc(Number(e.target.value)) })} /></div></Field>
+            <Field label="Mentions / message"><div className="flex items-center gap-2"><Switch on={a.mentionsOn} label="Mention filter" onChange={(x) => set({ mentionsOn: x })} /><input type="number" min={1} max={50} className={`${input} font-mono`} aria-label="Mentions per message" value={a.mentions} onChange={(e) => set({ mentions: Math.trunc(Number(e.target.value)) })} /></div></Field>
+            <Field label="Timeout"><select className={input} value={a.timeoutMin} onChange={(e) => set({ timeoutMin: Number(e.target.value) })}><option value={5}>5m</option><option value={15}>15m</option><option value={60}>1h</option><option value={1440}>24h</option></select></Field>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button className={btn} disabled={busy} onClick={() => put({ automod: { native: a.native, words: a.words, floodOn: a.floodOn, flood: a.flood, mentionsOn: a.mentionsOn, mentions: a.mentions, timeoutMin: a.timeoutMin } })}>Save</button>
+            <button className={ghost} disabled={busy} onClick={async () => { const r = await run(async () => { await api(`/api/dash/guild/${gid}/shield`, { method: 'PUT', body: JSON.stringify({ automod: { native: a.native, words: a.words, floodOn: a.floodOn, flood: a.flood, mentionsOn: a.mentionsOn, mentions: a.mentions, timeoutMin: a.timeoutMin } }) }); return api(`/api/dash/guild/${gid}/shield/sync`, { method: 'POST' }); }); if (r) setMsg(`🔄 Synced to Discord AutoMod: ${r.created} created, ${r.updated} updated, ${r.removed} removed.`); }}>🔄 Save & sync to Discord AutoMod</button>
+          </div>
+          <p className="text-[11px] text-slate-500">Staff with Manage Messages are never filtered. Native rules need Eclipse to have Manage Server.</p>
+        </section>
+      </div>
+      <section className={card}>
+        <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold text-slate-100">🚨 Live incident feed</h2><button className={ghost} disabled={busy} onClick={() => void load()}>Refresh</button></div>
+        {!v.feed.length ? <p className="text-sm text-slate-500">No incidents yet. All quiet.</p> : (
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead className="border-b border-[#1E2433]"><tr><th className={th}>Time</th><th className={th}>Offender</th><th className={th}>Module</th><th className={th}>Trigger</th><th className={th}>Action taken</th></tr></thead>
+            <tbody>{v.feed.map((x: any, k: number) => (
+              <tr key={k} className="border-b border-[#1E2433]/60 align-top"><td className={`${td} whitespace-nowrap font-mono text-xs`}>{new Date(x.ts).toLocaleString()}</td>
+                <td className={td}>{x.targetName}<div className="font-mono text-[10px] text-slate-500">{x.target}</div></td>
+                <td className={td}><span className={`rounded-full border px-2 py-0.5 text-[11px] ${MODULE_TONE[x.module] ?? 'text-slate-300 border-[#1E2433]'}`}>{x.module}</span></td>
+                <td className={`${td} text-xs`}>{x.reason}</td><td className={`${td} text-xs text-slate-400`}>{x.action}</td></tr>))}</tbody></table></div>)}
+      </section>
+    </div>
+  );
+}

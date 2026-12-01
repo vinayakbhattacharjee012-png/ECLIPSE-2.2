@@ -1,10 +1,14 @@
-import { PermissionFlagsBits as P, type Message } from 'discord.js';
+import { AutoModerationActionType as AT, AutoModerationRuleEventType, AutoModerationRuleKeywordPresetType as KP, AutoModerationRuleTriggerType as TT, PermissionFlagsBits as P, type Guild, type Message } from 'discord.js';
+import { resolveLogChannelId } from '../core/audit.ts';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { bar } from '../ui/theme.ts';
 import { addCase, card, gcfg, setGcfg, userCases } from './util.ts';
 
 export type Rule = 'links' | 'lines' | 'stretch' | 'spam' | 'duplicates' | 'mentions' | 'invites' | 'caps' | 'zalgo' | 'emoji' | 'profanity';
-export interface AmCfg { rules: Record<string, { on: boolean; limit: number; action: string }>; words: string[]; esc: { timeout: number; kick: number; ban: number }; exemptChannels: string[]; exemptRoles: string[]; allow: string[]; timeoutMin: number; notify: boolean }
+export interface AmCfg { rules: Record<string, { on: boolean; limit: number; action: string }>; words: string[]; esc: { timeout: number; kick: number; ban: number }; exemptChannels: string[]; exemptRoles: string[]; allow: string[]; timeoutMin: number; notify: boolean;
+  /** off = master switch for the whole filter; native = what is pushed into Discord's own AutoMod. */
+  off?: boolean; native?: Native }
+export interface Native { profanity: boolean; slurs: boolean; sexual: boolean; invites: boolean }
 export const DEFAULTS: AmCfg = {
   rules: { spam: { on: false, limit: 5, action: 'timeout' }, duplicates: { on: false, limit: 3, action: 'delete' }, mentions: { on: false, limit: 5, action: 'timeout' }, invites: { on: false, limit: 1, action: 'delete' },
     caps: { on: false, limit: 70, action: 'delete' }, zalgo: { on: false, limit: 6, action: 'delete' }, emoji: { on: false, limit: 10, action: 'delete' }, profanity: { on: false, limit: 1, action: 'delete' },
@@ -76,19 +80,59 @@ export const H: Record<string, Handler> = {
     if (dom) cfg.allow = c.a.remove ? cfg.allow.filter((x) => x !== dom) : [...new Set([...cfg.allow, dom])].slice(0, 100);
     setGcfg(c.store, c.guild.id, 'automod', cfg); return `✅ Updated: timeout ${cfg.timeoutMin}m, notify ${cfg.notify ? 'on' : 'off'}, ${cfg.allow.length} allowed domain(s).`;
   },
+  async sync(c) {
+    const cfg = cfgOf(c.store, c.guild.id), n = cfg.native ?? { profanity: false, slurs: false, sexual: false, invites: false };
+    for (const k of ['profanity', 'slurs', 'sexual', 'invites'] as const) if (c.a[k] !== undefined) n[k] = !!c.a[k];
+    cfg.native = n; setGcfg(c.store, c.guild.id, 'automod', cfg);
+    const r = await syncNative(c.guild, c.store); if (r.error) return `⚠️ ${r.error}`;
+    return `✅ Discord AutoMod synced: ${r.created} created, ${r.updated} updated, ${r.removed} removed. Presets: ${['profanity', 'slurs', 'sexual'].filter((k) => (n as any)[k]).join(', ') || 'none'} · invite blocker ${n.invites ? 'on' : 'off'} · ${cfg.words.length} banned words.`;
+  },
   async strikes(c) { return `${c.a.user} has **${userCases(c.store, c.guild.id, c.a.user.id).filter((x) => x.type === 'automod').length}** automod strikes.`; },
   async clearstrikes(c) {
     let n = 0; for (const [k, v] of c.store.entries<any>('cases', `${c.guild.id}:`)) if (v.userId === c.a.user.id && v.type === 'automod') { v.type = 'automod-cleared'; c.store.set('cases', k, v); n++; }
     return `✅ Cleared ${n} strikes.`;
   },
-  async wordadd(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.words = [...new Set([...cfg.words, String(c.a.word).toLowerCase().slice(0, 40)])].slice(0, 500); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Added.'; },
+  async wordadd(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.words = [...new Set([...cfg.words, String(c.a.word).toLowerCase().slice(0, 40)])].slice(0, 1000); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Added.'; },
   async wordremove(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.words = cfg.words.filter((w) => w !== String(c.a.word).toLowerCase()); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Removed.'; },
 };
+
+// ── Native Discord AutoMod: blocks before the message is posted, so it costs the bot nothing ──
+export const NATIVE_PREFIX = 'Eclipse Shield · ';
+const INVITE_RX = ['(discord\\.gg|discord(app)?\\.com/invite)/[a-zA-Z0-9-]+', '(dlscord|discorcl|disc0rd|discordnitro|steamcommunnity)\\.[a-z]{2,}', 'free[ -]?nitro'];
+export interface NativeRule { name: string; triggerType: TT; triggerMetadata: any; actions: any[] }
+/** The native rules Eclipse wants in a guild. Pure, so it is unit-tested. An empty list means "remove ours". */
+export function nativePlan(cfg: AmCfg, logChannel?: string): NativeRule[] {
+  if (cfg.off) return [];
+  const n = cfg.native ?? { profanity: false, slurs: false, sexual: false, invites: false }, alert = logChannel ? [{ type: AT.SendAlertMessage, metadata: { channel: logChannel } }] : [];
+  const block = (msg: string) => ({ type: AT.BlockMessage, metadata: { customMessage: msg.slice(0, 150) } }), out: NativeRule[] = [];
+  const presets = [n.profanity && KP.Profanity, n.slurs && KP.Slurs, n.sexual && KP.SexualContent].filter(Boolean) as KP[];
+  if (presets.length) out.push({ name: `${NATIVE_PREFIX}Language presets`, triggerType: TT.KeywordPreset, triggerMetadata: { presets }, actions: [block('Eclipse Shield blocked this message for harmful language.'), ...alert] });
+  const words = [...new Set(cfg.words.map((w) => w.trim().toLowerCase()).filter((w) => w && w.length <= 60))].slice(0, 1000);
+  if (words.length || n.invites) out.push({ name: `${NATIVE_PREFIX}Banned words & links`, triggerType: TT.Keyword, triggerMetadata: { keywordFilter: words, regexPatterns: n.invites ? INVITE_RX : [] }, actions: [block('Eclipse Shield blocked a banned word or link.'), ...alert] });
+  if (cfg.rules.mentions?.on) out.push({ name: `${NATIVE_PREFIX}Mention spam`, triggerType: TT.MentionSpam, triggerMetadata: { mentionTotalLimit: Math.min(50, Math.max(1, cfg.rules.mentions.limit)), mentionRaidProtectionEnabled: true },
+    actions: [block('Too many mentions.'), { type: AT.Timeout, metadata: { durationSeconds: Math.min(2_419_200, cfg.timeoutMin * 60) } }, ...alert] });
+  return out;
+}
+/** Create, update or remove Eclipse's native rules so Discord matches the plan. Rules made by other bots or by hand are never touched. */
+export async function syncNative(guild: Guild, store: Deps['store']): Promise<{ created: number; updated: number; removed: number; error?: string }> {
+  if (!guild.members.me?.permissions.has(P.ManageGuild)) return { created: 0, updated: 0, removed: 0, error: 'I need the Manage Server permission to manage Discord AutoMod.' };
+  const cfg = cfgOf(store, guild.id), plan = nativePlan(cfg, resolveLogChannelId(store, guild.id, 'security') ?? undefined), r = { created: 0, updated: 0, removed: 0 };
+  const exempt = { exemptRoles: cfg.exemptRoles.slice(0, 20), exemptChannels: cfg.exemptChannels.slice(0, 50) };
+  try {
+    const mine = [...(await guild.autoModerationRules.fetch()).values()].filter((x) => x.name.startsWith(NATIVE_PREFIX) && x.creatorId === guild.client.user?.id);
+    for (const want of plan) {
+      const have = mine.find((x) => x.name === want.name), data = { ...want, ...exempt, eventType: AutoModerationRuleEventType.MessageSend, enabled: true, reason: 'Eclipse Shield sync' };
+      if (have) { await have.edit(data); r.updated++; } else { await guild.autoModerationRules.create(data); r.created++; }
+    }
+    for (const x of mine) if (!plan.some((w) => w.name === x.name)) { await x.delete('Eclipse Shield sync'); r.removed++; }
+    return r;
+  } catch (e) { return { ...r, error: `Discord refused: ${String((e as Error).message).slice(0, 160)}` }; }
+}
 
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
     if (!m.inGuild() || m.author.bot || !m.member || m.member.permissions.has(P.ManageMessages)) return; // staff are exempt
-    const cfg = cfgOf(d.store, m.guildId); if (!Object.values(cfg.rules).some((r) => r.on)) return;
+    const cfg = cfgOf(d.store, m.guildId); if (cfg.off || !Object.values(cfg.rules).some((r) => r.on)) return;
     if (cfg.exemptChannels.includes(m.channelId) || m.member.roles.cache.some((r) => cfg.exemptRoles.includes(r.id))) return;
     if (d.store.get<any>('cfg:security', m.guildId)?.trusted?.includes(m.author.id)) return;
     const key = `${m.guildId}:${m.author.id}`, h = (hist.get(key) ?? []).filter((x) => Date.now() - x.t < 30_000);
