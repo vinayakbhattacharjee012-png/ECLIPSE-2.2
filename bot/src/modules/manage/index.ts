@@ -5,6 +5,8 @@ import { refuse } from '../../core/guard.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { accessCfg } from '../access/grants.ts';
+import { assign } from '../staff/index.ts';
+import { staffCfg, staffTier, TIER_NAMES, type Slot } from '../staff/tiers.ts';
 
 /** Quick actions: button key → the existing moderation command it runs, and what the form asks for. */
 export const ACTIONS = {
@@ -13,8 +15,8 @@ export const ACTIONS = {
   warn: { label: 'Warn', emoji: '⚠️', root: 'mod', name: 'warn', style: ButtonStyle.Primary, ask: '' },
   kick: { label: 'Kick', emoji: '👢', root: 'mod', name: 'kick', style: ButtonStyle.Danger, ask: '' },
   ban: { label: 'Ban', emoji: '🔨', root: 'mod', name: 'ban', style: ButtonStyle.Danger, ask: '' },
-  addrole: { label: '+ Role', emoji: '🏷️', root: 'role', name: 'add', style: ButtonStyle.Secondary, ask: 'Role ID' },
-  removerole: { label: '− Role', emoji: '🏷️', root: 'role', name: 'remove', style: ButtonStyle.Secondary, ask: 'Role ID' },
+  addrole: { label: '+ Role', emoji: '', root: 'role', name: 'add', style: ButtonStyle.Secondary, ask: 'Role ID' },
+  removerole: { label: '− Role', emoji: '', root: 'role', name: 'remove', style: ButtonStyle.Secondary, ask: 'Role ID' },
 } as const;
 type Key = keyof typeof ACTIONS;
 const isKey = (k: string): k is Key => k in ACTIONS;
@@ -27,13 +29,16 @@ export function argsFor(key: Key, value: string, reason: string): { reason?: str
   return out;
 }
 
-const button = (k: Key, userId: string) => new ButtonBuilder().setCustomId(`manage:act:${k}:${userId}`).setLabel(ACTIONS[k].label).setEmoji(ACTIONS[k].emoji).setStyle(ACTIONS[k].style);
+const button = (k: Key, userId: string) => { const b = new ButtonBuilder().setCustomId(`manage:act:${k}:${userId}`).setLabel(ACTIONS[k].label).setStyle(ACTIONS[k].style); return ACTIONS[k].emoji ? b.setEmoji(ACTIONS[k].emoji) : b; };
+/** Staff tiers the panel can grant. Discord has no black button colour, so these use the darkest one (grey) and no emoji. */
+export const STAFF = { ext: { label: 'Extra Owner', slot: '1' }, trusted: { label: 'Trusted Mod', slot: '2' } } as const;
 /** The panel. Pick a member from the dropdown (scrolls, no IDs to type); the action buttons then apply to that member. */
 export function managePanel(d: Pick<Deps, 'store'>, gid: string, userId?: string) {
   const keys = Object.keys(ACTIONS) as Key[], rowsOf = [['timeout', 'untimeout', 'warn'], ['kick', 'ban'], ['addrole', 'removerole']] as Key[][];
   const keyring = accessCfg(d.store, gid), people = Object.values(keyring).reduce((n, a) => n + a.users.length, 0), roles = Object.values(keyring).reduce((n, a) => n + a.roles.length, 0);
   const pick = new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder().setCustomId('manage:pick').setPlaceholder('👤 Choose a member…').setMinValues(1).setMaxValues(1));
-  const buttons = userId ? rowsOf.map((r) => new ActionRowBuilder<ButtonBuilder>().addComponents(r.map((k) => button(k, userId)))) : [];
+  const buttons = userId ? [...rowsOf.map((r) => new ActionRowBuilder<ButtonBuilder>().addComponents(r.map((k) => button(k, userId)))),
+    new ActionRowBuilder<ButtonBuilder>().addComponents(Object.values(STAFF).map((s) => new ButtonBuilder().setCustomId(`manage:staff:${s.slot}:${userId}`).setLabel(s.label).setStyle(ButtonStyle.Secondary)))] : [];
   return panel({
     title: '🛠️ Manage', badge: userId ? `Target: <@${userId}>` : 'Pick a member to manage', icon: 'shield', ephemeral: true,
     body: [userId ? `🔑 **Keyring:** ${roles} roles · ${people} people can also use these` : `🔑 **Keyring:** ${roles} roles · ${people} people can also use these\n-# Pick a member from the list above.`],
@@ -48,6 +53,15 @@ export const H: Record<string, Handler> = {
 
 export const component: Module['component'] = async (i, d) => {
   const [, kind, key, uid] = i.customId.split(':');
+  if (kind === 'staff' && i.isButton() && /^\d{15,22}$/.test(uid ?? '') && (key === '1' || key === '2')) {
+    const slot = key as Slot, cfg = staffCfg(d.store, i.guildId!), on = cfg[slot].u.includes(uid);
+    const users = on ? cfg[slot].u.filter((x) => x !== uid) : [...cfg[slot].u, uid];
+    const next = assign(cfg, staffTier(d.store, i.guild as any, i.member as any), slot, users, cfg[slot].r, { ownerId: i.guild!.ownerId, everyoneId: i.guildId!, botIds: [i.client.user!.id] });
+    if (typeof next === 'string') return void refuse(i, `⚠️ ${next}`);
+    d.store.set('cfg:staff', i.guildId!, next);
+    await i.update(edit(managePanel(d, i.guildId!, uid)));
+    return void (await i.followUp({ content: `${on ? 'Removed' : 'Added'} <@${uid}> ${on ? 'from' : 'as'} **${TIER_NAMES[Number(slot)]}**.`, flags: 64, allowedMentions: { users: [uid] } }).catch(() => {}));
+  }
   if (kind === 'pick' && i.isUserSelectMenu()) return void (await i.update(edit(managePanel(d, i.guildId!, i.values[0]))));
   if (kind === 'act' && i.isButton() && isKey(key) && /^\d{15,22}$/.test(uid ?? '')) {
     const a = ACTIONS[key], fields = [a.ask ? new LabelBuilder().setLabel(a.ask).setTextInputComponent(new TextInputBuilder().setCustomId('value').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(40)) : null,

@@ -23,3 +23,15 @@ test('panel: member dropdown first; after a pick, every action is bound to that 
   const json = JSON.stringify(p.components.map((c: any) => c.toJSON()));
   for (const k of Object.keys(ACTIONS)) assert.ok(json.includes(`manage:act:${k}:${uid}`), k);
 });
+
+import { assign as assignStaff } from '../src/modules/staff/index.ts';
+import { emptyStaff } from '../src/modules/staff/tiers.ts';
+import { STAFF } from '../src/modules/manage/index.ts';
+test('staff buttons: owner can add Extra Owners, Extra Owners cannot; bots and the owner are refused', () => {
+  const o = { ownerId: 'own', everyoneId: 'g', botIds: ['bot'] };
+  assert.deepEqual(assignStaff(emptyStaff(), 0, STAFF.ext.slot, ['u1'], [], o) !== 'string' && (assignStaff(emptyStaff(), 0, STAFF.ext.slot, ['u1'], [], o) as any)['1'].u, ['u1']);
+  assert.match(assignStaff(emptyStaff(), 1, '1', ['u1'], [], o) as string, /Server Owner/);
+  assert.match(assignStaff(emptyStaff(), 0, '1', ['bot'], [], o) as string, /Bots/);
+  assert.match(assignStaff(emptyStaff(), 0, '2', ['own'], [], o) as string, /Server Owner/);
+  assert.deepEqual(Object.values(STAFF).map((s) => s.slot), ['1', '2']);
+});
