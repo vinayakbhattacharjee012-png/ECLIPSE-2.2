@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { SleekSelect } from './components/SleekSelect';
 
 export const card = 'rounded-2xl border border-[#1E2433] bg-[#121620] p-5';
 const input = 'w-full rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#6366F1]';
@@ -13,9 +14,9 @@ interface P { gid: string; api: Api; meta: Meta | null; onError: (e: string) => 
 const left = (end: number, now: number) => { let s = Math.max(0, Math.floor((end - now) / 1000)); const d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600); s %= 3600; const m = Math.floor(s / 60); return end <= now ? 'ending…' : `${d ? `${d}d ` : ''}${h}h ${String(m).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; };
 function useNow() { const [n, setN] = useState(Date.now()); useEffect(() => { const t = setInterval(() => setN(Date.now()), 1000); return () => clearInterval(t); }, []); return n; }
 const RoleSelect = ({ meta, value, onChange, label, empty = 'Choose a role' }: { meta: Meta | null; value: string; onChange: (v: string) => void; label: string; empty?: string }) => (
-  <select aria-label={label} className={input} value={value} onChange={(e) => onChange(e.target.value)}><option value="">{empty}</option>{meta?.roles.filter((r) => !r.dangerous).map((r) => <option key={r.id} value={r.id}>@{r.name}</option>)}</select>);
+  <SleekSelect ariaLabel={label} value={value} onChange={onChange} placeholder={empty} options={(meta?.roles ?? []).filter((r) => !r.dangerous).map((r) => ({ value: r.id, label: `@${r.name}` }))} />);
 const ChannelSelect = ({ meta, value, onChange }: { meta: Meta | null; value: string; onChange: (v: string) => void }) => (
-  <select aria-label="Channel" className={input} value={value} onChange={(e) => onChange(e.target.value)}><option value="">Choose a channel</option>{meta?.channels.map((c) => <option key={c.id} value={c.id}>#{c.name}</option>)}</select>);
+  <SleekSelect ariaLabel="Channel" value={value} onChange={onChange} placeholder="Choose a channel" options={(meta?.channels ?? []).map((c) => ({ value: c.id, label: `#${c.name}` }))} />);
 const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => (<label className="block"><span className="mb-1 block text-xs font-medium text-slate-400">{label}</span>{children}{hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}</label>);
 
 // ── 🎁 Giveaways ──────────────────────────────────────────────────────────────
@@ -88,7 +89,7 @@ export function Leveling({ gid, api, meta, onError }: P) {
       <section className={`${card} lg:col-span-3`}>
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2"><h2 className="font-semibold text-slate-100">🏆 Top members</h2>
           <div className="flex gap-2"><input className={`${input} w-40`} placeholder="Search…" aria-label="Search members" value={q} onChange={(e) => setQ(e.target.value)} />
-            <select className={`${input} w-28`} aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value as any)}><option value="xp">By XP</option><option value="name">By name</option></select></div></div>
+            <SleekSelect className="w-28" ariaLabel="Sort by" value={sort} onChange={(value) => setSort(value as 'xp' | 'name')} options={[{ value: 'xp', label: 'By XP' }, { value: 'name', label: 'By name' }]} /></div></div>
         {!rows.length ? <p className="text-sm text-slate-500">Nobody has XP yet.</p> : (
           <div className="max-h-[520px] overflow-auto"><table className="w-full"><thead className="sticky top-0 bg-[#121620]"><tr><th className={th}>#</th><th className={th}>Member</th><th className={th}>Level</th><th className={th}>XP</th></tr></thead>
             <tbody>{rows.map((r: any) => <tr key={r.id} className="border-t border-[#1E2433]/60"><td className={`${td} font-mono text-slate-500`}>{r.rank}</td><td className={td}>{r.name}</td><td className={`${td} font-mono text-[#A5B4FC]`}>{r.level}</td><td className={`${td} font-mono`}>{r.xp.toLocaleString()}</td></tr>)}</tbody></table></div>)}
@@ -267,8 +268,7 @@ export function Shield({ gid, api, onError }: P) {
               <tr key={t.key} className="border-t border-[#1E2433]/60"><td className={td}>{t.label}</td>
                 <td className="px-3 py-1.5"><input type="number" min={0} max={25} disabled={ownerLock} aria-label={`${t.label} max actions`} className={`${input} w-20 font-mono`} value={t.limit} onChange={(e) => setV({ ...v, thresholds: v.thresholds.map((x: any, j: number) => (j === k ? { ...x, limit: Math.trunc(Number(e.target.value)) } : x)) })} /></td>
                 <td className="px-3 py-1.5"><input type="number" min={1} max={300} disabled={ownerLock} aria-label={`${t.label} window seconds`} className={`${input} w-20 font-mono`} value={t.windowSec} onChange={(e) => setV({ ...v, thresholds: v.thresholds.map((x: any, j: number) => (j === k ? { ...x, windowSec: Math.trunc(Number(e.target.value)) } : x)) })} /></td></tr>))}</tbody></table>
-          <Field label="Punishment for a caught attacker"><select className={input} disabled={ownerLock} value={v.punish} onChange={(e) => setV({ ...v, punish: e.target.value })}>
-            <option value="strip">Strip all dangerous roles</option><option value="quarantine">Quarantine user</option><option value="kick">Kick executor</option><option value="ban">Ban executor</option></select></Field>
+          <Field label="Punishment for a caught attacker"><SleekSelect ariaLabel="Punishment for a caught attacker" disabled={ownerLock} value={v.punish} onChange={(value) => setV({ ...v, punish: value })} options={[{ value: 'strip', label: 'Strip all dangerous roles' }, { value: 'quarantine', label: 'Quarantine user' }, { value: 'kick', label: 'Kick executor' }, { value: 'ban', label: 'Ban executor' }]} /></Field>
           <button className={btn} disabled={busy || ownerLock} onClick={() => put({ thresholds: Object.fromEntries(v.thresholds.map((t: any) => [t.key, { limit: t.limit, windowSec: t.windowSec }])), punish: v.punish })}>{ownerLock ? '🔒 Server owner only' : 'Save limits'}</button>
           <div className="border-t border-[#1E2433] pt-4">
             <h3 className="mb-2 text-sm font-semibold text-slate-100">🤝 Trusted whitelist <span className="font-normal text-slate-500">· bypasses anti-nuke</span></h3>
@@ -291,7 +291,7 @@ export function Shield({ gid, api, onError }: P) {
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <Field label="Flood: msgs / 5s"><div className="flex items-center gap-2"><Switch on={a.floodOn} label="Flood filter" onChange={(x) => set({ floodOn: x })} /><input type="number" min={2} max={20} className={`${input} font-mono`} aria-label="Messages per 5 seconds" value={a.flood} onChange={(e) => set({ flood: Math.trunc(Number(e.target.value)) })} /></div></Field>
             <Field label="Mentions / message"><div className="flex items-center gap-2"><Switch on={a.mentionsOn} label="Mention filter" onChange={(x) => set({ mentionsOn: x })} /><input type="number" min={1} max={50} className={`${input} font-mono`} aria-label="Mentions per message" value={a.mentions} onChange={(e) => set({ mentions: Math.trunc(Number(e.target.value)) })} /></div></Field>
-            <Field label="Timeout"><select className={input} value={a.timeoutMin} onChange={(e) => set({ timeoutMin: Number(e.target.value) })}><option value={5}>5m</option><option value={15}>15m</option><option value={60}>1h</option><option value={1440}>24h</option></select></Field>
+            <Field label="Timeout"><SleekSelect ariaLabel="Timeout" value={String(a.timeoutMin)} onChange={(value) => set({ timeoutMin: Number(value) })} options={[{ value: '5', label: '5m' }, { value: '15', label: '15m' }, { value: '60', label: '1h' }, { value: '1440', label: '24h' }]} /></Field>
           </div>
           <div className="flex flex-wrap gap-2">
             <button className={btn} disabled={busy} onClick={() => put({ automod: { native: a.native, words: a.words, floodOn: a.floodOn, flood: a.flood, mentionsOn: a.mentionsOn, mentions: a.mentions, timeoutMin: a.timeoutMin } })}>Save</button>

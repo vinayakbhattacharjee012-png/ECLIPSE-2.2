@@ -32,3 +32,13 @@
 
 body{background:radial-gradient(900px 500px at 15% -10%,rgba(99,102,241,.22),transparent 60%),radial-gradient(800px 500px at 90% 0%,rgba(139,92,246,.16),transparent 60%),#090A0F;background-attachment:fixed}
 input,textarea,select{color-scheme:dark}
+
+.sleek-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #CBD5E1 transparent;
+}
+.sleek-scrollbar::-webkit-scrollbar { width: 5px; }
+.sleek-scrollbar::-webkit-scrollbar-track { background: transparent; }
+.sleek-scrollbar::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
+button { transition: transform 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out; }
+button:active:not(:disabled) { transform: scale(0.97); }

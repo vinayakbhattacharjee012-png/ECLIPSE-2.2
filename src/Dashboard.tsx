@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
+import { SleekSelect } from './components/SleekSelect';
 
 interface Me { configured: boolean; user: { id: string; name: string; avatar: string | null } | null }
 interface G { id: string; name: string; icon: string | null; members: number }
@@ -97,15 +98,13 @@ export function Dashboard() {
           <Toggle label="🔒 Auto-lock" hint="Lock every channel when an attack is caught" on={a.autoLock} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { autoLock: v } })} />
           <Toggle label="💾 Auto-restore" hint="Restore missing items from the latest backup after an attack" on={a.autoRestore} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antinuke: { autoRestore: v } })} />
           <div className="flex items-center justify-between gap-4 pt-3"><div><div className="text-sm font-medium text-slate-100">Punishment</div><div className="text-xs text-slate-400">{s.rank.owner ? 'What happens to a caught attacker' : `🔒 ${ownLock}`}</div></div>
-            <select value={a.punish} disabled={!s.rank.owner} onChange={(e) => save({ antinuke: { punish: e.target.value } })} className="rounded-lg border border-white/[0.08] bg-black/40 px-3 py-1.5 text-sm text-slate-100 disabled:opacity-40">
-              {['quarantine', 'strip', 'kick', 'ban'].map((p) => <option key={p} value={p}>{p}</option>)}</select></div>
+            <SleekSelect ariaLabel="Punishment" value={a.punish} disabled={!s.rank.owner} onChange={(value) => save({ antinuke: { punish: value } })} options={['quarantine', 'strip', 'kick', 'ban'].map((p) => ({ value: p, label: p }))} /></div>
           <p className="mt-3 text-xs text-slate-500">{a.whitelisted} whitelisted user/role(s). Manage the whitelist with /antinuke whitelist.</p>
         </section>
         <section className={card}><h2 className="mb-1 font-semibold text-slate-100">🌊 Anti-Raid & 💾 Backups</h2>
           <Toggle label="Anti-Raid" hint="Detect join surges and suspicious new accounts" on={s.antiraid.on} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antiraid: { on: v } })} />
           <div className="flex items-center justify-between gap-4 py-3 border-b border-white/[0.06]"><div><div className="text-sm font-medium text-slate-100">Auto-backup</div><div className="text-xs text-slate-400">{s.backups.snapshots} snapshot(s){s.backups.latest ? ` · latest ${new Date(s.backups.latest).toLocaleString()}` : ''}</div></div>
-            <select value={s.backups.hours} disabled={!s.rank.security} onChange={(e) => save({ backups: { hours: Number(e.target.value) } })} className="rounded-lg border border-white/[0.08] bg-black/40 px-3 py-1.5 text-sm text-slate-100 disabled:opacity-40">
-              {[0, 6, 12, 24, 48, 168].map((h) => <option key={h} value={h}>{h === 0 ? 'Off' : h === 168 ? 'Weekly' : h === 24 ? 'Daily' : `Every ${h}h`}</option>)}</select></div>
+            <SleekSelect ariaLabel="Auto-backup frequency" value={String(s.backups.hours)} disabled={!s.rank.security} onChange={(value) => save({ backups: { hours: Number(value) } })} options={[0, 6, 12, 24, 48, 168].map((h) => ({ value: String(h), label: h === 0 ? 'Off' : h === 168 ? 'Weekly' : h === 24 ? 'Daily' : `Every ${h}h` }))} /></div>
           <Toggle label="📬 Send backups to my DMs" hint="Get every auto-backup file privately" on={s.backups.dmMe} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ backups: { dmMe: v } })} />
         </section>
         <section className={card}><h2 className="mb-1 font-semibold text-slate-100">🤖 AutoMod <span className="text-xs font-normal text-slate-400">{pct}/{Object.keys(s.automod).length} rules on</span></h2>
