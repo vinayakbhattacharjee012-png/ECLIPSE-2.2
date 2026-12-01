@@ -10,8 +10,11 @@ export async function lockdown(d: Lite, g: Guild, by: string, reason: string) {
   const chans = [...g.channels.cache.filter((x) => x.type === ChannelType.GuildText).values()].slice(0, 150), ev = g.roles.everyone; c.lock = {};
   for (const ch of chans as any[]) { const o = ch.permissionOverwrites.cache.get(ev.id); c.lock[ch.id] = o?.deny.has(P.SendMessages) ? false : o?.allow.has(P.SendMessages) ? true : null; await ch.permissionOverwrites.edit(ev, { SendMessages: false }, { reason: `lockdown: ${reason}`.slice(0, 200) }).catch(() => {}); }
   await g.disableInvites(true).catch(() => {}); saveSec(d.store, g.id, c);
-  audit(d.store, d.client, { guildId: g.id, userId: by, feature: 'lockdown', phase: 'ok', detail: `${chans.length} channels; ${reason}`.slice(0, 200) });
-  return { ok: true as const, n: chans.length };
+  // Jet Mode: delete every invite that exists, so links already posted stop working too.
+  const invites = await g.invites.fetch().catch(() => null); let revoked = 0;
+  for (const inv of invites?.values() ?? []) if (await inv.delete(`[JET MODE] ${reason}`).then(() => true).catch(() => false)) revoked++;
+  audit(d.store, d.client, { guildId: g.id, userId: by, feature: 'lockdown', phase: 'ok', detail: `${chans.length} channels, ${revoked} invites revoked; ${reason}`.slice(0, 200) });
+  return { ok: true as const, n: chans.length, revoked };
 }
 export async function recover(d: Lite, g: Guild, by: string) {
   const c = cfgOf(d.store, g.id); if (!c.lock) return { ok: false as const, why: 'No active lockdown.' };

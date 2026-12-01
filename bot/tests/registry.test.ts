@@ -30,7 +30,7 @@ test('ROOT_DESC maps every slash root cleanly with no stale keys', () => {
   }
 });
 test('slash payload stays within Discord limits', () => {
-  const cmds = buildCommands(); assert.equal(cmds.length, 75, `${cmds.length} top-level`); // Discord allows 100
+  const cmds = buildCommands(); assert.equal(cmds.length, 76, `${cmds.length} top-level`); // Discord allows 100
   for (const c of cmds) {
     assert.ok(JSON.stringify(c).length < 6000, `${c.name} payload too big`); assert.ok(!c.options || c.options.length <= 25, c.name);
     assert.match(c.name, c.type ? /^.{1,32}$/ : /^[a-z0-9_-]{1,32}$/);

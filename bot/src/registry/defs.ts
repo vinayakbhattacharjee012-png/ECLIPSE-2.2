@@ -87,6 +87,7 @@ d('security', 'antinuke', 'role', 'Set the quarantine role', { t: 1, risk: true,
 d('security', 'antinuke', 'quarantine', 'Quarantine a member (reversible)', { g: 2, risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
 d('security', 'antinuke', 'release', 'Release a quarantined member', { t: 1, risk: true, o: 'user:u!' });
 d('security', 'antinuke', 'lockdown', 'Emergency: lock every text channel', { t: 1, risk: true, cd: 30000, o: 'reason:s', ax: axis({ reason: REASONS }) });
+d('security', 'antinuke', 'jet', 'EMERGENCY Jet Mode: lock every channel, pause and delete all invites', { t: 1, risk: true, cd: 10000, o: 'reason:s' });
 d('security', 'antinuke', 'recover', 'End lockdown and restore channels', { t: 1, risk: true, cd: 30000 });
 d('security', 'antiraid', 'panel', 'Anti-Raid dashboard tab', { t: 1, e: true });
 d('security', 'antiraid', 'toggle', 'Turn the join shield on/off', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
@@ -276,6 +277,7 @@ d('appeals', 'appeal', 'submit', 'Appeal a punishment', { o: 'type:s!', ax: axis
 d('appeals', 'appeal', 'file', 'File an appeal on behalf of a user (e.g. banned)', { p: 'ModerateMembers', g: 2, risk: true, o: 'user:u!,type:s!,reason:s!', ax: axis({ type: ['ban', 'timeout', 'warn', 'jail'] }) });
 d('appeals', 'appeal', 'list', 'List recent appeals', { p: 'ModerateMembers', g: 2, e: true });
 d('appeals', 'appeal', 'status', 'Check your latest appeal', { e: true });
+d('manage', 'manage', 'panel', 'Quick moderation panel: timeout, warn, kick, ban, roles', { g: 3, e: true });
 d('access', 'access', 'panel', 'Command access panel: choose who may use each command group', { t: 0, e: true });
 d('moderation', 'role', 'add', 'Add a role to a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });
 d('moderation', 'role', 'remove', 'Remove a role from a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });

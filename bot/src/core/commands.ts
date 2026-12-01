@@ -16,6 +16,7 @@ export const ROOT_DESC: Record<string, string> = {
   invitelog: 'Log joins and leaves with the inviter',
   appeal: 'Appeal bans, timeouts, warns and jail',
   access: 'Give roles or people exclusive command power',
+  manage: 'Quick moderation panel with buttons',
   role: 'Add, remove or toggle roles on members',
   clear: 'Bulk-delete messages by user, bots, links and more',
   temprole: 'Give a role that is removed automatically later',

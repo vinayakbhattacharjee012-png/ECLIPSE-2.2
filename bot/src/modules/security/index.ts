@@ -1,5 +1,5 @@
-import { BADGE, inlineFields, successEmbed, warnEmbed } from '../../ui/theme.ts';
-import { ActionRowBuilder, AuditLogEvent as A, ButtonBuilder, ButtonStyle, ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
+import { BADGE, inlineFields, sig, successEmbed, warnEmbed } from '../../ui/theme.ts';
+import { EmbedBuilder, ActionRowBuilder, AuditLogEvent as A, ButtonBuilder, ButtonStyle, ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
 import { audit, resolveLogChannelId } from '../../core/audit.ts';
 import { done, gate, refuse } from '../../core/guard.ts';
 import { DANGEROUS_PERMS, isDangerous } from '../../core/hierarchy.ts';
@@ -137,6 +137,12 @@ export const H: Record<string, Handler> = {
   },
   async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return { embeds: [successEmbed('🔓 Released', `<@${m.id}>: ${await release(c, c.guild, m)}`)], allowedMentions: { parse: [] } }; },
   async 'antinuke.lockdown'(c) { if (!(await c.confirm('Lock every text channel and pause invites?'))) return; const r = await lockdown(c, c.guild, c.actor.id, String(c.a.reason ?? 'manual')); return r.ok ? `🚨 Lockdown active on ${r.n} channels.` : `⚠️ ${r.why}`; },
+  async 'antinuke.jet'(c) { // Jet Mode: no confirm prompt on purpose, so it works in seconds
+    const reason = String(c.a.reason ?? 'Emergency Jet Mode').slice(0, 200), r = await lockdown(c, c.guild, c.actor.id, `JET MODE: ${reason}`);
+    if (!r.ok) return `⚠️ ${r.why}`;
+    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send({ embeds: [new EmbedBuilder().setColor(0xef4444).setTitle('🚀 JET MODE ENGAGED').setDescription(reason).addFields({ name: '👤 Triggered by', value: `<@${c.actor.id}>`, inline: true }, { name: '🔒 Channels locked', value: `\`${r.n}\``, inline: true }, { name: '🔗 Invites revoked', value: `\`${r.revoked}\``, inline: true }).setFooter({ text: sig('Jet Mode · /antinuke recover to end') })], allowedMentions: { parse: [] } }).catch(() => {});
+    return `🚀 **JET MODE ON.** ${r.n} channels locked, ${r.revoked} invites revoked. End it with \`/antinuke recover\`.`;
+  },
   async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },
   async 'antinuke.restore-snapshot'(c) {
     const latest = listSnaps(c.store, c.guild.id)[0];
