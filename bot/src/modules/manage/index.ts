@@ -1,9 +1,9 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, type GuildMember } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type GuildMember } from 'discord.js';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec, respond } from '../../core/dispatch.ts';
 import { refuse } from '../../core/guard.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { panel, rows } from '../../ui/componentsV2.ts';
+import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { accessCfg } from '../access/grants.ts';
 
 /** Quick actions: button key → the existing moderation command it runs, and what the form asks for. */
@@ -27,15 +27,17 @@ export function argsFor(key: Key, value: string, reason: string): { reason?: str
   return out;
 }
 
-const button = (k: Key) => new ButtonBuilder().setCustomId(`manage:act:${k}`).setLabel(ACTIONS[k].label).setEmoji(ACTIONS[k].emoji).setStyle(ACTIONS[k].style);
-/** The panel: quick action buttons, plus a short read-out of who the Keyring lets use these. */
-export function managePanel(d: Pick<Deps, 'store'>, gid: string) {
+const button = (k: Key, userId: string) => new ButtonBuilder().setCustomId(`manage:act:${k}:${userId}`).setLabel(ACTIONS[k].label).setEmoji(ACTIONS[k].emoji).setStyle(ACTIONS[k].style);
+/** The panel. Pick a member from the dropdown (scrolls, no IDs to type); the action buttons then apply to that member. */
+export function managePanel(d: Pick<Deps, 'store'>, gid: string, userId?: string) {
   const keys = Object.keys(ACTIONS) as Key[], rowsOf = [['timeout', 'untimeout', 'warn'], ['kick', 'ban'], ['addrole', 'removerole']] as Key[][];
   const keyring = accessCfg(d.store, gid), people = Object.values(keyring).reduce((n, a) => n + a.users.length, 0), roles = Object.values(keyring).reduce((n, a) => n + a.roles.length, 0);
+  const pick = new ActionRowBuilder<UserSelectMenuBuilder>().addComponents(new UserSelectMenuBuilder().setCustomId('manage:pick').setPlaceholder('👤 Choose a member…').setMinValues(1).setMaxValues(1));
+  const buttons = userId ? rowsOf.map((r) => new ActionRowBuilder<ButtonBuilder>().addComponents(r.map((k) => button(k, userId)))) : [];
   return panel({
-    title: '🛠️ Manage', badge: 'Pick an action, then enter the member’s ID', icon: 'shield', ephemeral: true,
-    body: [`🔑 **Keyring:** ${roles} roles · ${people} people can also use these`],
-    controls: rowsOf.map((r) => new ActionRowBuilder<ButtonBuilder>().addComponents(r.map(button))),
+    title: '🛠️ Manage', badge: userId ? `Target: <@${userId}>` : 'Pick a member to manage', icon: 'shield', ephemeral: true,
+    body: [userId ? `🔑 **Keyring:** ${roles} roles · ${people} people can also use these` : `🔑 **Keyring:** ${roles} roles · ${people} people can also use these\n-# Pick a member from the list above.`],
+    controls: [pick, ...buttons],
     footer: '🌒 Eclipse · Manage',
   });
 }
@@ -45,20 +47,21 @@ export const H: Record<string, Handler> = {
 };
 
 export const component: Module['component'] = async (i, d) => {
-  const [, kind, key] = i.customId.split(':');
-  if (kind === 'act' && i.isButton() && isKey(key)) {
-    const a = ACTIONS[key];
-    return void (await i.showModal(new ModalBuilder().setCustomId(`manage:go:${key}`).setTitle(`${a.emoji} ${a.label}`)
-      .addLabelComponents(new LabelBuilder().setLabel('Member ID').setTextInputComponent(new TextInputBuilder().setCustomId('user').setStyle(TextInputStyle.Short).setPlaceholder('123456789012345678').setRequired(true).setMaxLength(20)))
-      .addLabelComponents(new LabelBuilder().setLabel(a.ask || 'Extra (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('value').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(40)))
-      .addLabelComponents(new LabelBuilder().setLabel('Reason (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300)))));
+  const [, kind, key, uid] = i.customId.split(':');
+  if (kind === 'pick' && i.isUserSelectMenu()) return void (await i.update(edit(managePanel(d, i.guildId!, i.values[0]))));
+  if (kind === 'act' && i.isButton() && isKey(key) && /^\d{15,22}$/.test(uid ?? '')) {
+    const a = ACTIONS[key], fields = [a.ask ? new LabelBuilder().setLabel(a.ask).setTextInputComponent(new TextInputBuilder().setCustomId('value').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(40)) : null,
+      new LabelBuilder().setLabel('Reason (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300))].filter(Boolean) as LabelBuilder[];
+    const m = new ModalBuilder().setCustomId(`manage:go:${key}:${uid}`).setTitle(`${a.emoji} ${a.label}`);
+    for (const f of fields) m.addLabelComponents(f);
+    return void (await i.showModal(m));
   }
-  if (kind === 'go' && i.isModalSubmit() && isKey(key)) {
-    const userId = String(i.fields.getTextInputValue('user')).trim();
-    if (!/^\d{15,22}$/.test(userId)) return void refuse(i, '⚠️ Give a member ID (15-22 digits).');
+  if (kind === 'go' && i.isModalSubmit() && isKey(key) && /^\d{15,22}$/.test(uid ?? '')) {
+    const userId = uid;
     const base = catalog.base(ACTIONS[key].root, ACTIONS[key].name); if (!base) return void refuse(i, '⚠️ That action is not available.');
     const user = await i.client.users.fetch(userId).catch(() => null); if (!user) return void refuse(i, '⚠️ No user has that ID.');
-    const args = argsFor(key, i.fields.getTextInputValue('value') ?? '', i.fields.getTextInputValue('reason') ?? '');
+    const value = (() => { try { return i.fields.getTextInputValue('value') ?? ''; } catch { return ''; } })();
+    const args = argsFor(key, value, i.fields.getTextInputValue('reason') ?? '');
     const named: Record<string, any> = { user, reason: args.reason };
     if (args.minutes !== undefined) named.minutes = args.minutes;
     if (args.roleId !== undefined) { const r = i.guild.roles.cache.get(args.roleId); if (!r) return void refuse(i, '⚠️ Give a role ID that exists in this server.'); named.role = r; }
@@ -67,4 +70,3 @@ export const component: Module['component'] = async (i, d) => {
     return void (await respond(i, r));
   }
 };
-
