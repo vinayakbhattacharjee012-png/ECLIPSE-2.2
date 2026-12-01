@@ -34,9 +34,11 @@ export function evaluate(content: string, mentions: number, hist: { t: number; c
   if (on('caps')) { const l = content.replace(/[^a-z]/gi, ''); if (l.length >= 12 && (l.replace(/[^A-Z]/g, '').length / l.length) * 100 >= lim('caps')) return 'caps'; }
   if (on('zalgo') && (content.match(/[̀-ͯ]/g)?.length ?? 0) >= lim('zalgo')) return 'zalgo';
   if (on('emoji') && (content.match(EMOJI)?.length ?? 0) >= lim('emoji')) return 'emoji';
-  if (on('profanity') && cfg.words.length) { const lc = content.toLowerCase(); if (cfg.words.some((w) => lc.includes(w))) return 'profanity'; }
+  if (on('profanity') && cfg.words.length) { const lc = normalizeWord(content); if (cfg.words.some((w) => lc.includes(normalizeWord(w)))) return 'profanity'; }
   return null;
 }
+/** Lowercase, undo common leetspeak (f r3e -> free), collapse repeated letters (fuuuck -> fuck). Used so banned words can't be dodged by spelling tricks. */
+export const normalizeWord = (s: string) => s.toLowerCase().replace(/[0]/g, 'o').replace(/[1!|]/g, 'i').replace(/3/g, 'e').replace(/[@4]/g, 'a').replace(/[$5]/g, 's').replace(/7/g, 't').replace(/\s+/g, ' ').replace(/(.)\1+/g, '$1'); // single letters on both sides, so "free" and "fuuuck" match "fre" and "fuck"
 /** Strike → escalation tier. */
 export const tier = (strikes: number, e: AmCfg['esc']) => (strikes >= e.ban ? 'ban' : strikes >= e.kick ? 'kick' : strikes >= e.timeout ? 'timeout' : 'none');
 

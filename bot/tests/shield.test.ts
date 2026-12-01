@@ -40,3 +40,11 @@ test('whitelist: owners/extra owners only, IDs validated, add and remove', () =>
   assert.equal(whitelistEdit(d, g, mem('own'), { id: '123456789012345678' }).ok, true); assert.deepEqual(shieldView(d, g, mem('own')).whitelist.map((w) => w.id), ['123456789012345678']);
   assert.equal(whitelistEdit(d, g, mem('own'), { id: '123456789012345678', remove: true }).ok, true); assert.deepEqual(shieldView(d, g, mem('own')).whitelist, []);
 });
+
+import { DEFAULTS as AM, evaluate } from '../src/modules/automod.ts';
+test('banned words can\'t be dodged with leetspeak or stretched letters', () => {
+  const c = structuredClone(AM); c.rules.profanity.on = true; c.words = ['free', 'fuck'];
+  assert.equal(evaluate('get fr3e n1tr0 now', 0, [], c), 'profanity');
+  assert.equal(evaluate('fuuuuck this', 0, [], c), 'profanity');
+  assert.equal(evaluate('a nice day', 0, [], c), null);
+});
