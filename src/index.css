@@ -1,44 +1,220 @@
 @import "tailwindcss";
 
+/* ECLIPSE 2.2 — unified console design system */
 @layer base {
   :root {
-    --font-display: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    color-scheme: dark;
+    --ecl-bg: #090b12;
+    --ecl-surface: #101521;
+    --ecl-surface-raised: #151c2b;
+    --ecl-border: rgba(148, 163, 184, .13);
+    --ecl-border-strong: rgba(148, 163, 184, .22);
+    --ecl-text: #edf1fb;
+    --ecl-muted: #929db2;
+    --ecl-accent: #818cf8;
+    --ecl-accent-strong: #6366f1;
+    --ecl-good: #34d399;
+    --ecl-warn: #fbbf24;
+    --ecl-danger: #fb7185;
+    --ecl-radius: 16px;
+    --font-display: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
 
+  * { box-sizing: border-box; }
   html {
+    min-width: 320px;
+    min-height: 100%;
+    background: var(--ecl-bg);
+    color: var(--ecl-text);
     font-family: var(--font-sans);
-    background-color: #090A0F;
-    color: #e2e8f0;
-    color-scheme: dark;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
-
-  h1, h2, h3, h4, .font-display {
-    font-family: var(--font-display);
+  body {
+    min-width: 320px;
+    min-height: 100vh;
+    margin: 0;
+    background:
+      radial-gradient(900px 560px at 12% -15%, rgba(99,102,241,.16), transparent 62%),
+      radial-gradient(780px 500px at 100% 0%, rgba(139,92,246,.10), transparent 60%),
+      var(--ecl-bg);
+    background-attachment: fixed;
   }
+  h1, h2, h3, h4 { letter-spacing: -.035em; }
+  code, pre, .font-mono, .tabular-nums { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  button, input, textarea, select { font: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .48; }
+  input, textarea, select { color-scheme: dark; }
+  :focus-visible { outline: 2px solid rgba(129,140,248,.95); outline-offset: 3px; }
+  ::selection { color: white; background: rgba(99,102,241,.42); }
+}
 
-  code, pre, .font-mono {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
+/* Shared card/panel surfaces. Applies to existing panels without changing their logic. */
+main section,
+main [class*="rounded-xl"][class*="border"],
+main [class*="rounded-2xl"][class*="border"] {
+  border-color: var(--ecl-border);
+}
+main section[class*="bg-white"],
+main section[class*="bg-black"],
+main [class*="backdrop-blur-xl"][class*="border"] {
+  background-color: rgba(16, 21, 33, .78);
+  box-shadow: 0 14px 40px rgba(0,0,0,.16);
+  backdrop-filter: blur(16px);
+}
+main section { border-radius: var(--ecl-radius); }
+
+/* Sidebar and navigation */
+aside {
+  background: rgba(12, 16, 26, .88) !important;
+  border-color: var(--ecl-border) !important;
+  backdrop-filter: blur(18px);
+}
+aside nav button {
+  min-height: 42px;
+  border: 1px solid transparent;
+  border-radius: 10px !important;
+  letter-spacing: -.01em;
+}
+aside nav button:hover {
+  background: rgba(148,163,184,.08) !important;
+  border-color: var(--ecl-border);
+}
+aside nav button[class*="bg-[#6366F1]"] {
+  background: rgba(99,102,241,.18) !important;
+  color: #c7d2fe !important;
+  border-color: rgba(129,140,248,.28) !important;
+  box-shadow: inset 2px 0 0 #818cf8;
+}
+
+/* Top bar */
+header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(12,16,26,.82) !important;
+  border-color: var(--ecl-border) !important;
+  backdrop-filter: blur(18px);
+}
+
+/* Typography hierarchy */
+main h1 { color: #f8faff; font-weight: 700; }
+main h2 { color: #f1f5ff; font-weight: 650; }
+main h3, main h4 { color: #e5eaf5; font-weight: 600; }
+main p { line-height: 1.65; }
+main .text-slate-400, main .text-slate-500 { color: var(--ecl-muted) !important; }
+
+/* Buttons: restrained hierarchy and consistent hit targets */
+main button, header button {
+  min-height: 36px;
+  border-radius: 10px;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease, transform .16s ease, box-shadow .16s ease;
+}
+main button:active, header button:active { transform: translateY(1px); }
+main button[class*="bg-[#6366F1]"],
+main button[class*="bg-indigo-600"],
+main button[class*="bg-indigo-500"] {
+  box-shadow: 0 5px 16px rgba(99,102,241,.16);
+}
+main button[class*="bg-white/"],
+main button[class*="bg-slate-"] {
+  border: 1px solid var(--ecl-border);
+}
+
+/* Form controls */
+main input, main textarea, main select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--ecl-border-strong);
+  border-radius: 10px;
+  background: rgba(5,8,15,.48);
+  color: var(--ecl-text);
+  padding: 9px 12px;
+  box-shadow: none;
+}
+main textarea { min-height: 92px; resize: vertical; }
+main input::placeholder, main textarea::placeholder { color: #667188; }
+main input:focus, main textarea:focus, main select:focus {
+  border-color: rgba(129,140,248,.72);
+  box-shadow: 0 0 0 3px rgba(99,102,241,.13);
+  outline: none;
+}
+main label { color: #c5ccda; }
+
+/* Metric tiles and compact information blocks */
+main dl > div,
+main [class*="bg-black/20"][class*="rounded"],
+main [class*="bg-white/[0.04]"][class*="rounded"] {
+  border-color: var(--ecl-border);
+}
+main dl dt { color: var(--ecl-muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+main dl dd { letter-spacing: -.035em; }
+
+/* Tables: cleaner density, readable headers, subtle row hover */
+main table { width: 100%; border-collapse: separate; border-spacing: 0; }
+main thead th {
+  background: rgba(148,163,184,.045);
+  color: #9da8bd !important;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+main th, main td { border-color: var(--ecl-border) !important; }
+main tbody tr { transition: background-color .14s ease; }
+main tbody tr:hover { background: rgba(148,163,184,.055) !important; }
+main table td { vertical-align: middle; }
+
+/* Ticket builder / manager: cards, category rows, queue containers */
+main [class*="divide-y"] > * { border-color: var(--ecl-border) !important; }
+main [class*="overflow-x-auto"] {
+  border-color: var(--ecl-border) !important;
+  border-radius: 12px;
+}
+main [class*="rounded-lg"][class*="border"] { border-color: var(--ecl-border); }
+main [class*="bg-indigo-500/"] { border-color: rgba(129,140,248,.24); }
+
+/* Status colors remain semantic, but soften the surrounding surfaces. */
+.text-emerald-400 { color: #4adea2 !important; }
+.text-amber-400 { color: #f6c453 !important; }
+.text-rose-400, .text-red-400 { color: #fb8294 !important; }
+
+/* Scrollbars */
+* { scrollbar-width: thin; scrollbar-color: rgba(129,140,248,.28) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(129,140,248,.25); border-radius: 20px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* Mobile: compact navigation, no sticky horizontal overflow, comfortable tap targets. */
+@media (max-width: 1023px) {
+  aside nav { padding: 10px 14px !important; }
+  aside nav button { min-height: 40px; }
+  header { padding-left: 16px !important; padding-right: 16px !important; }
+  main { padding: 18px !important; }
+}
+@media (max-width: 640px) {
+  body { background-attachment: scroll; }
+  main { padding: 14px !important; }
+  main section { padding: 16px !important; }
+  main h1 { font-size: 26px !important; }
+  main table { min-width: 620px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
   }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
-
-body{background:radial-gradient(900px 500px at 15% -10%,rgba(99,102,241,.22),transparent 60%),radial-gradient(800px 500px at 90% 0%,rgba(139,92,246,.16),transparent 60%),#090A0F;background-attachment:fixed}
-input,textarea,select{color-scheme:dark}
-
-.sleek-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: #CBD5E1 transparent;
-}
+/* Scrollbar for the dropdown list (SleekSelect). */
+.sleek-scrollbar { scrollbar-width: thin; scrollbar-color: #CBD5E1 transparent; }
 .sleek-scrollbar::-webkit-scrollbar { width: 5px; }
 .sleek-scrollbar::-webkit-scrollbar-track { background: transparent; }
 .sleek-scrollbar::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 999px; }
-button { transition: transform 160ms ease-out, background-color 160ms ease-out, border-color 160ms ease-out, color 160ms ease-out; }
-button:active:not(:disabled) { transform: scale(0.97); }
