@@ -3,6 +3,7 @@ import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { panel as v2Panel } from '../ui/componentsV2.ts';
+import { builderComponent, builderHandler } from './rolebuilder.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
 import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig } from '../ui/theme.ts';
 import { armedBar, toggleStates } from './security/controlcenter.ts';
@@ -44,7 +45,8 @@ export const H: Record<string, Handler> = {
     schedule({ client: c.client, store: c.store } as any, { at: end, kind: 'pollend', module: 'community', guildId: c.guild.id, data: { ch: ch.id, id: msg.id } });
     return eph('Poll posted.');
   },
-  buttons: (c) => panel(c, false), select: (c) => panel(c, true),
+  buttons: (c) => panel(c, false), select: (c) => panel(c, true), 'panel.builder': (c) => builderHandler(c), // arrow: rolebuilder imports this file
+
   async set(c) { // starboard.set | welcome.set share the key `set`; split by root
     if (c.entry.base.root === 'starboard') { setGcfg(c.store, c.guild.id, 'star', { ch: c.a.channel.id, n: Number(c.a.threshold ?? 3), emoji: String(c.a.emoji ?? '⭐') }); return '✅ Starboard configured.'; }
     const w = gcfg<any>(c.store, c.guild.id, 'welcome', {}); w[String(c.a.kind)] = { ch: c.a.channel.id, msg: String(c.a.message ?? defaults[String(c.a.kind)]).slice(0, 500) };
@@ -94,6 +96,13 @@ export function rolePanelCard(title: string, description: string, roles: { id: s
     controls, footer: `${sig('Self Roles')} · ${roles.length} role${roles.length === 1 ? '' : 's'}` });
 }
 
+/** Buttons (5 per row) or one dropdown for a role board. */
+export function roleControls(roles: { id: string; name: string }[], select: boolean, o: { exclusive?: boolean; max?: number; min?: number }) {
+  return select
+    ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId('community:rps').setPlaceholder(o.exclusive ? 'Pick one role' : 'Pick roles').setMinValues(Math.min(o.min ?? 0, roles.length)).setMaxValues(o.exclusive ? 1 : Math.min(o.max ?? roles.length, roles.length)).addOptions(roles.map((r) => ({ label: r.name.slice(0, 100), value: r.id }))))]
+    : Array.from({ length: Math.ceil(Math.min(roles.length, 25) / 5) }, (_, k) => new ActionRowBuilder<ButtonBuilder>().addComponents(roles.slice(k * 5, k * 5 + 5).map((r) => new ButtonBuilder().setCustomId(`community:rp:${r.id}`).setLabel(r.name.slice(0, 70)).setStyle(ButtonStyle.Secondary))));
+}
+
 async function panel(c: Parameters<Handler>[0], select: boolean) {
   const ids = roleIds(String(c.a.roles)); if (!ids.length) return 'Mention the roles to include, e.g. `@Red @Blue`.';
   const roles = ids.map((id) => c.guild.roles.cache.get(id)).filter((r) => !!r);
@@ -101,9 +110,7 @@ async function panel(c: Parameters<Handler>[0], select: boolean) {
   const exclusive = !!c.a.exclusive, max = c.a.max ? Math.min(roles.length, Math.max(1, Number(c.a.max))) : undefined, hours = c.a.hours ? Math.min(8760, Math.max(1, Number(c.a.hours))) : undefined;
   const min = Math.min(exclusive ? 1 : max ?? roles.length, Math.max(0, Number(c.a.min ?? 0)));
   const ch: any = c.a.channel ?? c.channel;
-  const comp = select
-    ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId('community:rps').setPlaceholder(exclusive ? 'Pick one role' : 'Pick roles').setMinValues(min).setMaxValues(exclusive ? 1 : max ?? roles.length).addOptions(roles.map((r) => ({ label: r!.name.slice(0, 100), value: r!.id }))))]
-    : Array.from({ length: Math.ceil(Math.min(roles.length, 25) / 5) }, (_, k) => new ActionRowBuilder<ButtonBuilder>().addComponents(roles.slice(k * 5, k * 5 + 5).map((r) => new ButtonBuilder().setCustomId(`community:rp:${r!.id}`).setLabel(r!.name.slice(0, 70)).setStyle(ButtonStyle.Secondary))));
+  const comp = roleControls(roles as any[], select, { exclusive, max, min });
   const msg = await ch.send(rolePanelCard(String(c.a.title), c.a.description ? String(c.a.description) : '', roles as any[], { exclusive, max, min: select ? min : 0, hours }, comp));
   c.store.set('rpanel', msg.id, { gid: c.guild.id, roles: roles.map((r) => r!.id), exclusive: exclusive || undefined, max, hours } satisfies RolePanel);
   return eph('✅ Panel posted.');
@@ -126,6 +133,7 @@ export const component: Module['component'] = async (i, deps) => {
     if (!i.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) return void i.reply(eph('⛔ Only moderators can view warnings.'));
     return void i.reply(renderWarningsPanel(deps.store, i.guild, u, true));
   }
+  if (kind === 'rb') return void (await builderComponent(i, deps, arg, arg2));
   if (kind === 'rp') {
     const p = deps.store.get<RolePanel>('rpanel', i.message.id); if (!p) return void i.reply(eph(await toggle(i, arg))); // panels made before panel rules existed
     const plan = buttonPlan(p, new Set<string>(i.member.roles.cache.keys()), arg); if ('error' in plan) return void i.reply(eph(plan.error));
