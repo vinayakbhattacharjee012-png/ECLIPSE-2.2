@@ -25,12 +25,14 @@ export function messageCounts(store: Store, gid: string, uid: string, now = Date
 /** Valid invites = people who joined through the member's invite and are still here. Leavers (including fake joins) are already subtracted. */
 export const validInvites = (stat?: { j: number; l: number }) => Math.max(0, (stat?.j ?? 0) - (stat?.l ?? 0));
 
-/** Bonus entries from activity. Each rule adds one entry per block of activity, capped, so the bonus can never grow without limit. */
+/** Bonus entries from activity. Each rule adds one entry per block, and the total is capped, so the bonus can never grow without limit. */
 export const BONUS_CAP = 5;
-export function bonusFrom(inv: number, msgs: number, every: { invites?: number; messages?: number }) {
-  const fromInv = every.invites ? Math.min(BONUS_CAP, Math.floor(inv / every.invites)) : 0;
-  const fromMsg = every.messages ? Math.min(BONUS_CAP, Math.floor(msgs / every.messages)) : 0;
-  const n = Math.min(BONUS_CAP, fromInv + fromMsg);
-  const lines = [fromInv && `+${fromInv} for ${inv} valid invites`, fromMsg && `+${fromMsg} for ${msgs} messages`].filter(Boolean) as string[];
-  return { n, lines };
+export function bonusFrom(inv: number, total: number, week: number, every: { invites?: number; messages?: number; week?: number }) {
+  const parts: [number, string][] = [
+    [every.invites ? Math.floor(inv / every.invites) : 0, `for ${inv} valid invites`],
+    [every.messages ? Math.floor(total / every.messages) : 0, `for ${total} messages`],
+    [every.week ? Math.floor(week / every.week) : 0, `for ${week} messages this week`],
+  ];
+  const n = Math.min(BONUS_CAP, parts.reduce((x, [k]) => x + Math.min(BONUS_CAP, k), 0));
+  return { n, lines: parts.filter(([k]) => k > 0).map(([k, why]) => `+${Math.min(BONUS_CAP, k)} ${why}`) };
 }

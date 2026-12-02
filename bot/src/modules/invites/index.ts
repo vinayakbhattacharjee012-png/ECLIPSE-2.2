@@ -56,6 +56,7 @@ export const hook: Module['hook'] = (d) => {
       else if (g.vanityURLCode) { const v = await g.fetchVanityData().catch(() => null); if (v && v.uses > (vanity.get(g.id) ?? v.uses)) by = PSEUDO.vanity; if (v) vanity.set(g.id, v.uses); }
     }
     by ??= PSEUDO.unknown;
+    if (by === m.id) by = PSEUDO.unknown; // self-invites never count
     const map: Record<string, string> = d.store.get('invmap', g.id) ?? {}, rejoin = m.id in map, st = stats(d.store, g.id);
     bump(st, by, rejoin ? 'r' : 'j'); boundedSet(map, m.id, by, 1000);
     d.store.set('invstats', g.id, st); d.store.set('invmap', g.id, map);

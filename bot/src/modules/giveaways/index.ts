@@ -61,6 +61,8 @@ export interface Gw {
   /** One bonus entry per this many valid invites / lifetime messages (capped). */
   bonusInv?: number;
   bonusMsg?: number;
+  /** One bonus entry per this many messages in the last 7 days. */
+  bonusWeek?: number;
   buttonText?: string;
   minAgeDays?: number;
   minServerDays?: number;
@@ -228,7 +230,7 @@ export function checkEntryEligibility(
   }
 
   const roleBonus = g.bonusRole && opts.roleIds.has(g.bonusRole) ? g.bonusN : 0;
-  const extra = bonusFrom(inv, act.total, { invites: g.bonusInv, messages: g.bonusMsg });
+  const extra = bonusFrom(inv, act.total, act.week, { invites: g.bonusInv, messages: g.bonusMsg, week: g.bonusWeek });
   const weight = 1 + roleBonus + extra.n;
   return { ok: true, weight, bypassed, bonus: extra.lines };
 }
@@ -257,82 +259,52 @@ function requirementLines(g: Gw): string[] {
 }
 
 /** Live Components V2 giveaway card with status header, structured requirements, optional banner, and interactive controls. */
-export function card(g: Gw) {
-  const accent = g.cancelled
-    ? 0xef4444
-    : g.ended
-      ? COLOR.neutral
-      : g.paused
-        ? 0xf59e0b
-        : (g.accentColor ?? 0xf59e0b);
-
+/** Compact giveaway card: header, details, requirements, buttons, footer with the ID. Colours are Eclipse violet and obsidian black. */
+export function card(g: Gw, id?: string) {
+  const accent = g.cancelled ? COLOR.danger : g.ended ? COLOR.neutral : g.paused ? COLOR.warn : (g.accentColor ?? COLOR.brand);
   const c = new ContainerBuilder().setAccentColor(accent);
   const full = !!(g.maxEntries && count(g) >= g.maxEntries);
-  const statusTag = g.cancelled
-    ? '-# 🚫 **GIVEAWAY CANCELLED**'
-    : g.ended
-      ? '-# 🏆 **GIVEAWAY ENDED**'
-      : g.paused
-        ? `-# ⏸️ **PAUSED** · Remaining: **${fmtDur(g.remainingMs ?? Math.max(1000, g.end - Date.now()))}**`
-        : full
-          ? `-# 🔒 **LIVE · ENTRY CAP REACHED (${count(g)}/${g.maxEntries})**`
-          : `-# ✨ **LIVE GIVEAWAY**${g.maxEntries ? ` · ${count(g)}/${g.maxEntries} Spots` : ''}`;
+  const status = g.cancelled ? '-# 🚫 **CANCELLED**'
+    : g.ended ? '-# 🏁 **ENDED**'
+    : g.paused ? `-# ⏸️ **PAUSED** · ${fmtDur(g.remainingMs ?? Math.max(1000, g.end - Date.now()))} left`
+    : full ? `-# 🔒 **FULL** · ${count(g)}/${g.maxEntries}`
+    : `-# 🟢 **LIVE**${g.maxEntries ? ` · ${count(g)}/${g.maxEntries} spots` : ''}`;
+  const head = `${status}\n## ${EM.community.giveaway} ECLIPSE GIVEAWAY${g.description ? `\n> ${g.description.slice(0, 300)}` : ''}`;
+  const endSec = Math.floor(g.end / 1000);
+  const enterBtn = g.ended || g.cancelled ? null
+    : g.paused ? btn('giveaways:enter', `⏸️ Paused · ${count(g)}`, ButtonStyle.Secondary).setDisabled(true)
+    : full ? btn('giveaways:enter', `🔒 Full · ${count(g)}`, ButtonStyle.Secondary).setDisabled(true)
+    : btn('giveaways:enter', `${g.buttonText || '🎉 Enter Giveaway'} · ${count(g)}`, ButtonStyle.Success);
+  if (enterBtn) c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(txt(head)).setButtonAccessory(enterBtn));
+  else c.addTextDisplayComponents(txt(head));
 
-  const title = `${statusTag}\n## ${g.cancelled ? '🚫' : g.ended ? '🏆' : g.paused ? '⏸️' : `${EM.community.prize}`} ${g.prize}${g.cancelled ? ' (Cancelled)' : ''}`;
-  const headerText = g.description ? `${title}\n> ${g.description.slice(0, 300)}` : title;
-
-  if (g.ended || g.cancelled) {
-    c.addTextDisplayComponents(txt(headerText));
-  } else {
-    const enterBtn = g.paused
-      ? btn('giveaways:enter', `⏸️ Paused · ${count(g)}`, ButtonStyle.Secondary).setDisabled(true)
-      : full
-        ? btn('giveaways:enter', `🔒 Full · ${count(g)}`, ButtonStyle.Secondary).setDisabled(true)
-        : btn('giveaways:enter', `${g.buttonText || '🎉 Enter Giveaway'} · ${count(g)}`, ButtonStyle.Success);
-
-    c.addSectionComponents(
-      new SectionBuilder().addTextDisplayComponents(txt(headerText)).setButtonAccessory(enterBtn),
-    );
-  }
-
-  const endSec = Math.floor(g.end / 1000), host = `👑 **Hosted by** · <@${g.host}>${g.sponsor ? ` · 🤝 **Sponsor** · ${g.sponsor.slice(0, 60)}` : ''}`;
-  const entries = `🎟️ **Entries** · \`${count(g)}\`${totalWeight(g) !== count(g) ? ` · ${totalWeight(g)} tickets` : ''}${g.maxEntries ? ` of ${g.maxEntries} spots` : ''}`;
-  const summaryLines: string[] = [];
-  if (g.cancelled) summaryLines.push(host, entries, ...(g.entryCost ? [`🪙 **Refunds** · ${g.entryCost.toLocaleString()} coins returned per entrant`] : []));
+  const entries = `${count(g)}${totalWeight(g) !== count(g) ? ` (${totalWeight(g)} tickets)` : ''}${g.maxEntries ? ` of ${g.maxEntries}` : ''}`;
+  const details: string[] = [`**Prize** · ${g.prize}`];
+  if (g.cancelled) details.push(`**Entries** · ${entries}`, `**Hosted by** · <@${g.host}>`);
   else if (g.ended) {
-    summaryLines.push(`🥇 **Winner${g.winners === 1 ? '' : 's'}** · ${g.won.map((w) => `<@${w}>`).join(', ') || 'No valid entries'}`, entries, host);
-    if (g.claimH && g.won.length) summaryLines.push(`📬 **Claim** · within **${g.claimH}h**${g.claimCh ? ` in <#${g.claimCh}>` : ' by messaging the host'}`);
-  } else if (g.paused) summaryLines.push(`🏆 **Winners** · \`${g.winners}\``, `⏸️ **Time left** · ${fmtDur(g.remainingMs ?? 60_000)} (paused)`, host, entries);
-  else {
-    const total = g.end - (g.startedAt ?? g.end), pct = total > 0 ? Math.min(100, Math.max(0, Math.round(((Date.now() - (g.startedAt ?? Date.now())) / total) * 100))) : 0;
-    summaryLines.push(`🏆 **Winners** · \`${g.winners}\``, `⏰ **Ends** · <t:${endSec}:R> · <t:${endSec}:f>`, host, entries, `⏳ ${bar(pct, 100, 10, `${pct}% of the time gone`)}`);
-    if (g.dmWinner !== false) summaryLines.push('📩 Winners get a DM when it ends');
+    details.push(`**Winner${g.winners === 1 ? '' : 's'}** · ${g.won.map((w) => `<@${w}>`).join(', ') || 'No valid entries'}`, `**Entries** · ${entries}`, `**Hosted by** · <@${g.host}>`);
+    if (g.claimH && g.won.length) details.push(`**Claim** · within ${g.claimH}h${g.claimCh ? ` in <#${g.claimCh}>` : ' by messaging the host'}`);
+  } else {
+    details.push(`**Winners** · ${g.winners}`, `**${g.paused ? 'Time left' : 'Ends'}** · ${g.paused ? fmtDur(g.remainingMs ?? 60_000) : `<t:${endSec}:R>`}`,
+      `**Entries** · ${entries}`, `**Hosted by** · <@${g.host}>${g.sponsor ? ` · **Sponsor** ${g.sponsor.slice(0, 60)}` : ''}`);
   }
-
-  c.addSeparatorComponents(sep()).addTextDisplayComponents(txt(summaryLines.join('\n')));
+  c.addSeparatorComponents(sep()).addTextDisplayComponents(txt(details.join('\n')));
 
   if (!g.ended && !g.cancelled) {
     const reqBlock = requirementLines(g);
-    if (reqBlock.length) {
-      c.addSeparatorComponents(sep(false)).addTextDisplayComponents(txt(`**📋 Requirements & Perks**\n${reqBlock.join('\n')}`));
-    }
+    if (reqBlock.length) c.addSeparatorComponents(sep(false)).addTextDisplayComponents(txt(`**Requirements**\n${reqBlock.join('\n')}`));
   }
-
   if (g.imageUrl) {
-    c.addMediaGalleryComponents(
-      new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(g.imageUrl).setDescription(g.prize.slice(0, 120))),
-    );
+    c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(g.imageUrl).setDescription(g.prize.slice(0, 120))));
   }
-
   const controls = new ActionRowBuilder<ButtonBuilder>().addComponents(
     btn('giveaways:pp:0', `👥 Participants (${count(g)})`),
     ...(g.ended || g.cancelled
       ? [btn('giveaways:rules', '📋 Summary & Rules')]
       : [btn('giveaways:odds', '🎲 My Odds & Entry', ButtonStyle.Primary), btn('giveaways:rules', '📋 Rules & Info')]),
   );
-
   c.addSeparatorComponents(sep()).addActionRowComponents(controls);
-  c.addTextDisplayComponents(txt(`-# 🎉 Eclipse Giveaways • ${g.cancelled ? 'Cancelled' : g.ended ? 'Ended' : 'Ends'} <t:${endSec}:f>`));
+  c.addTextDisplayComponents(txt(`-# ${EM.system.eclipse} Powered by ECLIPSE${id ? ` · Giveaway ID: \`${id}\`` : ''}`));
   return v2(c);
 }
 
@@ -578,6 +550,7 @@ export async function createAndLaunchGiveaway(
   g: Gw,
 ): Promise<{ id: string }> {
   const msg = await targetCh.send(card(g));
+  await msg.edit(edit(card(g, msg.id))).catch(() => {});
   if (g.pingRole) {
     await targetCh
       .send({
@@ -605,6 +578,20 @@ export async function createAndLaunchGiveaway(
   return { id: msg.id };
 }
 
+/** Re-checks every entrant when a giveaway ends. People who left, or who no longer meet a requirement, are dropped before the draw. */
+export async function revalidateEntries(d: Pick<Deps, 'client' | 'store'>, g: Gw): Promise<{ kept: Record<string, number>; dropped: string[] }> {
+  const guild = d.client.guilds.cache.get(g.gid), kept: Record<string, number> = {}, dropped: string[] = [];
+  // a probe with no entries, no end time and no entry cost, so only the requirements are tested
+  const probe = { ...g, entries: {}, end: Number.POSITIVE_INFINITY, ended: false, paused: false, cancelled: false, entryCost: undefined } as Gw;
+  for (const [uid, weight] of Object.entries(g.entries)) {
+    const m = await guild?.members.fetch(uid).catch(() => null); // shortcut: one fetch per entrant at draw time; batch if giveaways get very large
+    if (!m) { dropped.push(uid); continue; }
+    const r = checkEntryEligibility(probe, { store: d.store, userId: uid, createdTimestamp: m.user.createdTimestamp, joinedTimestamp: m.joinedTimestamp, roleIds: new Set(m.roles.cache.keys()) });
+    (r.ok ? (kept[uid] = weight) : dropped.push(uid));
+  }
+  return { kept, dropped };
+}
+
 export async function finish(d: Pick<Deps, 'client' | 'store'>, id: string, gid?: string, reroll = false, n?: number) {
   const g = d.store.get<Gw>('giveaway', id);
   if (!g || (gid && g.gid !== gid) || (!reroll && g.ended) || g.cancelled) return null;
@@ -614,11 +601,13 @@ export async function finish(d: Pick<Deps, 'client' | 'store'>, id: string, gid?
   g.ended = true;
   g.paused = false;
   g.remainingMs = undefined;
-  g.won = drawWinners(g.entries, n ?? g.winners, Math.random, prevWinners);
+  const { kept, dropped } = await revalidateEntries(d, g);
+  g.won = drawWinners(kept, n ?? g.winners, Math.random, prevWinners);
+  if (dropped.length) audit(d.store, d.client, { guildId: g.gid, userId: d.client.user?.id ?? 'bot', feature: 'giveaway.revalidate', phase: 'ok', detail: `${id}: ${dropped.length} entrant(s) dropped (left or no longer eligible)` });
   d.store.set('giveaway', id, g);
   const ch: any = d.client.channels.cache.get(g.ch);
   const msg = await ch?.messages.fetch(id).catch(() => null);
-  await msg?.edit(edit(card(g))).catch(() => {});
+  await msg?.edit(edit(card(g, id))).catch(() => {});
   const jumpUrl = `https://discord.com/channels/${g.gid}/${g.ch}/${id}`;
   const claim =
     g.claimH && g.won.length
@@ -698,7 +687,7 @@ export async function setGiveawayPaused(
   d.store.set('giveaway', id, g);
   const ch: any = d.client.channels.cache.get(g.ch);
   const msg = await ch?.messages.fetch(id).catch(() => null);
-  await msg?.edit(edit(card(g))).catch(() => {});
+  await msg?.edit(edit(card(g, id))).catch(() => {});
   return { ok: true, g };
 }
 
@@ -757,7 +746,7 @@ export async function editGiveaway(
   d.store.set('giveaway', id, g);
   const ch: any = d.client.channels.cache.get(g.ch);
   const msg = await ch?.messages.fetch(id).catch(() => null);
-  await msg?.edit(edit(card(g))).catch(() => {});
+  await msg?.edit(edit(card(g, id))).catch(() => {});
   return { ok: true, g };
 }
 
@@ -775,7 +764,7 @@ const NO_GW = '⚠️ No matching giveaway found. Paste its message link or ID, 
 export const H: Record<string, Handler> = {
   async 'giveaway.start'(c) {
     const req = optNum(c.a.min_invites, 1, 1000, 'min_invites') ?? optNum(c.a.min_messages, 1, 10_000_000, 'min_messages') ?? optNum(c.a.min_weekly_messages, 1, 1_000_000, 'min_weekly_messages');
-    const bonus = optNum(c.a.bonus_invites, 1, 1000, 'bonus_invites') ?? optNum(c.a.bonus_messages, 1, 10_000_000, 'bonus_messages');
+    const bonus = optNum(c.a.bonus_invites, 1, 1000, 'bonus_invites') ?? optNum(c.a.bonus_messages, 1, 10_000_000, 'bonus_messages') ?? optNum(c.a.bonus_weekly_messages, 1, 1_000_000, 'bonus_weekly_messages');
     if (req && 'error' in req) return `⚠️ ${req.error}`;
     if (bonus && 'error' in bonus) return `⚠️ ${bonus.error}`;
     if (c.a.require && !['all', 'any'].includes(String(c.a.require))) return '⚠️ require must be `all` or `any`.';
@@ -813,6 +802,7 @@ export const H: Record<string, Handler> = {
       minWeekMsgs: c.a.min_weekly_messages ? Number(c.a.min_weekly_messages) : undefined,
       bonusInv: c.a.bonus_invites ? Number(c.a.bonus_invites) : undefined,
       bonusMsg: c.a.bonus_messages ? Number(c.a.bonus_messages) : undefined,
+      bonusWeek: c.a.bonus_weekly_messages ? Number(c.a.bonus_weekly_messages) : undefined,
       buttonText: c.a.button_text ? String(c.a.button_text).trim().slice(0, 40) : undefined,
       minAgeDays: c.a.min_age_days ? Math.max(0, Number(c.a.min_age_days)) : undefined,
       minServerDays: c.a.min_server_days ? Math.max(0, Number(c.a.min_server_days)) : undefined,
@@ -888,7 +878,7 @@ export const H: Record<string, Handler> = {
     c.store.set('giveaway', id, g);
     const ch: any = c.client.channels.cache.get(g.ch);
     const msg = await ch?.messages.fetch(id).catch(() => null);
-    await msg?.edit(edit(card(g))).catch(() => {});
+    await msg?.edit(edit(card(g, id))).catch(() => {});
     await ch?.send({ content: `🚫 Giveaway for **${g.prize}** was cancelled by <@${c.actor.id}>.`, allowedMentions: { parse: [] } }).catch(() => {});
     void emitLog(c, c.guild, 'members', '🚫 Giveaway Cancelled', [
       ['Prize', g.prize],
@@ -1173,7 +1163,7 @@ export const component: Module['component'] = async (i, d) => {
     d.store.set('giveaway', mid, g);
     const ch: any = d.client.channels.cache.get(g.ch);
     const orig = await ch?.messages.fetch(mid).catch(() => null);
-    await orig?.edit(edit(card(g))).catch(() => {});
+    await orig?.edit(edit(card(g, mid))).catch(() => {});
     done(d, i, 'giveaway.leave');
     return void i.update({
       content: `👋 You left the giveaway for **${g.prize}**${g.entryCost ? ` and received a **🪙 ${g.entryCost.toLocaleString()} coin** refund` : ''}.`,
@@ -1219,5 +1209,5 @@ export const component: Module['component'] = async (i, d) => {
   g.entries[i.user.id] = elig.weight;
   d.store.set('giveaway', mid, g);
   done(d, i, 'giveaway.enter');
-  await i.update(edit(card(g)));
+  await i.update(edit(card(g, mid)));
 };

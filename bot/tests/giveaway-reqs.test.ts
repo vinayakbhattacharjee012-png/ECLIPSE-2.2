@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BONUS_CAP, HOUR, bonusFrom, messageCounts, recordMessage, validInvites } from '../src/modules/giveaways/activity.ts';
-import { checkEntryEligibility } from '../src/modules/giveaways/index.ts';
+import { checkEntryEligibility, card } from '../src/modules/giveaways/index.ts';
 import { Store } from '../src/storage/store.ts';
 
+const text = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
 const NOW = Date.parse('2026-12-02T12:00:00Z');
 const gw = (over: any = {}) => ({ gid: 'g1', ch: 'c', prize: 'Nitro', host: 'h', end: NOW + 86_400_000, winners: 1, minLevel: 0, bonusN: 1, claimH: 0, entries: {}, won: [], ...over }) as any;
 const opts = (store: Store, userId = 'u1') => ({ store, userId, createdTimestamp: NOW - 400 * 86_400_000, joinedTimestamp: NOW - 60 * 86_400_000, roleIds: new Set<string>(), now: NOW });
@@ -23,9 +24,9 @@ test('invites: joins minus leaves, never negative', () => {
 });
 
 test('bonus entries: one per block, capped, with a breakdown', () => {
-  assert.deepEqual(bonusFrom(10, 0, { invites: 5 }).n, 2);
-  assert.equal(bonusFrom(999, 999, { invites: 1, messages: 1 }).n, BONUS_CAP);
-  assert.deepEqual(bonusFrom(4, 0, { invites: 5 }), { n: 0, lines: [] });
+  assert.deepEqual(bonusFrom(10, 0, 0, { invites: 5 }).n, 2);
+  assert.equal(bonusFrom(999, 999, 0, { invites: 1, messages: 1 }).n, BONUS_CAP);
+  assert.deepEqual(bonusFrom(4, 0, 0, { invites: 5 }), { n: 0, lines: [] });
 });
 
 test('requirements, all mode: every requirement must be met, and unmet ones are listed', () => {
@@ -54,4 +55,19 @@ test('bonus weight comes from activity; open giveaway needs no checks; bypass ro
   assert.equal((checkEntryEligibility(gw(), opts(new Store(null))) as any).ok, true, 'open giveaway');
   const b: any = checkEntryEligibility(gw({ minInvites: 50, bypassRole: 'staff' }), { ...opts(new Store(null)), roleIds: new Set(['staff']) });
   assert.equal(b.ok, true); assert.equal(b.bypassed, true);
+});
+
+test('weekly bonus: one entry per block of messages in the last 7 days', () => {
+  assert.deepEqual(bonusFrom(0, 0, 45, { week: 20 }), { n: 2, lines: ['+2 for 45 messages this week'] });
+});
+
+test('draw-time re-check: entrants who left or no longer qualify are dropped, the rest keep their tickets', async () => {
+  const { revalidateEntries } = await import('../src/modules/giveaways/index.ts');
+  const s = new Store(null); s.set('invstats', 'g1', { keep: { j: 5, l: 0, f: 0, r: 0 }, short: { j: 1, l: 0, f: 0, r: 0 } });
+  const member = (id: string) => ({ user: { createdTimestamp: NOW - 400 * 86_400_000 }, joinedTimestamp: NOW - 60 * 86_400_000, roles: { cache: new Map() } });
+  const members: Record<string, any> = { keep: member('keep'), short: member('short') };
+  const client: any = { guilds: { cache: new Map([['g1', { members: { fetch: async (id: string) => { if (!members[id]) throw new Error('left'); return members[id]; } } }]]) } };
+  const g = gw({ minInvites: 3, entries: { keep: 2, short: 1, gone: 1 } });
+  const r = await revalidateEntries({ client, store: s }, g);
+  assert.deepEqual(r.kept, { keep: 2 }); assert.deepEqual(r.dropped.sort(), ['gone', 'short']);
 });

@@ -9,12 +9,15 @@ const gw = (x: any = {}) => ({ gid: 'g', ch: 'c', prize: 'Nitro Classic', host: 
 
 test('live giveaway card: stacked details, time bar, footer, within V2 limits', () => {
   const p: any = card(gw()), t = text(p);
-  for (const s of ['## <:ec_loot:', '🏆 **Winners** · `2`', '⏰ **Ends**', 'Hosted by** · <@h>', '🎟️ **Entries** · `2` · 3 tickets', '50% of the time gone', 'Eclipse Giveaways']) assert.ok(t.includes(s), s);
+  for (const s of ['ECLIPSE GIVEAWAY', '**Prize** · Nitro Classic', '**Winners** · 2', '**Ends** · <t:', '**Entries** · 2 (3 tickets)', 'Hosted by** · <@h>', 'Powered by']) assert.ok(t.includes(s), s);
   assert.deepEqual(auditV2(p.components).problems, []);
+});
+test('giveaway card shows its ID in the footer when given one', () => {
+  assert.ok(text(card(gw(), '123456789')).includes('Giveaway ID: `123456789`'));
 });
 test('ended giveaway card puts the winners first', () => {
   const t = text(card(gw({ ended: true, won: ['a', 'b'] })));
-  assert.ok(t.includes('## 🏆 Nitro Classic') && t.includes('🥇 **Winners** · <@a>, <@b>') && t.includes('• Ended'));
+  assert.ok(t.includes('ENDED') && t.includes('**Winners** · <@a>, <@b>') && t.indexOf('**Winners**') < t.indexOf('**Entries**'), 'winners listed first, status ended');
 });
 test('welcome card pings the new member and shows their number; goodbye does not ping', () => {
   const m: any = { id: 'u1', user: { username: 'spidy', createdTimestamp: 1_600_000_000_000, displayAvatarURL: () => 'https://a/x.png' }, joinedTimestamp: 1_700_000_000_000,
