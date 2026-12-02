@@ -8,7 +8,7 @@ export const BOOST_PINK = 0xf47fff;
 /** Cyan accent of the help explorer embed. */
 export const HELP_ACCENT = 0x22d3ee;
 export type Tone = keyof typeof COLOR;
-export const BADGE = { armed: '🟢 ARMED', off: '⚫ OFF', quarantined: '🟡 QUARANTINED', lockdown: '🔴 LOCKDOWN', protected: '🛡️ PROTECTED', alert: '🟡 ALERT' } as const;
+export const BADGE = { armed: 'ARMED', off: 'OFF', quarantined: 'QUARANTINED', lockdown: 'LOCKDOWN', protected: 'PROTECTED', alert: 'ALERT' } as const;
 export const BRAND = 'Eclipse Security', VERSION = 'v2.0';
 export const footerText = () => `${BRAND} • ${VERSION}`;
 
@@ -54,7 +54,7 @@ export function stackedEmbed(tone: Tone, title: string, description: string, fie
 /** A refusal or problem message (starting ⛔, ⚠️ or ⏳) as the same "here to help" card everywhere; null for normal text. */
 export function problemCard(text: string): EmbedBuilder | null {
   const m = /^(⛔|⚠️|⏳)\s*/u.exec(text); if (!m) return null;
-  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', '🚫 Not permitted'] : m[1] === '⏳' ? ['warn', '⏳ Cooling down'] : ['warn', '🔧 Needs a fix'];
+  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', 'Not permitted'] : m[1] === '⏳' ? ['warn', 'Cooling down'] : ['warn', 'Needs a fix'];
   return stackedEmbed(tone, title, text.slice(m[0].length) || title, []).setFooter({ text: sig('Guide') });
 }
 
@@ -68,7 +68,7 @@ export function inlineFields(e: EmbedBuilder, pairs: [string, string | number][]
 export const sig = (context: string) => `🌒 Eclipse · ${context}`;
 export const doneCard = (text: string): EmbedBuilder | null => {
   const m = /^(✅|🗑️)\s*/u.exec(text); if (!m) return null;
-  const title = m[1] === '🗑️' ? '🗑️ Removed' : '✅ Done';
+  const title = m[1] === '🗑️' ? 'Removed' : 'Done';
   return stackedEmbed('success', title, text.slice(m[0].length) || title, []).setFooter({ text: sig('Success') });
 };
 

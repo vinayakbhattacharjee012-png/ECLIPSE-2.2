@@ -41,6 +41,7 @@ const L: Record<string, () => Promise<Module>> = {
   sticky: () => import('../modules/sticky/index.ts'),
   reactionrole: () => import('../modules/reactionrole/index.ts'),
   cleanup: () => import('../modules/cleanup/index.ts'),
+  panels: () => import('../modules/panels/index.ts'),
   core: () => import('../modules/core.ts'),
 };
 

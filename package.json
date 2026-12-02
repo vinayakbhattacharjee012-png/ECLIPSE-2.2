@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "node --max-old-space-size=256 --expose-gc server.ts",
+    "start": "node --import tsx --max-old-space-size=256 --expose-gc server.ts",
     "start:bot": "node --max-old-space-size=256 --expose-gc bot/src/index.ts",
     "build": "node scripts/gen-commands.ts && vite build",
     "preview": "vite preview",

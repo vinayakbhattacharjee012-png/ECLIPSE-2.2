@@ -70,7 +70,7 @@ export function LogsAndAudit({ sessionToken, logs, onRefreshStatus }: LogsAndAud
           </button>
         </div>
 
-        <div className="mt-4 bg-slate-950 text-slate-100 rounded-lg p-4 font-mono text-xs leading-relaxed max-h-72 overflow-y-auto">
+        <div className="mt-4 bg-slate-950 text-slate-100 rounded-lg p-4 font-mono text-xs leading-relaxed max-h-72 overflow-y-auto sleek-scrollbar">
           {logs.length === 0 ? (
             <div className="text-slate-400">No runtime log entries yet.</div>
           ) : (

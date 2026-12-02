@@ -10,10 +10,11 @@ export interface AmCfg { rules: Record<string, { on: boolean; limit: number; act
   off?: boolean; native?: Native }
 export interface Native { profanity: boolean; slurs: boolean; sexual: boolean; invites: boolean }
 export const DEFAULTS: AmCfg = {
-  rules: { spam: { on: false, limit: 5, action: 'timeout' }, duplicates: { on: false, limit: 3, action: 'delete' }, mentions: { on: false, limit: 5, action: 'timeout' }, invites: { on: false, limit: 1, action: 'delete' },
-    caps: { on: false, limit: 70, action: 'delete' }, zalgo: { on: false, limit: 6, action: 'delete' }, emoji: { on: false, limit: 10, action: 'delete' }, profanity: { on: false, limit: 1, action: 'delete' },
-    links: { on: false, limit: 1, action: 'delete' }, lines: { on: false, limit: 12, action: 'delete' }, stretch: { on: false, limit: 10, action: 'delete' } },
-  words: [], esc: { timeout: 3, kick: 6, ban: 10 }, exemptChannels: [], exemptRoles: [], allow: [], timeoutMin: 10, notify: true,
+  rules: { spam: { on: true, limit: 5, action: 'timeout' }, duplicates: { on: true, limit: 3, action: 'delete' }, mentions: { on: true, limit: 5, action: 'timeout' }, invites: { on: true, limit: 1, action: 'delete' },
+    caps: { on: true, limit: 70, action: 'delete' }, zalgo: { on: true, limit: 6, action: 'delete' }, emoji: { on: true, limit: 10, action: 'delete' }, profanity: { on: true, limit: 1, action: 'delete' },
+    links: { on: true, limit: 1, action: 'delete' }, lines: { on: true, limit: 12, action: 'delete' }, stretch: { on: true, limit: 10, action: 'delete' } },
+  words: ['fuck', 'shit', 'bitch', 'asshole', 'cunt', 'dick', 'cock', 'pussy', 'whore', 'slut', 'nigger', 'faggot', 'tranny', 'retard', 'kys', 'suicide', 'nazi', 'hitler', 'scam', 'free nitro', 'steam gift', 'discord nitro free', 'grabify', 'iplogger'],
+  esc: { timeout: 3, kick: 6, ban: 10 }, exemptChannels: [], exemptRoles: [], allow: [], timeoutMin: 15, notify: true,
 };
 const INVITE = /(discord\.gg|discord(?:app)?\.com\/invite)\/\w+/i;
 // Small seed list of known phishing-lure patterns; extend per guild via profanity words.

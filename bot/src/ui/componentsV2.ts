@@ -13,17 +13,8 @@ export const iconFiles = () => (Object.keys(icons) as IconName[]).map((n) => new
 export const STATUS = { on: BADGE.armed, off: BADGE.off, lock: BADGE.lockdown, warn: BADGE.alert } as const;
 /** Short names for the shared palette (values live in ui/theme.ts). */
 export const THEME = { brand: COLOR.brand, ok: COLOR.success, warn: COLOR.warn, danger: COLOR.danger, muted: COLOR.neutral } as const;
-/** `> **Key:** value` status rows. */
-const EMOJI: [RegExp, string][] = [
-  [/^servers?$|server owner/i, '🏰'], [/members?/i, '👥'], [/modules?/i, '🧩'], [/uptime|since|duration|expire|timeout|when|joined|created|filed/i, '🕒'], [/latency|ping/i, '📡'], [/^ram$/i, '🧠'], [/heap|cached/i, '🗂️'], [/storage/i, '💽'], [/runtime/i, '⚙️'],
-  [/fail|denied|forbidden/i, '❌'], [/approved|verified|^yes$/i, '✅'], [/waiting|queue|pending/i, '⏳'], [/lockdown|incident|alert|warning/i, '⚠️'],
-  [/kick|ban|punish|action|failure/i, '🔨'], [/whitelist|allowed|exempt|trusted|owner/i, '🔒'], [/role/i, '🏷️'], [/channel|category/i, '💬'],
-  [/backup|snapshot|restore/i, '💾'], [/prize|winner|giveaway|entr/i, '🎉'], [/status|state/i, '🛡️'],
-];
-/** Compact one-line rows: `🛡️ **Title** · value`. */
-export const rows = (r: [string, string | number][]) => r.map(([k, v]) => `${EMOJI.find(([re]) => re.test(k))?.[1] ?? '›'} **${k}** · ${v}`).join('\n');
-/** A titled bullet list section (“What We Watch For”). */
-export const bullets = (emoji: string, title: string, items: string[]) => `${emoji} **${title}** · ${items.join(' · ')}`;
+export const rows = (r: [string, string | number][]) => r.map(([k, v]) => `• **${k}** · ${v}`).join('\n');
+export const bullets = (title: string, items: string[]) => `**${title}** · ${items.join(' · ')}`;
 
 export interface V2Payload { flags: number; components: ContainerBuilder[]; files?: AttachmentBuilder[]; allowedMentions: { parse: never[] } }
 export interface PanelOpts {

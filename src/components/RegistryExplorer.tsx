@@ -139,7 +139,7 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
             </div>
           )}
 
-          <div className="overflow-x-auto border border-white/[0.08] rounded-lg">
+          <div className="overflow-x-auto border border-white/[0.08] rounded-lg sleek-scrollbar">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-transparent border-b border-white/[0.08] text-xs font-medium text-slate-400">
