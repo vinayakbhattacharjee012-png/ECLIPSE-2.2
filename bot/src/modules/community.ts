@@ -2,6 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
+import { panel as v2Panel } from '../ui/componentsV2.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
 import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig } from '../ui/theme.ts';
 import { armedBar, toggleStates } from './security/controlcenter.ts';
@@ -83,6 +84,16 @@ const expireLater = (d: any, gid: string, uid: string, roleIds: string[], hours?
   if (hours) for (const role of roleIds) schedule(d, { at: Date.now() + hours * 3_600_000, kind: 'rpexpire', module: 'community', guildId: gid, data: { uid, role } });
 };
 
+/** The posted self-role card: Eclipse's own V2 layout, roles listed in their real colours, controls inside the card. */
+export function rolePanelCard(title: string, description: string, roles: { id: string; color: number }[], o: { exclusive?: boolean; max?: number; min?: number; hours?: number }, controls: ActionRowBuilder<any>[]) {
+  const rule = o.exclusive ? '🔁 Pick one · choosing another swaps it' : o.max ? `🎯 Pick up to ${o.max}` : '✨ Pick as many as you like';
+  const extra = [o.min ? `at least ${o.min}` : '', o.hours ? `⏳ expires after ${o.hours}h` : ''].filter(Boolean).join(' · ');
+  return v2Panel({ title: `🎭 ${title.slice(0, 120)}`, badge: `-# ${rule}${extra ? ` · ${extra}` : ''}`, thumbnail: false, dividers: true,
+    accent: roles.find((r) => r.color)?.color || COLOR.brand,
+    body: [description.trim().slice(0, 1000) || 'Tap a role below to add it. Tap it again to remove it.', roles.map((r) => `> <@&${r.id}>`).join('\n')],
+    controls, footer: `${sig('Self Roles')} · ${roles.length} role${roles.length === 1 ? '' : 's'}` });
+}
+
 async function panel(c: Parameters<Handler>[0], select: boolean) {
   const ids = roleIds(String(c.a.roles)); if (!ids.length) return 'Mention the roles to include, e.g. `@Red @Blue`.';
   const roles = ids.map((id) => c.guild.roles.cache.get(id)).filter((r) => !!r);
@@ -93,9 +104,7 @@ async function panel(c: Parameters<Handler>[0], select: boolean) {
   const comp = select
     ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId('community:rps').setPlaceholder(exclusive ? 'Pick one role' : 'Pick roles').setMinValues(min).setMaxValues(exclusive ? 1 : max ?? roles.length).addOptions(roles.map((r) => ({ label: r!.name.slice(0, 100), value: r!.id }))))]
     : Array.from({ length: Math.ceil(Math.min(roles.length, 25) / 5) }, (_, k) => new ActionRowBuilder<ButtonBuilder>().addComponents(roles.slice(k * 5, k * 5 + 5).map((r) => new ButtonBuilder().setCustomId(`community:rp:${r!.id}`).setLabel(r!.name.slice(0, 70)).setStyle(ButtonStyle.Secondary))));
-  const rules = [exclusive ? 'Pick **one**; choosing another swaps it.' : max ? `Pick up to **${max}**.` : 'Pick a role below to toggle it.', min && select ? `At least **${min}** required.` : '', hours ? `Roles expire after **${hours}h**.` : ''].filter(Boolean).join(' ');
-  const desc = `${c.a.description ? `${String(c.a.description).slice(0, 1000)}\n\n` : ''}${rules}`;
-  const msg = await ch.send({ embeds: [card(String(c.a.title).slice(0, 200), desc)], components: comp });
+  const msg = await ch.send(rolePanelCard(String(c.a.title), c.a.description ? String(c.a.description) : '', roles as any[], { exclusive, max, min: select ? min : 0, hours }, comp));
   c.store.set('rpanel', msg.id, { gid: c.guild.id, roles: roles.map((r) => r!.id), exclusive: exclusive || undefined, max, hours } satisfies RolePanel);
   return eph('✅ Panel posted.');
 }

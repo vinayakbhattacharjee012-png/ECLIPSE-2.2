@@ -20,7 +20,7 @@ const MODULES = [
 
 export function renderHubPanel(prefix: string) {
   const select = new StringSelectMenuBuilder()
-    .setCustomId('panel:select')
+    .setCustomId('panels:select')
     .setPlaceholder('Choose a control module...')
     .addOptions(MODULES.map((m) => ({ label: m.name, value: m.id, description: m.desc })));
 
@@ -71,7 +71,7 @@ catalog.bases.push(
 );
 
 export const H: Record<string, Handler> = {
-  async 'panels.panel.open'(c) {
+  async 'panel.open'(c) {
     const prefix = c.store.get<string>('cfg:prefix', c.guild.id) ?? 'e.';
     const mod = c.a.module ? String(c.a.module) : '';
     if (!mod) return renderHubPanel(prefix);
@@ -80,7 +80,7 @@ export const H: Record<string, Handler> = {
 };
 
 export const component: Module['component'] = async (i, d) => {
-  if (i.isStringSelectMenu() && i.customId === 'panel:select') {
+  if (i.isStringSelectMenu() && i.customId === 'panels:select') {
     const val = i.values[0];
     await i.update(renderModulePanel(val) as any);
   }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { buttonPlan } from '../src/modules/community.ts';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { buttonPlan, rolePanelCard } from '../src/modules/community.ts';
 import { component as onboardComponent, usable } from '../src/modules/onboarding/index.ts';
 import { H as suggestH, card, component as suggestComponent, vote } from '../src/modules/suggestions/index.ts';
 import { needsReminder, parseQuestions, ratingStats } from '../src/modules/tickets/config.ts';
@@ -75,4 +76,14 @@ test('ticket rating button: only the opener, only once', async () => {
   await ticketComponent!(i('other', 5), d); assert.match(out.content, /not available/);
   await ticketComponent!(i('u1', 4), d); assert.equal(store.get<any>('ticketRate', 'g1:7').score, 4);
   await ticketComponent!(i('u1', 1), d); assert.match(out.content, /already rated/); assert.equal(store.get<any>('ticketRate', 'g1:7').score, 4);
+});
+
+test('self-role card: Eclipse V2 layout, fits Discord limits with 25 roles', () => {
+  const roles = Array.from({ length: 25 }, (_, k) => ({ id: String(1000 + k), color: k ? 0 : 0xff0000 }));
+  const rows = Array.from({ length: 5 }, (_, r) => new ActionRowBuilder<ButtonBuilder>().addComponents(roles.slice(r * 5, r * 5 + 5).map((x) => new ButtonBuilder().setCustomId(`community:rp:${x.id}`).setLabel('Role').setStyle(ButtonStyle.Secondary))));
+  const p: any = rolePanelCard('Colours', '', roles, { exclusive: true, hours: 24 }, rows);
+  const j = JSON.stringify(p.components.map((c: any) => c.toJSON()));
+  assert.ok(!p.embeds && !p.content, 'no legacy embed'); assert.match(j, /Pick one/); assert.match(j, /expires after 24h/); assert.match(j, /<@&1000>/); assert.match(j, /Self Roles · 25 roles/);
+  assert.equal(p.components[0].toJSON().accent_color, 0xff0000, 'takes the first coloured role');
+  assert.deepEqual(p.allowedMentions, { parse: [] }, 'listing roles never pings them');
 });
