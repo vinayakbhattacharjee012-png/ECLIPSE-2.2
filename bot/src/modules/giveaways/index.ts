@@ -32,6 +32,13 @@ import { COLOR } from '../../ui/theme.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
+import { bonusFrom, messageCounts, recordMessage, validInvites } from './activity.ts';
+import { getGuildPrefix } from '../prefix/index.ts';
+/** Optional whole number in [lo, hi]: undefined if not given, { error } if out of range, otherwise null. */
+const optNum = (v: unknown, lo: number, hi: number, name: string): { error: string } | null | undefined => {
+  if (v === undefined || v === null || v === '') return undefined;
+  const n = Number(v); return Number.isInteger(n) && n >= lo && n <= hi ? null : { error: `${name} must be a whole number from ${lo} to ${hi}.` };
+};
 const DURATION_HELP = 'Use a duration with a unit, e.g. `30m`, `2h`, `1d 12h` or `1w` (10 seconds to 30 days).';
 
 export interface Gw {
@@ -46,6 +53,15 @@ export interface Gw {
   excludedRole?: string;
   bypassRole?: string;
   minLevel: number;
+  /** Activity requirements. 'all' = every one must be met, 'any' = at least one. */
+  reqMode?: 'all' | 'any';
+  minInvites?: number;
+  minMsgs?: number;
+  minWeekMsgs?: number;
+  /** One bonus entry per this many valid invites / lifetime messages (capped). */
+  bonusInv?: number;
+  bonusMsg?: number;
+  buttonText?: string;
   minAgeDays?: number;
   minServerDays?: number;
   minCoins?: number;
@@ -162,7 +178,7 @@ export function checkEntryEligibility(
     roleIds: Set<string>;
     now?: number;
   },
-): { ok: true; weight: number; bypassed: boolean } | { ok: false; reason: string; alreadyEntered?: boolean } {
+): { ok: true; weight: number; bypassed: boolean; bonus: string[] } | { ok: false; reason: string; alreadyEntered?: boolean } {
   const now = opts.now ?? Date.now();
   if (g.ended || g.cancelled) return { ok: false, reason: 'This giveaway has ended.' };
   if (g.paused) return { ok: false, reason: 'This giveaway is currently paused by staff.' };
@@ -198,8 +214,23 @@ export function checkEntryEligibility(
     return { ok: false, reason: `Entry costs **${g.entryCost.toLocaleString()} coins** (you have ${w.coins.toLocaleString()}).` };
   }
 
-  const weight = 1 + (g.bonusRole && opts.roleIds.has(g.bonusRole) ? g.bonusN : 0);
-  return { ok: true, weight, bypassed };
+  const reqs: { ok: boolean; line: string }[] = [];
+  const inv = validInvites(opts.store.get<any>('invstats', g.gid)?.[opts.userId]), act = messageCounts(opts.store, g.gid, opts.userId, now);
+  if (g.minInvites) reqs.push({ ok: inv >= g.minInvites, line: `${g.minInvites} valid invites (you have ${inv})` });
+  if (g.minMsgs) reqs.push({ ok: act.total >= g.minMsgs, line: `${g.minMsgs} total messages (you have ${act.total})` });
+  if (g.minWeekMsgs) reqs.push({ ok: act.week >= g.minWeekMsgs, line: `${g.minWeekMsgs} messages in the last 7 days (you have ${act.week})` });
+  if (reqs.length && !bypassed) {
+    const met = reqs.filter((r) => r.ok).length, pass = g.reqMode === 'any' ? met > 0 : met === reqs.length;
+    if (!pass) {
+      const head = g.reqMode === 'any' ? 'Meet at least one of these:' : 'You still need:';
+      return { ok: false, reason: `**Requirements not met.** ${head}\n${reqs.map((r) => `> ${r.ok ? '✅' : '❌'} ${r.line}`).join('\n')}` };
+    }
+  }
+
+  const roleBonus = g.bonusRole && opts.roleIds.has(g.bonusRole) ? g.bonusN : 0;
+  const extra = bonusFrom(inv, act.total, { invites: g.bonusInv, messages: g.bonusMsg });
+  const weight = 1 + roleBonus + extra.n;
+  return { ok: true, weight, bypassed, bonus: extra.lines };
 }
 
 function requirementLines(g: Gw): string[] {
@@ -214,6 +245,10 @@ function requirementLines(g: Gw): string[] {
     g.minCoins ? `Min **${g.minCoins.toLocaleString()} coins**` : '',
   ].filter(Boolean);
   if (thresholds.length) lines.push(`> **Eligibility:** ${thresholds.join(' · ')}`);
+  if (g.minInvites) lines.push(`> **Invites:** ${g.minInvites}+ valid`);
+  if (g.minMsgs) lines.push(`> **Messages:** ${g.minMsgs}+ total`);
+  if (g.minWeekMsgs) lines.push(`> **Weekly:** ${g.minWeekMsgs}+ in the last 7 days`);
+  if (g.minInvites || g.minMsgs || g.minWeekMsgs) lines.push(`> **Mode:** ${g.reqMode === 'any' ? 'any one' : 'all'} of the above`);
   if (g.entryCost) lines.push(`> **Ticket Price:** 🪙 **${g.entryCost.toLocaleString()} coins** (refunded if cancelled/left)`);
   if (g.bonusRole) lines.push(`> **Bonus Weight:** <@&${g.bonusRole}> receives **+${g.bonusN}** extra tickets`);
   if (g.maxEntries) lines.push(`> **Entry Cap:** \`${progressBar(count(g), g.maxEntries)}\``);
@@ -253,7 +288,7 @@ export function card(g: Gw) {
       ? btn('giveaways:enter', `⏸️ Paused · ${count(g)}`, ButtonStyle.Secondary).setDisabled(true)
       : full
         ? btn('giveaways:enter', `🔒 Full · ${count(g)}`, ButtonStyle.Secondary).setDisabled(true)
-        : btn('giveaways:enter', `🎉 Enter Giveaway · ${count(g)}`, ButtonStyle.Success);
+        : btn('giveaways:enter', `${g.buttonText || '🎉 Enter Giveaway'} · ${count(g)}`, ButtonStyle.Success);
 
     c.addSectionComponents(
       new SectionBuilder().addTextDisplayComponents(txt(headerText)).setButtonAccessory(enterBtn),
@@ -739,6 +774,12 @@ function isGiveawayStaff(d: Deps, i: any): boolean {
 const NO_GW = '⚠️ No matching giveaway found. Paste its message link or ID, or start one with `/giveaway start`.';
 export const H: Record<string, Handler> = {
   async 'giveaway.start'(c) {
+    const req = optNum(c.a.min_invites, 1, 1000, 'min_invites') ?? optNum(c.a.min_messages, 1, 10_000_000, 'min_messages') ?? optNum(c.a.min_weekly_messages, 1, 1_000_000, 'min_weekly_messages');
+    const bonus = optNum(c.a.bonus_invites, 1, 1000, 'bonus_invites') ?? optNum(c.a.bonus_messages, 1, 10_000_000, 'bonus_messages');
+    if (req && 'error' in req) return `⚠️ ${req.error}`;
+    if (bonus && 'error' in bonus) return `⚠️ ${bonus.error}`;
+    if (c.a.require && !['all', 'any'].includes(String(c.a.require))) return '⚠️ require must be `all` or `any`.';
+    if (c.a.button_text && String(c.a.button_text).length > 40) return '⚠️ button_text must be 40 characters or fewer.';
     const durMs = parseDurationStrict(c.a.duration);
     if (!durMs || durMs < MIN_GIVEAWAY_MS) return `⚠️ Invalid duration. ${DURATION_HELP}`;
     const cappedMs = Math.min(MAX_GIVEAWAY_MS, durMs);
@@ -766,6 +807,13 @@ export const H: Record<string, Handler> = {
       excludedRole: c.a.excluded_role?.id,
       bypassRole: c.a.bypass_role?.id,
       minLevel: Math.max(0, Number(c.a.min_level ?? 0)),
+      reqMode: c.a.require === 'any' ? 'any' : 'all',
+      minInvites: c.a.min_invites ? Number(c.a.min_invites) : undefined,
+      minMsgs: c.a.min_messages ? Number(c.a.min_messages) : undefined,
+      minWeekMsgs: c.a.min_weekly_messages ? Number(c.a.min_weekly_messages) : undefined,
+      bonusInv: c.a.bonus_invites ? Number(c.a.bonus_invites) : undefined,
+      bonusMsg: c.a.bonus_messages ? Number(c.a.bonus_messages) : undefined,
+      buttonText: c.a.button_text ? String(c.a.button_text).trim().slice(0, 40) : undefined,
       minAgeDays: c.a.min_age_days ? Math.max(0, Number(c.a.min_age_days)) : undefined,
       minServerDays: c.a.min_server_days ? Math.max(0, Number(c.a.min_server_days)) : undefined,
       bonusRole: c.a.bonus_role?.id,
@@ -864,6 +912,14 @@ export const H: Record<string, Handler> = {
   async 'giveaway.panel'(c) {
     return renderGiveawayPanel(c.store, c.guild, true);
   },
+};
+
+/** Count human messages (no bots, commands or prefixed text) for giveaway message requirements. */
+export const hook: Module['hook'] = (d) => {
+  d.client.on('messageCreate', (m) => {
+    if (!m.inGuild() || m.author.bot || m.webhookId || m.content.startsWith('/') || m.content.startsWith(getGuildPrefix(d.store, m.guildId))) return;
+    recordMessage(d.store, m.guildId, m.author.id);
+  });
 };
 
 export const jobs: Module['jobs'] = {

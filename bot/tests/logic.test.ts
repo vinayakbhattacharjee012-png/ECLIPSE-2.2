@@ -147,7 +147,7 @@ test('giveaway eligibility, bypass role, maxEntries, pause/resume, edit & coin r
     roleIds: new Set(['r-booster']),
     now,
   });
-  assert.deepEqual(pass, { ok: true, weight: 4, bypassed: true });
+  assert.deepEqual(pass, { ok: true, weight: 4, bypassed: true, bonus: [] });
 
   // Excluded role always blocked even with bypass
   const excluded = checkEntryEligibility(baseGw, {
