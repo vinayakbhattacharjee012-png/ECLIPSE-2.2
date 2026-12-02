@@ -15,7 +15,7 @@ const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = 
 
 test('Obsidian Eclipse palette, badges and footer are exact', () => {
   assert.deepEqual(COLOR, { brand: 0x7c3aed, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x0b0d12 });
-  assert.deepEqual(Object.values(BADGE), ['🟢 ARMED', '⚫ OFF', '🟡 QUARANTINED', '🔴 LOCKDOWN', '🛡️ PROTECTED', '🟡 ALERT']);
+  assert.deepEqual(Object.values(BADGE), ['ARMED', 'OFF', 'QUARANTINED', 'LOCKDOWN', 'PROTECTED', 'ALERT']);
   assert.equal(footerText(), 'Eclipse Security • v2.0'); assert.equal(STATUS.on, BADGE.armed); assert.equal(STATUS.lock, BADGE.lockdown);
 });
 test('no module defines its own colour: every colour literal in the bot is a palette value', () => {

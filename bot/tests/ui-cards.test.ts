@@ -33,7 +33,7 @@ test('/userinfo: structured card with quick-action buttons; /serverinfo: protect
   s.set('quar', `g1:${u.id}`, { roles: [] }); assert.match(((await communityH.user(c)) as any).embeds[0].toJSON().description, /QUARANTINED/);
   const ch = new Collection<string, any>([['1', { isVoiceBased: () => false }], ['2', { isVoiceBased: () => true }], ['3', { isVoiceBased: () => false }]]);
   const sc: any = { store: s, guild: { id: 'g1', ownerId: 'o', name: 'Test', memberCount: 1234, channels: { cache: ch }, roles: { cache: new Collection([['r', {}]]) }, premiumTier: 2, premiumSubscriptionCount: 9, verificationLevel: 1, createdAt: new Date('2023-01-01'), iconURL: () => null } };
-  const sj = ((await communityH.server(sc)) as any).embeds[0].toJSON(); assert.match(sj.description, /🛡️ PROTECTED □□□□□□ 0\/6 armed/); assert.equal(sj.fields.length, 7);
+  const sj = ((await communityH.server(sc)) as any).embeds[0].toJSON(); assert.match(sj.description, /PROTECTED □□□□□□ 0\/6 armed/); assert.equal(sj.fields.length, 7);
   assert.equal(sj.fields.find((f: any) => f.name === 'Boost level').value, '■■□ Tier 2 · 9 boosts');
 });
 test('/botstats: RAM and storage bars, accent follows memory pressure', async () => {
