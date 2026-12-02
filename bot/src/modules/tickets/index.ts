@@ -6,6 +6,7 @@ import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { eph, fmtDur } from '../util.ts';
 import { needsReminder, parseQuestions, ratingStats, type Rating } from './config.ts';
 import { FORMATS, MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, formatTranscriptHtml, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType, type TranscriptFormat } from './config.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 type Lite = Pick<Deps, 'client' | 'store'>;
 const btn = (id: string, label: string, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -27,7 +28,7 @@ export function panelPayload(cfg: TicketCfg, ids: string[], style: 'buttons' | '
       `**📂 What can we help with?**\n${types.map((t) => `${t.emoji ?? '🎫'} **${t.label}**\n-# ${(t.description || 'Open a private ticket').slice(0, 120)}`).join('\n')}`,
       `**🧭 How it works**\n1️⃣ ${style === 'select' ? 'Pick a topic in the menu below' : 'Press the button for your topic'}\n2️⃣ A private channel opens for you and our team\n3️⃣ Explain the problem; staff reply right there\n4️⃣ A transcript is saved when it closes`,
       '**💡 Before you open one**\n› Have screenshots, links or IDs ready\n› One ticket per issue, please\n› Don\'t ping staff; we see every new ticket'],
-    controls, footer: `🌒 Eclipse · Support · ${types.length} topic${types.length === 1 ? '' : 's'}` });
+    controls, footer: `${EM.system.eclipse} Eclipse · Support · ${types.length} topic${types.length === 1 ? '' : 's'}` });
 }
 
 /** The card pinned at the top of every ticket channel. Re-rendered when claimed / re-prioritised / moved. */

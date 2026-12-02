@@ -1,3 +1,4 @@
+import { statusify } from '../ui/emojis.ts';
 import { MessageFlags } from 'discord.js';
 import { audit } from './audit.ts';
 import { authorize, staffTier } from '../modules/staff/tiers.ts';
@@ -16,5 +17,5 @@ export function gate(d: Deps, i: any, o: GateOpts): string | null {
   if (o.risk) { if (!d.limiter.bucket(`g:${i.guildId}`, 20, 10_000)) return deny('⏳ Too many consequential actions on this server right now.'); audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: o.feature, phase: 'intent' }); }
   return null;
 }
-export const refuse = (i: any, msg: string) => (i.deferred || i.replied ? i.followUp({ content: msg, flags: MessageFlags.Ephemeral }) : i.reply({ content: msg, flags: MessageFlags.Ephemeral }));
+export const refuse = (i: any, msg: string) => (i.deferred || i.replied ? i.followUp({ content: statusify(msg), flags: MessageFlags.Ephemeral }) : i.reply({ content: statusify(msg), flags: MessageFlags.Ephemeral }));
 export const done = (d: Deps, i: any, feature: string, ok = true, detail?: string) => audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature, phase: ok ? 'ok' : 'fail', detail });

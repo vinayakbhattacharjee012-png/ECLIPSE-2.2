@@ -15,6 +15,7 @@ import { confirmUI } from '../../core/dispatch.ts';
 import { GUARDS, cfgOf, isWhitelisted, saveSec, slide, tripped, type Punish } from './engine.ts';
 import { lockdown, recover } from './lockdown.ts';
 import { raidCfg, saveRaid, scoreJoin, surge, type RaidAction } from './raid.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export { slide };
 const PUNISH: Punish[] = ['ban', 'kick', 'strip', 'quarantine'], RAID_ACTIONS: RaidAction[] = ['flag', 'quarantine', 'kick'];
@@ -26,7 +27,7 @@ export async function incident(d: Lite, g: Guild, guard: string, by: string, not
   audit(d.store, d.client, { guildId: g.id, userId: by, feature: `incident.${guard}`, phase: 'ok', detail: note.slice(0, 300) });
   const ch = logChannel(d, g); if (!ch?.isSendable()) return;
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('security:panic:alert').setLabel('Panic Lockdown').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId('security:recover:alert').setLabel('Recover / Unlock').setStyle(ButtonStyle.Success));
-  await ch.send(panel({ title: opts.title ?? '🚨 Security incident', badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: 0xef4444, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
+  await ch.send(panel({ title: opts.title ?? `${EM.security.warning} Security incident`, badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: 0xef4444, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
 }
 
 /** Quarantine = remember + strip every removable role, then add the quarantine role. Reversible via release(). */
@@ -140,7 +141,7 @@ export const H: Record<string, Handler> = {
   async 'antinuke.jet'(c) { // Jet Mode: no confirm prompt on purpose, so it works in seconds
     const reason = String(c.a.reason ?? 'Emergency Jet Mode').slice(0, 200), r = await lockdown(c, c.guild, c.actor.id, `JET MODE: ${reason}`);
     if (!r.ok) return `⚠️ ${r.why}`;
-    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send({ embeds: [new EmbedBuilder().setColor(0xef4444).setTitle('🚀 JET MODE ENGAGED').setDescription(reason).addFields({ name: '👤 Triggered by', value: `<@${c.actor.id}>`, inline: true }, { name: '🔒 Channels locked', value: `\`${r.n}\``, inline: true }, { name: '🔗 Invites revoked', value: `\`${r.revoked}\``, inline: true }).setFooter({ text: sig('Jet Mode · /antinuke recover to end') })], allowedMentions: { parse: [] } }).catch(() => {});
+    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send({ embeds: [new EmbedBuilder().setColor(0xef4444).setTitle(`${EM.security.warning} JET MODE ENGAGED`).setDescription(reason).addFields({ name: '👤 Triggered by', value: `<@${c.actor.id}>`, inline: true }, { name: '🔒 Channels locked', value: `\`${r.n}\``, inline: true }, { name: '🔗 Invites revoked', value: `\`${r.revoked}\``, inline: true }).setFooter({ text: sig('Jet Mode · /antinuke recover to end') })], allowedMentions: { parse: [] } }).catch(() => {});
     return `🚀 **JET MODE ON.** ${r.n} channels locked, ${r.revoked} invites revoked. End it with \`/antinuke recover\`.`;
   },
   async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },

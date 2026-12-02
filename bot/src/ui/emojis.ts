@@ -16,3 +16,7 @@ export const ECLIPSE_EMOJIS = {
   community: { mutedMic: E('ec_muted_mic', ID.mutedMic, '🎙️'), mutedSpeaker: E('ec_muted_speaker', ID.mutedSpeaker, '🔇'), member: '👤' /* no member icon yet */, ticket: '🎫' /* not designed yet */, verified: E('ec_approved', ID.approved, '✅') },
   system: { check: E('ec_approved', ID.approved, '✅'), x: E('ec_denied', ID.denied, '❌'), warning: E('ec_warning', ID.warning, '⚠️'), timeout: E('ec_timeout', ID.timeout, '⏳'), eclipse: '🌒' /* crescent not uploaded yet */ },
 } as const;
+
+/** Swaps a leading status marker in plain-text replies (the ✅ ⛔ ⚠️ ⏳ that handlers already return) for the Eclipse icon. */
+const STATUS: [RegExp, string][] = [[/^✅/u, ECLIPSE_EMOJIS.system.check], [/^⛔/u, ECLIPSE_EMOJIS.system.x], [/^⚠️/u, ECLIPSE_EMOJIS.system.warning], [/^⏳/u, ECLIPSE_EMOJIS.system.timeout]];
+export const statusify = (text: string) => { for (const [re, rep] of STATUS) if (re.test(text)) return text.replace(re, rep); return text; };
