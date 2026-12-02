@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Dashboard } from './Dashboard';
+import { EIcon } from './components/EIcon';
 
 interface Cmd { name: string; desc: string; args: string; who: string }
 interface Group { root: string; desc: string; cmds: Cmd[] }
@@ -71,16 +72,16 @@ function Commands() {
 }
 
 function Features() {
-  const items: [string, string, string][] = [
-    ['🛡️', 'Anti-Nuke & Anti-Raid', 'Detects mass channel, role, webhook, kick and ban activity, punishes the attacker instantly and can restore your server from the latest backup.'],
+  const items: [ReactNode, string, string][] = [
+    [<EIcon key="s" n="shield" />, 'Anti-Nuke & Anti-Raid', 'Detects mass channel, role, webhook, kick and ban activity, punishes the attacker instantly and can restore your server from the latest backup.'],
     ['🤖', 'AutoMod', 'Spam, duplicate, mention, invite, link, caps, emoji and word filters with strikes that escalate to timeout, kick and ban.'],
-    ['✅', 'Verification & Join Gate', 'Captcha or button verification, account-age gate, unverified role, auto-kick and a verification log.'],
-    ['🔨', 'Moderation & Cases', 'Ban, kick, timeout, warnings with points, jail, notes, mass ban, purge variants and a full case history.'],
+    [<EIcon key="a" n="approved" />, 'Verification & Join Gate', 'Captcha or button verification, account-age gate, unverified role, auto-kick and a verification log.'],
+    [<EIcon key="b" n="ban" />, 'Moderation & Cases', 'Ban, kick, timeout, warnings with points, jail, notes, mass ban, purge variants and a full case history.'],
     ['🎫', 'Tickets', 'Ticket panels with topics, claiming, priorities and HTML transcripts.'],
     ['🎁', 'Giveaways', 'Giveaways with role, level and account-age requirements, bonus entries, auto-draw and rerolls.'],
     ['🔔', 'AutoResponder', 'Keyword auto-replies with placeholders, sticky messages and auto-slowmode.'],
     ['💾', 'Backups', 'Snapshot your roles and channels, download them as a file and restore anything that goes missing.'],
-    ['⚖️', 'Appeals', 'Members appeal bans, timeouts, warns and jail with an approve / deny review flow.'],
+    [<EIcon key="g" n="gavel" />, 'Appeals', 'Members appeal bans, timeouts, warns and jail with an approve / deny review flow.'],
     ['🔑', 'Command Access', 'Give a role or person exclusive power over a command group without handing out Discord permissions.'],
   ];
   const faq: [string, string][] = [
