@@ -51,7 +51,7 @@ export const ECLIPSE_EMOJIS = {
     ban: E('ec_ban', ID.ec_ban, '🔨'),
     kick: E('ec_kick', ID.ec_kick, '👢'),
     timeout: E('ec_timeout', ID.ec_timeout, '⏳'),
-    purge: '🧹', // not designed yet
+    purge: E('ec_archive', ID.ec_archive, '🧹'), // down arrow: things being cleared out
   },
   security: {
     shield: E('ec_shield', ID.ec_shield, '🛡️'),
@@ -98,7 +98,7 @@ export const ECLIPSE_EMOJIS = {
     warning: E('ec_warning', ID.ec_warning, '⚠️'),
     timeout: E('ec_timeout', ID.ec_timeout, '⏳'),
     staff: E('ec_dragon_shield', ID.ec_dragon_shield, '👑'),
-    eclipse: '🌒', // not designed yet
+    eclipse: E('ec_shield', ID.ec_shield, '🌒'), // brand mark: the star shield
   },
 } as const;
 

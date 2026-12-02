@@ -65,7 +65,7 @@ export async function exportPayload(g: Guild, s: Snap, n: number, prefix = 'e.')
     const hooks = g.members.me?.permissions.has(P.ManageWebhooks) ? (await g.fetchWebhooks().catch(() => null))?.size ?? 0 : 0;
     const file = new AttachmentBuilder(Buffer.from(JSON.stringify({ ...s, webhooks: hooks, source: g.id }, null, 1)), { name: `eclipse-backup-${g.id}-${n}.json` });
     const code = (v: string | number) => `\`${v}\``;
-    const e = new EmbedBuilder().setColor(COLOR.success).setTitle(`🌒 Vault sealed · backup #${n}`).setThumbnail(g.iconURL({ size: 256 }))
+    const e = new EmbedBuilder().setColor(COLOR.success).setTitle(`${EM.system.eclipse} Vault sealed · backup #${n}`).setThumbnail(g.iconURL({ size: 256 }))
       .setDescription(`Every role, channel and permission of **${g.name}** is locked into the file above.\nStore it somewhere safe; it is your way back after a raid or a bad edit.`)
       .addFields({ name: '🎭 Roles', value: code(s.roles.length), inline: true }, { name: '🗂️ Channels', value: code(s.channels.length), inline: true }, { name: '🪝 Webhooks', value: code(hooks), inline: true },
         { name: '🕰️ Captured', value: `<t:${Math.floor(s.ts / 1000)}:f>`, inline: true }, { name: '📦 File', value: code(`backup #${n}`), inline: true }, { name: '🏰 Server', value: code(g.name.slice(0, 40)), inline: true },

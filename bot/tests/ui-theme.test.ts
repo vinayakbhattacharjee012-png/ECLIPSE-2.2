@@ -51,7 +51,7 @@ test('help explorer: embed + category button rows stay inside Discord limits', (
     assert.ok(ids.every((x) => x.length < 110));
   }
   const home: any = helpView('Spidy', 'home', 0, 'v.', {}), j = JSON.stringify(home.components.map((r: any) => r.toJSON()));
-  assert.equal(home.embeds[0].toJSON().footer.text, '🌒 Eclipse · Atlas · prefix v. · opened by Spidy'); assert.match(home.embeds[0].toJSON().description, /🛡️ \*\*Anti-Nuke\*\* · `\d+`/);
+  assert.equal(home.embeds[0].toJSON().footer.text, `${EM.system.eclipse} Eclipse · Atlas · prefix v. · opened by Spidy`); assert.match(home.embeds[0].toJSON().description, /🛡️ \*\*Anti-Nuke\*\* · `\d+`/);
   assert.equal((j.match(/"style":1/g) ?? []).length, 1, 'only Home is highlighted'); assert.doesNotMatch(j, /Invite Eclipse/);
   assert.match(JSON.stringify(helpView('S', 'mod', 0, 'e.', links).components.map((r: any) => r.toJSON())), /Support/);
   const mod: any = helpView('Spidy', 'mod', 0, 'e.', {}); assert.match(mod.embeds[0].toJSON().description, /\*\*\/mod\*\*/);
@@ -121,7 +121,7 @@ import { stackedEmbed } from '../src/ui/theme.ts';
 test('stacked card wraps plain values in code, keeps mentions', () => {
   const e = stackedEmbed('danger', 'T', 'd', [['A', 'plain'], ['B', '<@1>'], ['C', 5]]).toJSON();
   assert.deepEqual(e.fields!.map((f) => f.value), ['`plain`', '<@1>', '`5`']);
-  assert.equal(e.footer!.text, '🌒 Eclipse · Card');
+  assert.equal(e.footer!.text, `${EM.system.eclipse} Eclipse · Card`);
 });
 
 import { accessGranted } from '../src/modules/access/grants.ts';
@@ -136,6 +136,7 @@ test('access groups grant without Discord perms, never for hard-tier commands', 
 
 import { matches, fill } from '../src/modules/autoresponder/index.ts';
 import { allPages } from '../src/modules/help/index.ts';
+import { ECLIPSE_EMOJIS as EM } from '../src/ui/emojis.ts';
 test('autoresponder matching and placeholders', () => {
   assert.equal(matches({ trigger: 'hi', match: 'word' }, 'this is fine'), false);
   assert.equal(matches({ trigger: 'hi', match: 'word' }, 'oh, HI there!'), true);

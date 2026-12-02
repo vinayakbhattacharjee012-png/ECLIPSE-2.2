@@ -5,13 +5,14 @@ import { catalog } from '../src/registry/defs.ts';
 import { bindArgs, usageCard } from '../src/modules/prefix/index.ts';
 import { doneCard, problemCard } from '../src/ui/theme.ts';
 import { checkGiveaway, saveLevelSettings, setLevelRole } from '../src/web/modules.ts';
+import { ECLIPSE_EMOJIS as EM } from '../src/ui/emojis.ts';
 
 test('"Needs a fix" card for a ban with no member: usage and example', async () => {
   const b = catalog.base('ban', 'ban')!, r: any = await bindArgs({} as any, b, []);
   const e = usageCard('v.', b, r.opt).toJSON();
   assert.equal(e.title, '🔧 Needs a fix'); assert.equal(e.description, 'Mention a server member or pass their user ID.');
   assert.deepEqual(e.fields!.map((f) => [f.name, f.value]), [['📘 Usage', '`v.ban @user [reason]`'], ['💡 Example', '`v.ban userID [reason]`']]);
-  assert.equal(e.footer!.text, '🌒 Eclipse · Guide');
+  assert.equal(e.footer!.text, `${EM.system.eclipse} Eclipse · Guide`);
 });
 test('refusals become cards; normal text stays text', () => {
   assert.equal(problemCard('⛔ Target is above my role hierarchy.')!.toJSON().title, '🚫 Not permitted');

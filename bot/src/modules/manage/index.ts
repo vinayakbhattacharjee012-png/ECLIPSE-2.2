@@ -7,6 +7,7 @@ import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { accessCfg } from '../access/grants.ts';
 import { assign } from '../staff/index.ts';
 import { staffCfg, staffTier, TIER_NAMES, type Slot } from '../staff/tiers.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 /** Quick actions: button key → the existing moderation command it runs, and what the form asks for. */
 export const ACTIONS = {
@@ -43,7 +44,7 @@ export function managePanel(d: Pick<Deps, 'store'>, gid: string, userId?: string
     title: '🛠️ Manage', badge: userId ? `Target: <@${userId}>` : 'Pick a member to manage', icon: 'shield', ephemeral: true,
     body: [userId ? `🔑 **Keyring:** ${roles} roles · ${people} people can also use these` : `🔑 **Keyring:** ${roles} roles · ${people} people can also use these\n-# Pick a member from the list above.`],
     controls: [pick, ...buttons],
-    footer: `🌒 Eclipse · Manage · Prefix: ${d.store.get<string>('cfg:prefix', gid) ?? 'e.'}manage panel`,
+    footer: `${EM.system.eclipse} Eclipse · Manage · Prefix: ${d.store.get<string>('cfg:prefix', gid) ?? 'e.'}manage panel`,
   });
 }
 

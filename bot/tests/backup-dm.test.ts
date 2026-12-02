@@ -18,15 +18,16 @@ test('auto-backup DMs go to the owner only while they hold owner rank, with the 
 import { exportPayload } from '../src/modules/backups/index.ts';
 import { bindArgs } from '../src/modules/prefix/index.ts';
 import { catalog } from '../src/registry/defs.ts';
+import { ECLIPSE_EMOJIS as EM } from '../src/ui/emojis.ts';
 test('Vault backup card: own wording, 3-column grid, both restore commands', async () => {
   const g: any = { id: 'g1', name: 'Robloxy Community', iconURL: () => null, members: { me: { permissions: { has: () => false } } } };
   const p: any = await exportPayload(g, { v: 1, ts: Date.UTC(2026, 10, 30, 14, 34), guild: {}, roles: new Array(61), channels: new Array(115) } as any, 7, 'v.');
   const e = p.embeds[0].toJSON();
-  assert.equal(e.title, '🌒 Vault sealed · backup #7');
+  assert.equal(e.title, `${EM.system.eclipse} Vault sealed · backup #7`);
   assert.deepEqual(e.fields.map((f: any) => f.name), ['🎭 Roles', '🗂️ Channels', '🪝 Webhooks', '🕰️ Captured', '📦 File', '🏰 Server', '♻️ Bring it back']);
   assert.deepEqual(e.fields.slice(0, 2).map((f: any) => f.value), ['`61`', '`115`']); assert.ok(e.fields.slice(0, 6).every((f: any) => f.inline));
   assert.match(e.fields[6].value, /`v\.antinuke restore` or `\/antinuke restore`/);
-  assert.equal(e.footer.text, '🌒 Eclipse · Vault · 2026-11-30 14:34 UTC');
+  assert.equal(e.footer.text, `${EM.system.eclipse} Eclipse · Vault · 2026-11-30 14:34 UTC`);
 });
 test('prefix commands take file options from the message attachments', async () => {
   const base = catalog.base('antinuke', 'restore')!, file = { url: 'https://cdn/x.json', name: 'x.json', size: 10 };
