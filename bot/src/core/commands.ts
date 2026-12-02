@@ -19,6 +19,7 @@ export const ROOT_DESC: Record<string, string> = {
   manage: 'Quick moderation panel with buttons',
   suggest: 'Suggestions with voting and staff review',
   onboard: 'Rules acceptance, starter roles and interests',
+  aimod: 'AI moderation assistant: review queue, explanations, summaries',
   role: 'Add, remove or toggle roles on members',
   clear: 'Bulk-delete messages by user, bots, links and more',
   temprole: 'Give a role that is removed automatically later',

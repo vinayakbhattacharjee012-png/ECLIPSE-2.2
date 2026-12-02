@@ -285,6 +285,10 @@ d('suggestions', 'suggest', 'deny', 'Deny a suggestion', { o: 'id:i!,reason:s' }
 d('suggestions', 'suggest', 'consider', 'Mark a suggestion as under consideration', { o: 'id:i!,reason:s' });
 d('onboarding', 'onboard', 'setup', 'Post rules with an Accept button, starter roles and interest picker', { p: 'ManageRoles', risk: true, o: 'channel:c!,template:s,rules:s,starter_roles:s,interests:s', ax: axis({ template: ['community', 'gaming', 'study', 'creative'] }) });
 d('onboarding', 'onboard', 'status', 'Show onboarding settings and how many accepted', { p: 'ManageGuild', e: true });
+d('aimod', 'aimod', 'setup', 'Turn AI review on or off, pick the review channel and threshold', { p: 'ManageGuild', risk: true, o: 'review_channel:c!,threshold:i,on:b', ax: axis({ threshold: [60, 70, 80, 90, 95] }) });
+d('aimod', 'aimod', 'queue', 'Messages waiting for staff review', { p: 'ManageMessages', e: true });
+d('aimod', 'aimod', 'explain', 'AI explanation of a moderation case (suggestion only)', { p: 'ModerateMembers', e: true, cd: 10000, o: 'case:i!' });
+d('aimod', 'aimod', 'summary', 'AI summary of recent moderation and security actions', { p: 'ManageGuild', e: true, cd: 30000, o: 'hours:i', ax: axis({ hours: [1, 6, 24, 72, 168] }) });
 d('manage', 'manage', 'panel', 'Quick moderation panel: timeout, warn, kick, ban, roles', { g: 3, e: true });
 d('access', 'access', 'panel', 'Command access panel: choose who may use each command group', { t: 0, e: true });
 d('moderation', 'role', 'add', 'Add a role to a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });

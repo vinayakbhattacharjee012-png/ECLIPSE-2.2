@@ -133,7 +133,7 @@ export function runCleanup(d: Pick<Deps, 'client' | 'store'>, now = Date.now(), 
   for (const [id, g] of d.store.entries<any>('giveaway')) if ((g.ended || g.cancelled) && (g.end ?? g.startedAt ?? 0) < now - GIVEAWAY_KEEP_MS) { rep.giveaways++; del('giveaway', id); }
   for (const [chId, t] of d.store.entries<any>('ticket')) { const g = d.client.guilds.cache.get(t.gid); if (g && g.channels.cache.size > 0 && !g.channels.cache.has(chId)) { rep.tickets++; del('ticket', chId); } }
   const names = new Set(d.store.names());
-  for (const col of ['vchal', 'trade', 'actrade']) if (names.has(col)) for (const [k, v] of d.store.entries<any>(col)) if (v?.exp && v.exp < now) { rep.expired++; del(col, k); }
+  for (const col of ['vchal', 'trade', 'actrade', 'aiq']) if (names.has(col)) for (const [k, v] of d.store.entries<any>(col)) if (v?.exp && v.exp < now) { rep.expired++; del(col, k); }
   for (const [k, v] of d.store.entries<any>('dashSession')) if (v?.exp < now) { rep.expired++; del('dashSession', k); }
   for (const [gid, l] of d.store.entries<any[]>('audit')) {
     const keep = (l ?? []).filter((r) => (r?.ts ?? 0) >= now - AUDIT_KEEP_MS), n = (l?.length ?? 0) - keep.length;
