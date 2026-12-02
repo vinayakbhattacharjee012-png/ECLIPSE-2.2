@@ -6,6 +6,7 @@ import { gate, refuse } from '../../core/guard.ts';
 import type { Handler, Module } from '../../core/types.ts';
 import { catalog } from '../../registry/defs.ts';
 import { edit, panel, rows, THEME } from '../../ui/componentsV2.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export interface Cat { id: string; label: string; emoji: string; blurb: string; roots: string[] }
 /** Help categories (Home is implicit). A command group not listed here lands in "Utility" (a test checks that none is orphaned). */
@@ -57,7 +58,7 @@ export function catPages(cat: Cat): string[] {
 export function helpView(who: string, id: string, page: number, prefix: string, links: { invite?: string; support?: string } = { invite: inviteUrl(), support: supportUrl() }) {
   const cat = CATS.find((c) => c.id === id), e = new EmbedBuilder().setColor(HELP_ACCENT).setFooter({ text: sig(`Atlas · prefix ${prefix} · opened by ${who}`) }).setTimestamp();
   let nav: ActionRowBuilder<ButtonBuilder> | undefined;
-  if (!cat) e.setTitle('🌒 Eclipse Atlas').setDescription(`Welcome, **${who}**. Every command lives in one of these wings: tap a button to open it, or type \`${prefix}help <command>\` for a single command.\n\n` +
+  if (!cat) e.setTitle(`${EM.system.eclipse} Eclipse Atlas`).setDescription(`Welcome, **${who}**. Every command lives in one of these wings: tap a button to open it, or type \`${prefix}help <command>\` for a single command.\n\n` +
     CATS.map((c) => `${c.emoji} **${c.label}** · \`${countOf(c)}\`\n-# ${c.blurb}`).join('\n'));
   else {
     const pages = catPages(cat), p = Math.min(Math.max(0, page), pages.length - 1);

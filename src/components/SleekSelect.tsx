@@ -52,7 +52,7 @@ export function SleekSelect({ value, onChange, options, placeholder = 'Select an
             setOpen(true);
           }
         }}
-        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm text-slate-700 shadow-sm outline-none transition hover:border-slate-300 focus:ring-2 focus:ring-indigo-500/35 disabled:cursor-not-allowed disabled:opacity-50"
+        className="flex min-h-10 w-full items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left text-sm text-slate-700 shadow-sm outline-none transition hover:border-slate-300 focus:ring-2 focus:ring-violet-500/35 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <span className={active ? 'truncate' : 'truncate text-slate-400'}>{active?.label ?? placeholder}</span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -68,7 +68,7 @@ export function SleekSelect({ value, onChange, options, placeholder = 'Select an
                 key={option.value}
                 disabled={option.disabled}
                 onClick={() => choose(option)}
-                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${option.value === value ? 'bg-indigo-50 font-medium text-indigo-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'} disabled:cursor-not-allowed disabled:opacity-40`}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors ${option.value === value ? 'bg-violet-50 font-medium text-violet-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'} disabled:cursor-not-allowed disabled:opacity-40`}
               >
                 <span className="truncate">{option.label}</span>
                 {option.value === value && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}

@@ -1,6 +1,7 @@
 import { EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export const STICKY_FOOTER = '📌 Sticky message';
 export const MAX_STICKY = 5, REPOST_DELAY_MS = 6000;
@@ -23,7 +24,7 @@ async function repost(d: Pick<Deps, 'client' | 'store'>, ch: any) {
   const prev = lastId.get(ch.id);
   if (prev) await ch.messages.delete(prev).catch(() => {});
   else for (const m of (await ch.messages.fetch({ limit: 15 }).catch(() => null))?.values() ?? []) if (m.author.id === d.client.user?.id && m.embeds[0]?.footer?.text === STICKY_FOOTER) await m.delete().catch(() => {});
-  const sent = await ch.send({ embeds: [new EmbedBuilder().setTitle(s.title ?? '📌 Pinned').setDescription(s.text).setColor(0x6366f1).setFooter({ text: STICKY_FOOTER })], allowedMentions: { parse: [] } }).catch(() => null);
+  const sent = await ch.send({ embeds: [new EmbedBuilder().setTitle(s.title ?? '📌 Pinned').setDescription(s.text).setColor(COLOR.brand).setFooter({ text: STICKY_FOOTER })], allowedMentions: { parse: [] } }).catch(() => null);
   if (sent) lastId.set(ch.id, sent.id);
 }
 
@@ -43,7 +44,7 @@ export const H: Record<string, Handler> = {
     else for (const m of (await ch.messages.fetch({ limit: 15 }).catch(() => null))?.values() ?? []) if (m.author.id === c.client.user?.id && m.embeds[0]?.footer?.text === STICKY_FOOTER) await m.delete().catch(() => {});
     return '🗑️ Sticky message removed.';
   },
-  async 'sticky.list'(c) { return panel({ title: 'Sticky messages', accent: 0x6366f1, ephemeral: true, body: [c.store.entries<Sticky>('sticky', `${c.guild.id}:`).map(([k, s]) => `> <#${k.split(':')[1]}> — ${s.text.slice(0, 80)}`).join('\n') || '> None. Use `/sticky set`.'] }); },
+  async 'sticky.list'(c) { return panel({ title: 'Sticky messages', accent: COLOR.brand, ephemeral: true, body: [c.store.entries<Sticky>('sticky', `${c.guild.id}:`).map(([k, s]) => `> <#${k.split(':')[1]}> — ${s.text.slice(0, 80)}`).join('\n') || '> None. Use `/sticky set`.'] }); },
 
   async 'autoslowmode.enable'(c) {
     const n = Math.floor(Number(c.a.msgs_per_10s)); if (!(n >= 3 && n <= 200)) return '⛔ msgs_per_10s must be 3-200.';

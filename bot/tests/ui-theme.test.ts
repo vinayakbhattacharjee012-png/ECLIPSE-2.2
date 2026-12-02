@@ -14,7 +14,7 @@ import { BADGE, COLOR, bar, brandEmbed, dangerEmbed, footerText, inlineFields, l
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []; });
 
 test('Obsidian Eclipse palette, badges and footer are exact', () => {
-  assert.deepEqual(COLOR, { brand: 0x6366f1, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x1e1f22 });
+  assert.deepEqual(COLOR, { brand: 0x7c3aed, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x0b0d12 });
   assert.deepEqual(Object.values(BADGE), ['🟢 ARMED', '⚫ OFF', '🟡 QUARANTINED', '🔴 LOCKDOWN', '🛡️ PROTECTED', '🟡 ALERT']);
   assert.equal(footerText(), 'Eclipse Security • v2.0'); assert.equal(STATUS.on, BADGE.armed); assert.equal(STATUS.lock, BADGE.lockdown);
 });

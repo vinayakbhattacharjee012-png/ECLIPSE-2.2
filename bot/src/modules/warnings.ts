@@ -15,6 +15,7 @@ import { edit, panel, rows } from '../ui/componentsV2.ts';
 import { jailMember } from './jail/index.ts';
 import { emitLog } from './logs/index.ts';
 import { addCase, auditReason, botNeeds, fmtDur, target } from './util.ts';
+import { COLOR } from '../ui/theme.ts';
 
 export type WarnAction = 'timeout' | 'jail' | 'kick' | 'ban';
 
@@ -176,7 +177,7 @@ export function renderWarningsPanel(store: Store, guild: Guild, user: User, ephe
   return panel({
     title: `Warnings · ${user.tag}`,
     badge: `${active.length} active (${pts} pts) · ${all.length} total`,
-    accent: pts >= 5 ? 0xef4444 : pts >= 3 ? 0xf59e0b : 0x6366f1,
+    accent: pts >= 5 ? 0xef4444 : pts >= 3 ? 0xf59e0b : COLOR.brand,
     icon: 'shield',
     ephemeral,
     body: [

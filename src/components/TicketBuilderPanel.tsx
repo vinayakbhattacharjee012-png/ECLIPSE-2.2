@@ -141,7 +141,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2433]">
           <div>
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400">
                 <Ticket className="w-5 h-5" />
               </div>
               <h2 className="text-xl font-bold text-slate-100">Discord Ticket System Builder</h2>
@@ -163,7 +163,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               type="button"
               onClick={handleDeployPanel}
               disabled={!sessionToken || deploying}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-500 rounded-xl transition-colors whitespace-nowrap shadow"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-violet-600 hover:bg-violet-500 rounded-xl transition-colors whitespace-nowrap shadow"
             >
               <Send className="w-3.5 h-3.5" />
               <span>{deploying ? 'Deploying...' : 'Deploy Panel to Discord'}</span>
@@ -172,7 +172,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
         </div>
 
         {statusMsg && (
-          <div className="p-3 bg-indigo-500/10 border border-indigo-500/30 text-indigo-300 text-xs rounded-xl">
+          <div className="p-3 bg-violet-500/10 border border-violet-500/30 text-violet-300 text-xs rounded-xl">
             {statusMsg}
           </div>
         )}
@@ -186,7 +186,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.guildId}
               onChange={(e) => setConfig({ ...config, guildId: e.target.value })}
               placeholder="123456789012345678"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -196,7 +196,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.channelId}
               onChange={(e) => setConfig({ ...config, channelId: e.target.value })}
               placeholder="Channel where panel posts"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -206,7 +206,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.supportRoleId}
               onChange={(e) => setConfig({ ...config, supportRoleId: e.target.value })}
               placeholder="Staff role ID"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -216,7 +216,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.logChannelId}
               onChange={(e) => setConfig({ ...config, logChannelId: e.target.value })}
               placeholder="Closed ticket logs channel"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
         </div>
@@ -229,7 +229,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               type="text"
               value={config.title}
               onChange={(e) => setConfig({ ...config, title: e.target.value })}
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -238,7 +238,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               rows={2}
               value={config.description}
               onChange={(e) => setConfig({ ...config, description: e.target.value })}
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-indigo-500"
+              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
         </div>
@@ -250,7 +250,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
             <button
               type="button"
               onClick={handleAddCategory}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-300 bg-indigo-500/10 hover:bg-indigo-500/20 border border-indigo-500/30 rounded-xl transition-colors"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-violet-300 bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 rounded-xl transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Add Category</span>

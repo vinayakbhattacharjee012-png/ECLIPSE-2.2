@@ -70,7 +70,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2433]">
           <div>
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+              <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400">
                 <MessageSquare className="w-5 h-5" />
               </div>
               <h2 className="text-xl font-bold text-slate-100">Active &amp; Closed Tickets</h2>
@@ -87,7 +87,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
                   type="button"
                   onClick={() => setFilterStatus(s)}
                   className={`px-3.5 py-1.5 rounded-lg capitalize transition-colors ${
-                    filterStatus === s ? 'bg-indigo-600 text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
+                    filterStatus === s ? 'bg-violet-600 text-white font-semibold' : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
                   {s}
@@ -143,7 +143,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
                     <td className="py-3.5 px-4 font-mono text-slate-300 font-bold">
                       #{t.ticket_id.slice(-6)}
                     </td>
-                    <td className="py-3.5 px-4 text-indigo-300 font-semibold capitalize">
+                    <td className="py-3.5 px-4 text-violet-300 font-semibold capitalize">
                       {t.category_id}
                     </td>
                     <td className="py-3.5 px-4 font-mono text-slate-400">
@@ -161,7 +161,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
                           <button
                             type="button"
                             onClick={() => handleAction(t.ticket_id, 'claim')}
-                            className="px-3 py-1.5 bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/40 rounded-lg transition-colors font-semibold"
+                            className="px-3 py-1.5 bg-violet-500/20 hover:bg-violet-500/30 text-violet-300 border border-violet-500/40 rounded-lg transition-colors font-semibold"
                           >
                             Claim
                           </button>

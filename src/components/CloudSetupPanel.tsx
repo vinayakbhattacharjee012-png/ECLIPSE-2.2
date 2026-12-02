@@ -255,7 +255,7 @@ pm2 logs ${pm2App} --lines 30`;
             <button
               type="button"
               onClick={onOpenSecrets}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-indigo-500 hover:bg-indigo-400 rounded-lg transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-violet-500 hover:bg-violet-400 rounded-lg transition-colors whitespace-nowrap"
             >
               <span>Manage Secrets</span>
             </button>
@@ -312,7 +312,7 @@ pm2 logs ${pm2App} --lines 30`;
               value={repoUrl}
               onChange={(e) => setRepoUrl(e.target.value)}
               placeholder="https://github.com/your-username/eclipse-bot.git"
-              className="mt-2 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="mt-2 w-full rounded-lg border border-white/[0.12] bg-black/30 px-3.5 py-2.5 text-sm font-mono text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500"
             />
           </div>
 
@@ -323,7 +323,7 @@ pm2 logs ${pm2App} --lines 30`;
                 onClick={() => setRunMode('full')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   runMode === 'full'
-                    ? 'bg-indigo-500 text-white'
+                    ? 'bg-violet-500 text-white'
                     : 'text-slate-400 hover:text-slate-100'
                 }`}
               >
@@ -334,7 +334,7 @@ pm2 logs ${pm2App} --lines 30`;
                 onClick={() => setRunMode('bot-only')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                   runMode === 'bot-only'
-                    ? 'bg-indigo-500 text-white'
+                    ? 'bg-violet-500 text-white'
                     : 'text-slate-400 hover:text-slate-100'
                 }`}
               >
@@ -348,7 +348,7 @@ pm2 logs ${pm2App} --lines 30`;
               aria-pressed={dailyProcessRestart}
               className={`px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
                 dailyProcessRestart
-                  ? 'bg-indigo-500/20 border-indigo-400/50 text-indigo-200'
+                  ? 'bg-violet-500/20 border-violet-400/50 text-violet-200'
                   : 'bg-black/30 border-white/[0.1] text-slate-300 hover:text-slate-100'
               }`}
             >
@@ -402,7 +402,7 @@ pm2 logs ${pm2App} --lines 30`;
               onClick={() => setProvider(id)}
               className={`inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
                 provider === id
-                  ? 'bg-indigo-500 text-white'
+                  ? 'bg-violet-500 text-white'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -504,7 +504,7 @@ pm2 logs ${pm2App} --lines 30`;
                     type="button"
                     onClick={() => setGcpZone(z)}
                     className={`px-2.5 py-1 text-xs font-mono rounded transition-colors ${
-                      gcpZone === z ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-slate-100'
+                      gcpZone === z ? 'bg-violet-500 text-white' : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     {z}

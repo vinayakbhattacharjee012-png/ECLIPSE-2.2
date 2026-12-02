@@ -19,10 +19,12 @@ import type { Deps, Handler, Module } from '../../core/types.ts';
 import type { Store } from '../../storage/store.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { botNeeds } from '../util.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export const LOG_CATEGORIES: { key: LogCategory; label: string; channelName: string; desc: string; accent: number }[] = [
   { key: 'moderation', label: 'Moderation', channelName: 'mod-logs', desc: 'Bans, kicks, timeouts, warns, jails & purges', accent: 0xef4444 },
-  { key: 'messages', label: 'Messages', channelName: 'message-logs', desc: 'Message edits, deletes & bulk purges', accent: 0x6366f1 },
+  { key: 'messages', label: 'Messages', channelName: 'message-logs', desc: 'Message edits, deletes & bulk purges', accent: COLOR.brand },
   { key: 'members', label: 'Members', channelName: 'member-logs', desc: 'Joins, leaves, nicknames, roles & giveaways', accent: 0x10b981 },
   { key: 'server', label: 'Server & Channels', channelName: 'server-logs', desc: 'Channel, role, voice & server structure updates', accent: 0xf59e0b },
   { key: 'security', label: 'Security & Anti-Nuke', channelName: 'security-logs', desc: 'Anti-nuke, anti-raid, invites, webhooks & denies', accent: 0xf59e0b },
@@ -436,7 +438,7 @@ export const hook: Module['hook'] = (d) => {
     if (!guild) return;
     const cfg = activeCfg(guild.id);
     if (!cfg || isIgnoredCh(cfg, ch.id)) return;
-    void emitLog(d, guild, 'messages', '🧹 Bulk Message Delete', [
+    void emitLog(d, guild, 'messages', `${EM.moderation.purge} Bulk Message Delete`, [
       ['Channel', `<#${ch.id}>`],
       ['Messages Deleted', msgs.size],
     ], 0xef4444);
@@ -454,7 +456,7 @@ export const hook: Module['hook'] = (d) => {
       ['Before', (oldM.content || '_uncached_').slice(0, 350)],
       ['After', (newM.content || '_empty_').slice(0, 350)],
       ...(newM.url ? [['Jump', `[View Message](${newM.url})`] as [string, string]] : []),
-    ], 0x6366f1);
+    ], COLOR.brand);
   });
 
   c.on('guildMemberAdd', (m) => {
@@ -475,7 +477,7 @@ export const hook: Module['hook'] = (d) => {
       ? [...m.roles.cache.values()].filter((r) => r.id !== m.guild.id).slice(0, 8).map((r) => `<@&${r.id}>`).join(', ')
       : '';
     if (kickAudit) {
-      await emitLog(d, m.guild, 'moderation', '👢 Member Kicked', [
+      await emitLog(d, m.guild, 'moderation', `${EM.moderation.kick} Member Kicked`, [
         ['Member', `${m.user?.tag ?? m.id} (<@${m.id}>)`],
         ['Staff Actor', `${kickAudit.executorTag} (<@${kickAudit.executorId}>)`],
         ['Reason', kickAudit.reason ?? 'No reason provided'],
@@ -527,7 +529,7 @@ export const hook: Module['hook'] = (d) => {
     if (nickChanged) fields.push(['Nickname', `${oldM.nickname ?? '_none_'} → ${newM.nickname ?? '_none_'}`]);
     if (added.size) fields.push(['Roles Added', [...added.values()].map((r) => `<@&${r.id}>`).join(', ').slice(0, 400)]);
     if (removed.size) fields.push(['Roles Removed', [...removed.values()].map((r) => `<@&${r.id}>`).join(', ').slice(0, 400)]);
-    void emitLog(d, newM.guild, 'members', '🪪 Member Updated', fields, 0x6366f1);
+    void emitLog(d, newM.guild, 'members', '🪪 Member Updated', fields, COLOR.brand);
   });
 
   c.on('channelCreate', async (ch) => {
@@ -616,7 +618,7 @@ export const hook: Module['hook'] = (d) => {
     } else if (oldS.channelId && !newS.channelId) {
       void emitLog(d, guild, 'server', '🔇 Left Voice', [['Member', who], ['Channel', `<#${oldS.channelId}>`]], 0xf59e0b);
     } else if (oldS.channelId && newS.channelId) {
-      void emitLog(d, guild, 'server', '🔁 Moved Voice', [['Member', who], ['From', `<#${oldS.channelId}>`], ['To', `<#${newS.channelId}>`]], 0x6366f1);
+      void emitLog(d, guild, 'server', '🔁 Moved Voice', [['Member', who], ['From', `<#${oldS.channelId}>`], ['To', `<#${newS.channelId}>`]], COLOR.brand);
     }
   });
 
@@ -641,7 +643,7 @@ export const hook: Module['hook'] = (d) => {
   c.on('guildBanAdd', async (b) => {
     if (!activeCfg(b.guild.id)) return;
     const actor = await resolveAuditActor(b.guild, AuditLogEvent.MemberBanAdd, b.user.id);
-    await emitLog(d, b.guild, 'moderation', '🔨 Member Banned', [
+    await emitLog(d, b.guild, 'moderation', `${EM.moderation.ban} Member Banned`, [
       ['User', `${b.user.tag} (<@${b.user.id}>)`],
       ['Staff Actor', actor ? `${actor.executorTag} (<@${actor.executorId}>)` : 'Unknown'],
       ['Reason', b.reason ?? actor?.reason ?? 'No reason provided'],

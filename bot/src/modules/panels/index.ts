@@ -4,6 +4,7 @@ import { makeBase } from '../../registry/catalog.ts';
 import type { Handler, Module } from '../../core/types.ts';
 import { panel, rows } from '../../ui/componentsV2.ts';
 import { COLOR, sig } from '../../ui/theme.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 const MODULES = [
   { id: 'giveaway', name: 'Giveaway Panel', desc: 'Active prize draws and reward managers' },
@@ -25,7 +26,7 @@ export function renderHubPanel(prefix: string) {
     .addOptions(MODULES.map((m) => ({ label: m.name, value: m.id, description: m.desc })));
 
   return panel({
-    title: 'ℹ️ Eclipse Panel Hub',
+    title: `${EM.information.info} Eclipse Panel Hub`,
     badge: `Prefix: ${prefix}panel`,
     accent: COLOR.brand,
     icon: 'shield',
@@ -37,7 +38,7 @@ export function renderHubPanel(prefix: string) {
       'Select a module from the dropdown menu below to load its interactive control interface.',
     ],
     controls: [new ActionRowBuilder<any>().addComponents(select)],
-    footer: '🌒 Eclipse · Panel Hub',
+    footer: `${EM.system.eclipse} Eclipse · Panel Hub`,
   });
 }
 
@@ -55,7 +56,7 @@ export function renderModulePanel(id: string) {
       mod.desc,
       'Configured parameters are synced in real-time with the web dashboard and Supabase persistence storage.',
     ],
-    footer: '🌒 Eclipse · ' + mod.name,
+    footer: `${EM.system.eclipse} Eclipse · ` + mod.name,
   });
 }
 

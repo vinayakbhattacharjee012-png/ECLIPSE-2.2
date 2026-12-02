@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Analytics, Logs } from './DashboardInsights';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
+import { EIcon } from './components/EIcon';
 
 interface Me { configured: boolean; user: { id: string; name: string; avatar: string | null } | null }
 interface G { id: string; name: string; icon: string | null; members: number }
@@ -18,7 +19,7 @@ const api = async (url: string, init?: RequestInit) => {
 };
 const card = darkCard;
 const TABS = [['overview', 'Overview'], ['analytics', 'Analytics'], ['logs', 'Logs'], ['shield', 'Shield'], ['giveaways', 'Giveaways'], ['leveling', 'Leveling'], ['jail', 'Jail'], ['quarantine', 'Verification']] as const;
-const Icon = ({ g, size = 'w-12 h-12' }: { g: G; size?: string }) => g.icon ? <img src={g.icon} alt="" className={`${size} rounded-xl`} /> : <div className={`${size} rounded-xl bg-indigo-500/30 grid place-items-center font-bold`}>{g.name.slice(0, 1)}</div>;
+const Icon = ({ g, size = 'w-12 h-12' }: { g: G; size?: string }) => g.icon ? <img src={g.icon} alt="" className={`${size} rounded-xl`} /> : <div className={`${size} rounded-xl bg-violet-500/30 grid place-items-center font-bold`}>{g.name.slice(0, 1)}</div>;
 
 function Toggle({ label, hint, on, disabled, lock, onChange }: { label: string; hint: string; on: boolean; disabled?: boolean; lock?: string; onChange: (v: boolean) => void }) {
   return (
@@ -48,7 +49,7 @@ export function Dashboard() {
   if (!me) return <p className="text-slate-400">Loading…</p>;
   if (!me.user) return (
     <div className={`${card} text-center py-12`}>
-      <div className="text-5xl">🛡️</div><h1 className="mt-4 text-3xl font-bold text-slate-100">Eclipse Dashboard</h1>
+      <div className="text-5xl"><EIcon n="shield" /></div><h1 className="mt-4 text-3xl font-bold text-slate-100">Eclipse Dashboard</h1>
       <p className="mt-2 text-slate-400">Manage anti-nuke, AutoMod, backups and more for every server you run.</p>
       {loginError && <p className="mt-4 text-sm text-red-400">Login didn't finish ({loginError}). Please try again.</p>}
       {me.configured ? <a href="/api/dash/login" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#5865F2] px-6 py-3 font-semibold text-white hover:bg-[#4752c4]">Log in with Discord</a>
@@ -70,7 +71,7 @@ export function Dashboard() {
       {!guilds ? <p className="text-slate-400">Loading servers…</p> : !guilds.length ? <p className="text-slate-400">No servers found. Add Eclipse to a server you manage first.</p> : (
         <div className="grid gap-3 sm:grid-cols-2">{guilds.map((g) => (
           <button key={g.id} onClick={() => setSel(g.id)} className={`${card} flex items-center gap-4 text-left hover:bg-white/[0.07]`}>
-            <Icon g={g} /><div><div className="font-semibold text-slate-100">{g.name}</div><div className="text-xs text-slate-400">{g.members.toLocaleString()} members</div></div><span className="ml-auto text-indigo-300">Manage →</span>
+            <Icon g={g} /><div><div className="font-semibold text-slate-100">{g.name}</div><div className="text-xs text-slate-400">{g.members.toLocaleString()} members</div></div><span className="ml-auto text-violet-300">Manage →</span>
           </button>))}</div>)}
     </div>
   );
@@ -80,12 +81,12 @@ export function Dashboard() {
   const pct = Object.values(s.automod).filter(Boolean).length;
   return (
     <div className={busy ? 'opacity-80' : ''}>{head}
-      <button onClick={() => { setSel(null); setS(null); }} className="mb-4 text-sm text-indigo-300 hover:underline">← All servers</button>
+      <button onClick={() => { setSel(null); setS(null); }} className="mb-4 text-sm text-violet-300 hover:underline">← All servers</button>
       <div className="mb-6 flex items-center gap-4"><Icon g={s.guild} size="w-14 h-14" /><div><h1 className="text-2xl font-bold text-slate-100">{s.guild.name}</h1>
-        <p className="text-sm text-slate-400">{s.guild.members.toLocaleString()} members · {a.on ? <span className="text-emerald-400">🛡️ Protected</span> : <span className="text-amber-400">⚠️ Anti-nuke off</span>}{s.antiraid.active && <span className="text-red-400"> · 🔴 Raid mode</span>}</p></div></div>
+        <p className="text-sm text-slate-400">{s.guild.members.toLocaleString()} members · {a.on ? <span className="text-emerald-400"><EIcon n="shield" /> Protected</span> : <span className="text-amber-400"><EIcon n="warning" /> Anti-nuke off</span>}{s.antiraid.active && <span className="text-red-400"> · 🔴 Raid mode</span>}</p></div></div>
       {banner}
       <nav className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Modules">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
-        className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium ${tab === k ? 'border-[#6366F1] bg-[#6366F1] text-white' : 'border-[#1E2433] bg-[#121620] text-slate-300 hover:bg-white/[0.06]'}`}>{l}</button>)}</nav>
+        className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium ${tab === k ? 'border-[#7C3AED] bg-[#7C3AED] text-white' : 'border-[#1E2433] bg-[#121620] text-slate-300 hover:bg-white/[0.06]'}`}>{l}</button>)}</nav>
       {tab === 'analytics' && <Analytics gid={sel} api={api} onError={setErr} />}
       {tab === 'logs' && <Logs gid={sel} api={api} onError={setErr} />}
       {tab === 'shield' && <Shield gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
@@ -118,7 +119,7 @@ export function Dashboard() {
         <section className={card}><h2 className="mb-3 font-semibold text-slate-100">General Settings</h2>
           <label className="text-sm text-slate-300" htmlFor="pfx">Command prefix</label>
           <div className="mt-1 flex gap-2"><input id="pfx" value={prefix} maxLength={8} onChange={(e) => setPrefix(e.target.value)} className="w-28 rounded-lg border border-white/[0.08] bg-black/40 px-3 py-1.5 font-mono text-slate-100" />
-            <button disabled={prefix === s.prefix} onClick={() => save({ prefix })} className="rounded-lg bg-indigo-500 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">Save</button></div>
+            <button disabled={prefix === s.prefix} onClick={() => save({ prefix })} className="rounded-lg bg-violet-500 px-4 py-1.5 text-sm font-medium text-white disabled:opacity-40">Save</button></div>
           <p className="mt-4 text-sm text-slate-400">{s.counts.autoresponders} auto responder(s) · {s.counts.tags} tag(s)</p>
           <h3 className="mt-5 mb-2 text-sm font-semibold text-slate-100">Recent Incidents</h3>
           {s.incidents.length ? <ul className="space-y-2">{s.incidents.map((x, i) => <li key={i} className="text-xs text-slate-400"><span className="text-slate-200">{x.guard}</span> · {new Date(x.ts).toLocaleString()}<br />{x.note}</li>)}</ul> : <p className="text-xs text-slate-500">No incidents. All quiet.</p>}

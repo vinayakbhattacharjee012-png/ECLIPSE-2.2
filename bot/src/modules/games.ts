@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle } from 'discord.js';
 import type { Handler, Module } from '../core/types.ts';
 import { bumpScore, card, eph, pick, rnd } from './util.ts';
+import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
 
 const btn = (id: string, label: string, style = ButtonStyle.Primary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 const row = (...b: ButtonBuilder[]) => new ActionRowBuilder<ButtonBuilder>().addComponents(b);
@@ -76,7 +77,7 @@ export const component: Module['component'] = async (i, d) => {
   if (kind === 'tv') {
     const s = d.store.get<any>('trivia', i.message.id); if (!s || s.uid !== i.user.id) return void i.reply(eph('Only the asker can answer.'));
     const t = TRIVIA[s.idx], ok = Number(arg) === t.c; d.store.del('trivia', i.message.id); if (ok) bumpScore(d.store, gid, 'trivia', i.user.id);
-    return void i.update({ embeds: [card(`🧠 ${t.q}`, `${ok ? '✅ Correct!' : '❌ Wrong.'} Answer: **${t.a[t.c]}**`)], components: [] });
+    return void i.update({ embeds: [card(`🧠 ${t.q}`, `${ok ? '✅ Correct!' : `${EM.system.x} Wrong.`} Answer: **${t.a[t.c]}**`)], components: [] });
   }
   if (kind === 'dp') {
     const s = d.store.get<any>('duel', i.message.id); if (!s || ![s.a, s.b].includes(i.user.id)) return void i.reply(eph('Not your duel.'));

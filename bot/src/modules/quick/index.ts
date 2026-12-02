@@ -4,9 +4,10 @@ import { catalog } from '../../registry/defs.ts';
 import type { HCtx, Handler, Module } from '../../core/types.ts';
 import { panel, rows } from '../../ui/componentsV2.ts';
 import { ALIASES } from './aliases.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 /** Mention/intro card: shown when the bot is pinged directly. */
-export const introCard = (client: Client) => panel({ title: `Hi, I'm ${client.user?.username ?? 'Eclipse'}!`, icon: 'shield', thumbnail: true, accent: 0x6366f1,
+export const introCard = (client: Client) => panel({ title: `Hi, I'm ${client.user?.username ?? 'Eclipse'}!`, icon: 'shield', thumbnail: true, accent: COLOR.brand,
   body: [
     "I'm your server's **moderation, automod, utility and fun** bot. Run commands with **/** or prefix **e.** (customizable with `/prefix set`).",
     '**Core features**\n> **Moderation:** e.kick e.ban e.timeout e.warn e.jail e.purge · e.dashboard\n> **Logs & Giveaways:** e.logs panel · e.giveaway start\n> **Utility & Fun:** e.ping e.help e.userinfo e.afk e.poll e.8ball e.rps',

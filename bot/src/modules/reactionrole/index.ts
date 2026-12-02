@@ -3,6 +3,7 @@ import { gate, refuse } from '../../core/guard.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Handler, Module } from '../../core/types.ts';
 import { parseAccentColor, validateImageUrl } from '../giveaways/index.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export const MAX_BUTTONS = 5;
 const STYLES: Record<string, ButtonStyle> = { primary: ButtonStyle.Primary, secondary: ButtonStyle.Secondary, success: ButtonStyle.Success, danger: ButtonStyle.Danger };
@@ -31,7 +32,7 @@ export const H: Record<string, Handler> = {
     const ch: any = c.a.channel ?? c.channel; if (!ch?.isSendable?.() || !ch.guild) return '⛔ Pick a text channel I can send in.';
     const e = new EmbedBuilder().setTitle(String(c.a.title).slice(0, 256)).setDescription(String(c.a.description).slice(0, 4000));
     const color = c.a.color ? parseAccentColor(c.a.color) : undefined; if (c.a.color && color === undefined) return '⛔ Invalid color. Use hex like `#5865f2` or a name like `gold`.';
-    e.setColor(color ?? 0x6366f1);
+    e.setColor(color ?? COLOR.brand);
     for (const [k, set] of [['image', 'setImage'], ['thumbnail', 'setThumbnail']] as const) if (c.a[k]) { const u = validateImageUrl(c.a[k]); if (!u) return `⛔ \`${k}\` must be a direct https:// image URL.`; (e as any)[set](u); }
     if (c.a.footer) e.setFooter({ text: String(c.a.footer).slice(0, 2048) });
     const m = await ch.send({ embeds: [e], allowedMentions: { parse: [] } });
@@ -58,7 +59,7 @@ export const H: Record<string, Handler> = {
     const roles = ids.map((id) => c.guild.roles.cache.get(id)); if (roles.some((r) => !r)) return '⛔ One of those roles was not found.';
     for (const r of roles) { const bad = safeRole(c, r); if (bad) return `⛔ ${r!.name}: ${bad}`; }
     const color = c.a.color ? parseAccentColor(c.a.color) : undefined; if (c.a.color && color === undefined) return '⛔ Invalid color.';
-    const e = new EmbedBuilder().setTitle(String(c.a.title).slice(0, 256)).setDescription(String(c.a.description ?? 'Press a button to get or remove a role.').slice(0, 2000)).setColor(color ?? 0x6366f1);
+    const e = new EmbedBuilder().setTitle(String(c.a.title).slice(0, 256)).setDescription(String(c.a.description ?? 'Press a button to get or remove a role.').slice(0, 2000)).setColor(color ?? COLOR.brand);
     const m = await ch.send({ embeds: [e], components: [new ActionRowBuilder<ButtonBuilder>().addComponents(roles.map((r) => mk(r!.id, r!.name, ButtonStyle.Secondary)))], allowedMentions: { parse: [] } });
     c.store.set('rr', rrKey(c.guild.id, m.id), ids); return { content: `✅ Role panel posted: ${m.url}`, flags: MessageFlags.Ephemeral };
   },

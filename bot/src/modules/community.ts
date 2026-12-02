@@ -9,6 +9,7 @@ import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig } from '..
 import { armedBar, toggleStates } from './security/controlcenter.ts';
 import { staffTier, TIER_NAMES } from './staff/tiers.ts';
 import { activePoints, renderWarningsPanel, warnMax } from './warnings.ts';
+import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
 
 const ts = (d?: Date | number | null) => (d ? `<t:${Math.floor(+d / 1000)}:R>` : 'n/a');
 const roleIds = (s: string) => [...new Set([...s.matchAll(/<@&(\d+)>/g)].map((m) => m[1]))].slice(0, 25);
@@ -33,7 +34,7 @@ export const H: Record<string, Handler> = {
       new ButtonBuilder().setCustomId(`community:ui:warns:${u.id}`).setLabel('Warnings').setStyle(ButtonStyle.Secondary));
     return { embeds: [e], components: [row], allowedMentions: { parse: [] } };
   },
-  async role(c) { const r = c.a.role; return { embeds: [card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || 0x6366f1)] }; },
+  async role(c) { const r = c.a.role; return { embeds: [card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || COLOR.brand)] }; },
   async avatar(c) { const u = c.a.user ?? c.actor.user; return { embeds: [card(`${u.tag}`).setImage(u.displayAvatarURL({ size: 1024 }))] }; },
   async poll(c) {
     const opts = String(c.a.options).split('|').map((s) => s.trim()).filter(Boolean).slice(0, 5);
@@ -62,7 +63,7 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   const text = tpl.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username).replaceAll('{server}', g.name).replaceAll('{count}', String(n)).slice(0, 1500);
   const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
   if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`).setDescription(`${text}\n-# Say hi in chat, grab your roles and enjoy the server.`)
-    .addFields({ name: '👤 Member', value: `\`${m.user.username}\``, inline: true }, { name: '🎉 You are our', value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
+    .addFields({ name: `${EM.community.member} Member`, value: `\`${m.user.username}\``, inline: true }, { name: '🎉 You are our', value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
     .setFooter({ text: sig('Welcome') });
   else if (kind === 'leave') e.setColor(COLOR.danger).setTitle(`👋 Goodbye, ${m.user.username}`)
     .addFields({ name: '📅 Joined', value: ts(m.joinedTimestamp), inline: true }, { name: '👥 Members now', value: `\`${n}\``, inline: true })

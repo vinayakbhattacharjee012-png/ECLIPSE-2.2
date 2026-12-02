@@ -249,7 +249,7 @@ export function UptimeMonitor({
         <div className="space-y-1">
           <div className="text-sm font-semibold text-slate-100 flex items-center gap-2">
             <span>Force Restart &amp; Daily Reset Mode</span>
-            <span className="px-2 py-0.5 text-[10px] font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 rounded-full">
+            <span className="px-2 py-0.5 text-[10px] font-mono bg-violet-500/20 text-violet-300 border border-violet-500/30 rounded-full">
               {dailyRestartEnabled ? 'DAILY_PROCESS_RESTART=1' : 'DAILY_PROCESS_RESTART=0'}
             </span>
           </div>
@@ -266,7 +266,7 @@ export function UptimeMonitor({
             disabled={!sessionToken || toggleBusy}
             className={`px-3.5 py-2 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap disabled:opacity-50 ${
               dailyRestartEnabled
-                ? 'bg-indigo-500 text-white border-indigo-400'
+                ? 'bg-violet-500 text-white border-violet-400'
                 : 'bg-white/[0.06] hover:bg-white/[0.12] border-white/[0.1] text-slate-200'
             }`}
           >

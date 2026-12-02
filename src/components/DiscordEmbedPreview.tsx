@@ -17,7 +17,7 @@ export function DiscordEmbedPreview({ botStatus, health, onNavigateTab }: Discor
     <div className="bg-[#313338] text-[#dbdee1] rounded-xl p-5 border border-white/[0.08] shadow-2xl space-y-4 font-sans select-none">
       {/* Discord Message Header */}
       <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-full bg-indigo-600 flex items-center justify-center font-bold text-white shrink-0 shadow-md">
+        <div className="w-10 h-10 rounded-full bg-violet-600 flex items-center justify-center font-bold text-white shrink-0 shadow-md">
           ⚡
         </div>
         <div className="flex-1 min-w-0">
@@ -39,7 +39,7 @@ export function DiscordEmbedPreview({ botStatus, health, onNavigateTab }: Discor
                   <span>Dashboard</span>
                 </h3>
                 <p className="mt-1 text-xs text-[#dbdee1] leading-relaxed">
-                  Search all commands, customize arguments in <span className="font-semibold text-white">Eclipse Community</span>, and copy ready-to-send syntax in one click. Official Website &amp; Hub: <span className="text-indigo-400 underline cursor-pointer">Live Console</span>
+                  Search all commands, customize arguments in <span className="font-semibold text-white">Eclipse Community</span>, and copy ready-to-send syntax in one click. Official Website &amp; Hub: <span className="text-violet-400 underline cursor-pointer">Live Console</span>
                 </p>
               </div>
               <div className="w-12 h-12 rounded-lg bg-[#111214] border border-white/10 flex items-center justify-center text-xl shrink-0">
@@ -51,7 +51,7 @@ export function DiscordEmbedPreview({ botStatus, health, onNavigateTab }: Discor
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 text-xs">
               <div className="bg-[#1e1f22] p-2.5 rounded border border-white/[0.04] space-y-1">
                 <div className="font-bold text-white flex items-center gap-1.5">
-                  <Terminal className="w-3.5 h-3.5 text-indigo-400" />
+                  <Terminal className="w-3.5 h-3.5 text-violet-400" />
                   <span>Command Explorer</span>
                 </div>
                 <div className="text-[#949ba4] text-[11px]">
@@ -92,7 +92,7 @@ export function DiscordEmbedPreview({ botStatus, health, onNavigateTab }: Discor
               onClick={() => onNavigateTab('registry')}
               className="bg-[#4e5058] hover:bg-[#6d6f78] text-white text-xs font-medium px-3.5 py-2 rounded flex items-center gap-2 transition-colors shadow"
             >
-              <Terminal className="w-3.5 h-3.5 text-indigo-300" />
+              <Terminal className="w-3.5 h-3.5 text-violet-300" />
               <span>Open Command Dashboard</span>
               <ExternalLink className="w-3 h-3 text-[#949ba4]" />
             </button>

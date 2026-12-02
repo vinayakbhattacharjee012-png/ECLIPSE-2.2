@@ -110,7 +110,7 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
                 onClick={() => setSelectedModule('all')}
                 className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                   selectedModule === 'all'
-                    ? 'bg-indigo-500 text-white'
+                    ? 'bg-violet-500 text-white'
                     : 'bg-white/[0.06] text-slate-300 hover:bg-slate-200'
                 }`}
               >
@@ -123,7 +123,7 @@ export function RegistryExplorer({ catalog }: RegistryExplorerProps) {
                   onClick={() => setSelectedModule(mod)}
                   className={`px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     selectedModule === mod
-                      ? 'bg-indigo-500 text-white'
+                      ? 'bg-violet-500 text-white'
                       : 'bg-white/[0.06] text-slate-300 hover:bg-slate-200'
                   }`}
                 >

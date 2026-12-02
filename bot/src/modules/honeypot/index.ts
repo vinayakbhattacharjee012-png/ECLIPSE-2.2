@@ -4,10 +4,11 @@ import { incident } from '../security/index.ts';
 import { cfgOf as secCfg } from '../security/engine.ts';
 import { ACTIONS, applyAction, isAction, isExempt, type Action } from '../security/shield.ts';
 import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export interface HoneypotCfg { on: boolean; channel?: string; action: Action }
 export const cfgOf = (s: any, gid: string): HoneypotCfg => ({ on: false, action: 'ban', ...(s.get('cfg:honeypot', gid) ?? {}) });
-const status = (c: HoneypotCfg, quarantineSet: boolean) => panel({ title: 'Honeypot trap', badge: c.on ? STATUS.on : STATUS.off, accent: c.on ? 0x10b981 : 0x1e1f22, ephemeral: true,
+const status = (c: HoneypotCfg, quarantineSet: boolean) => panel({ title: 'Honeypot trap', badge: c.on ? STATUS.on : STATUS.off, accent: c.on ? 0x10b981 : COLOR.neutral, ephemeral: true,
   body: [rows([['Trap channel', c.channel ? `<#${c.channel}>` : '—'], ['Punishment', c.action]]), c.action === 'quarantine' && !quarantineSet ? '> ⚠️ No quarantine role is set. Run `/antinuke role` or offenders will only be flagged.' : '> Anyone who posts in the trap channel is punished. Staff and whitelisted members are exempt.'] });
 
 export const H: Record<string, Handler> = {

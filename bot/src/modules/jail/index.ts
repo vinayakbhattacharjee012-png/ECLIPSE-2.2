@@ -17,6 +17,8 @@ import type { Store } from '../../storage/store.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { emitLog } from '../logs/index.ts';
 import { addCase, botNeeds, fmtDur, parseDurationMinutes, target } from '../util.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export interface JailConfig {
   roleId?: string;
@@ -147,7 +149,7 @@ export async function setupJailSystem(
       guild.roles.cache.find((r) => r.name.toLowerCase() === 'jailed' && !r.managed && !isDangerous(r)) ??
       (await guild.roles.create({
         name: 'jail',
-        color: 0x1e1f22,
+        color: COLOR.neutral,
         permissions: [],
         reason: 'Eclipse jail system setup',
       }));
@@ -313,8 +315,8 @@ export async function jailMember(
     ['Saved Roles', savedRoles.length],
     ['Reason', record.reason],
   ];
-  await emitLog(d, guild, 'moderation', '🔒 Member Jailed', logFields, 0xef4444);
-  await postDedicatedJailLog(d, guild, cfg, '🔒 Member Jailed', logFields, 0xef4444);
+  await emitLog(d, guild, 'moderation', `${EM.security.lock} Member Jailed`, logFields, 0xef4444);
+  await postDedicatedJailLog(d, guild, cfg, `${EM.security.lock} Member Jailed`, logFields, 0xef4444);
 
   return { ok: true, record };
 }
@@ -412,7 +414,7 @@ export function renderJailPanel(store: Store, guild: Guild, ephemeral = true) {
   return panel({
     title: 'Jail System Control Panel',
     badge: `${guild.name} · ${inmates.length} Active Inmate(s)`,
-    accent: roleOk && chOk ? 0x6366f1 : 0xf59e0b,
+    accent: roleOk && chOk ? COLOR.brand : 0xf59e0b,
     icon: 'shield',
     ephemeral,
     body: [
@@ -557,7 +559,7 @@ export const H: Record<string, Handler> = {
       body: [
         rec
           ? rows([
-              ['Status', '🔒 Currently Jailed'],
+              ['Status', `${EM.security.lock} Currently Jailed`],
               ['Staff Actor', rec.modTag ? `${rec.modTag} (<@${rec.modId}>)` : `<@${rec.modId}>`],
               ['Reason', rec.reason],
               ['Since', `<t:${Math.floor(rec.jailedAt / 1000)}:R>`],
@@ -644,7 +646,7 @@ export const hook: Module['hook'] = (d) => {
     const cfg = jailCfg(d.store, m.guild.id);
     if (!cfg.roleId || !m.guild.roles.cache.has(cfg.roleId)) return;
     await m.roles.add(cfg.roleId, 'Jail evasion guard: re-applied on rejoin').catch(() => {});
-    void emitLog(d, m.guild, 'security', '🚨 Jail Evasion Blocked', [
+    void emitLog(d, m.guild, 'security', `${EM.security.warning} Jail Evasion Blocked`, [
       ['Member', `${m.user.tag} (<@${m.id}>)`],
       ['Action', 'Re-applied jail role after rejoin'],
     ], 0xf59e0b);
@@ -662,7 +664,7 @@ export const hook: Module['hook'] = (d) => {
       return;
     }
     await newM.roles.add(cfg.roleId, 'Jail anti-tamper: member still actively jailed').catch(() => {});
-    void emitLog(d, newM.guild, 'security', '🛡️ Jail Role Tamper Reverted', [
+    void emitLog(d, newM.guild, 'security', `${EM.security.shield} Jail Role Tamper Reverted`, [
       ['Member', `${newM.user.tag} (<@${newM.id}>)`],
       ['Original Staff', `<@${rec.modId}>`],
       ['Action', 'Re-applied jail role until official unjail'],

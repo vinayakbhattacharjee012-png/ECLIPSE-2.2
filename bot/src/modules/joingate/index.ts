@@ -2,8 +2,9 @@ import type { Handler } from '../../core/types.ts';
 import { recover } from '../security/lockdown.ts';
 import { raidCfg, saveRaid } from '../security/raid.ts';
 import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
+import { COLOR } from '../../ui/theme.ts';
 
-const card = (r: ReturnType<typeof raidCfg>) => panel({ title: 'Join gate', badge: r.active ? STATUS.lock : r.on ? STATUS.on : STATUS.off, accent: r.active ? 0xef4444 : r.on ? 0x10b981 : 0x1e1f22, icon: 'radar', ephemeral: true,
+const card = (r: ReturnType<typeof raidCfg>) => panel({ title: 'Join gate', badge: r.active ? STATUS.lock : r.on ? STATUS.on : STATUS.off, accent: r.active ? 0xef4444 : r.on ? 0x10b981 : COLOR.neutral, icon: 'radar', ephemeral: true,
   body: [rows([['Account age gate', r.ageGate ? `accounts under **${r.minAgeDays}** days → ${r.action}` : 'off'], ['Raid trigger', `${r.joins} joins in ${r.windowSec}s → auto-lockdown ${r.autoLock ? 'on' : 'off'}`], ['Risk score threshold', r.scoreAt], ['Lockdown', r.active ? 'ACTIVE' : 'no']]), '> Change what happens to flagged accounts with `/antiraid config action:flag|quarantine|kick`.'] });
 
 /** Friendly front-end over the existing anti-raid engine (same config, same hooks: nothing runs twice). */

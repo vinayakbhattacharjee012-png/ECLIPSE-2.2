@@ -141,7 +141,7 @@ export const H: Record<string, Handler> = {
   async 'antinuke.jet'(c) { // Jet Mode: no confirm prompt on purpose, so it works in seconds
     const reason = String(c.a.reason ?? 'Emergency Jet Mode').slice(0, 200), r = await lockdown(c, c.guild, c.actor.id, `JET MODE: ${reason}`);
     if (!r.ok) return `⚠️ ${r.why}`;
-    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send({ embeds: [new EmbedBuilder().setColor(0xef4444).setTitle(`${EM.security.warning} JET MODE ENGAGED`).setDescription(reason).addFields({ name: '👤 Triggered by', value: `<@${c.actor.id}>`, inline: true }, { name: '🔒 Channels locked', value: `\`${r.n}\``, inline: true }, { name: '🔗 Invites revoked', value: `\`${r.revoked}\``, inline: true }).setFooter({ text: sig('Jet Mode · /antinuke recover to end') })], allowedMentions: { parse: [] } }).catch(() => {});
+    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send({ embeds: [new EmbedBuilder().setColor(0xef4444).setTitle(`${EM.security.warning} JET MODE ENGAGED`).setDescription(reason).addFields({ name: `${EM.community.member} Triggered by`, value: `<@${c.actor.id}>`, inline: true }, { name: `${EM.security.lock} Channels locked`, value: `\`${r.n}\``, inline: true }, { name: '🔗 Invites revoked', value: `\`${r.revoked}\``, inline: true }).setFooter({ text: sig('Jet Mode · /antinuke recover to end') })], allowedMentions: { parse: [] } }).catch(() => {});
     return `🚀 **JET MODE ON.** ${r.n} channels locked, ${r.revoked} invites revoked. End it with \`/antinuke recover\`.`;
   },
   async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },

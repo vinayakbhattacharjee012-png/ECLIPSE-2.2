@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { SleekSelect, type SelectOption } from '../components/ui/SleekSelect';
 import { RefreshCw, Plus, Trash2, Send, Shield, BarChart2, Calendar, Settings, Gift, Users, Wrench, Megaphone, Smile, Lock } from 'lucide-react';
+import { EIcon } from '../components/EIcon';
 
 interface PanelProps {
   gid: string;
@@ -11,8 +12,8 @@ interface PanelProps {
 }
 
 const cardStyle = 'rounded-2xl border border-[#1F2026] bg-[#111114] p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.65)]';
-const inputStyle = 'w-full rounded-xl border border-[#1F2026] bg-[#09090B] px-3.5 py-2.5 text-xs text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:ring-2 focus:ring-[#6366F1] font-mono';
-const primaryBtn = 'inline-flex items-center gap-2 rounded-xl bg-[#6366F1] px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-950/30 transition hover:bg-indigo-500 disabled:opacity-50';
+const inputStyle = 'w-full rounded-xl border border-[#1F2026] bg-[#09090B] px-3.5 py-2.5 text-xs text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:ring-2 focus:ring-[#7C3AED] font-mono';
+const primaryBtn = 'inline-flex items-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-500 disabled:opacity-50';
 const secondaryBtn = 'inline-flex items-center gap-2 rounded-xl border border-[#1F2026] bg-[#1A1B22] px-3.5 py-2.5 text-xs font-medium text-[#F8FAFC] transition hover:bg-[#27272A] disabled:opacity-50';
 const thStyle = 'px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]';
 const tdStyle = 'px-3 py-2.5 text-xs text-[#F8FAFC]';
@@ -61,7 +62,7 @@ function GiveawayPanel({ gid, api, meta, onError }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Giveaway Panel</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Giveaway Panel</h2>
             <p className="text-xs text-[#94A3B8]">Manage scheduled prize draws, durations, and participant requirements.</p>
           </div>
           <button type="button" onClick={() => void load()} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh</button>
@@ -143,7 +144,7 @@ function QuotaPanel({ gid, api, onError }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Quota Panel</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Quota Panel</h2>
             <p className="text-xs text-[#94A3B8]">Track weekly staff and member activity targets and performance metrics.</p>
           </div>
           <button type="button" onClick={() => api(`/api/dash/guild/${gid}/quotas/reset`, { method: 'POST' }).then(load)} className={secondaryBtn}>Reset Weekly Cycle</button>
@@ -164,7 +165,7 @@ function QuotaPanel({ gid, api, onError }: PanelProps) {
                   <span>Target: {q.threshold}</span>
                 </div>
                 <div className="w-full bg-[#1F2026] h-2 rounded-full overflow-hidden">
-                  <div className="bg-[#6366F1] h-full transition-all duration-300" style={{ width: `${pct}%` }} />
+                  <div className="bg-[#7C3AED] h-full transition-all duration-300" style={{ width: `${pct}%` }} />
                 </div>
               </div>
             );
@@ -217,7 +218,7 @@ function AntiNukePanel({ gid, api, meta, onError }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Anti-Nuke Panel</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Anti-Nuke Panel</h2>
             <p className="text-xs text-[#94A3B8]">Protect server infrastructure against mass deletions, unauthorized bots, and raiders.</p>
           </div>
           <button type="button" onClick={jetMode} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-500">
@@ -234,7 +235,7 @@ function AntiNukePanel({ gid, api, meta, onError }: PanelProps) {
             <SleekSelect value="" onChange={() => {}} options={channelOptions} placeholder="Select log channel" />
           </div>
           <div className="flex items-center gap-3 pt-2">
-            <input type="checkbox" id="antinuke-on" checked={config.on} onChange={(e) => setConfig({ ...config, on: e.target.checked })} className="w-4 h-4 accent-[#6366F1]" />
+            <input type="checkbox" id="antinuke-on" checked={config.on} onChange={(e) => setConfig({ ...config, on: e.target.checked })} className="w-4 h-4 accent-[#7C3AED]" />
             <label htmlFor="antinuke-on" className="text-xs font-medium text-[#F8FAFC]">Enable Anti-Nuke Shield</label>
           </div>
         </div>
@@ -257,7 +258,7 @@ function UtilityPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1">ℹ️ Utility Panel</h2>
+        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Utility Panel</h2>
         <p className="text-xs text-[#94A3B8] mb-4">Quick server administration tools and channel template builders.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
@@ -298,7 +299,7 @@ function AnnouncementPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <form onSubmit={submit} className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1">ℹ️ Announcement Panel</h2>
+        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Announcement Panel</h2>
         <p className="text-xs text-[#94A3B8] mb-4">Compose rich embed announcements with role pings and scheduled delivery.</p>
         <div className="space-y-4">
           <div>
@@ -335,7 +336,7 @@ function ConfigPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1">ℹ️ Config Panel</h2>
+        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Config Panel</h2>
         <p className="text-xs text-[#94A3B8] mb-4">Core bot configuration, prefix, and module permissions.</p>
         <div className="space-y-4 max-w-md">
           <div>
@@ -368,7 +369,7 @@ function StatsPanel({ gid, api }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Stats Panel</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Stats Panel</h2>
             <p className="text-xs text-[#94A3B8]">Server growth and activity analytics.</p>
           </div>
           <div className="w-44">
@@ -382,7 +383,7 @@ function StatsPanel({ gid, api }: PanelProps) {
           </div>
           <div className="rounded-xl border border-[#1F2026] bg-[#09090B] p-4">
             <div className="text-[10px] uppercase font-semibold text-[#94A3B8]">Total Messages</div>
-            <div className="mt-2 text-2xl font-semibold font-mono text-indigo-400">48,210</div>
+            <div className="mt-2 text-2xl font-semibold font-mono text-violet-400">48,210</div>
           </div>
           <div className="rounded-xl border border-[#1F2026] bg-[#09090B] p-4">
             <div className="text-[10px] uppercase font-semibold text-[#94A3B8]">Active Voice Users</div>
@@ -402,7 +403,7 @@ function EventPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1">ℹ️ Event Panel</h2>
+        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Event Panel</h2>
         <p className="text-xs text-[#94A3B8] mb-4">Create community events, tournaments, challenges, and live polls.</p>
         <form onSubmit={(e) => { e.preventDefault(); alert('Event created successfully.'); }} className="space-y-4 max-w-lg">
           <div>
@@ -442,7 +443,7 @@ function SecurityPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1">ℹ️ Security Panel</h2>
+        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Security Panel</h2>
         <p className="text-xs text-[#94A3B8] mb-4">Member join verification gates and account age requirements.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl">
           <div>
@@ -469,13 +470,13 @@ function FunPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1">ℹ️ Fun Panel</h2>
+        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Fun Panel</h2>
         <p className="text-xs text-[#94A3B8] mb-4">Interactive community engagement modules and mini-games.</p>
         <div className="space-y-3 max-w-md">
           {Object.entries(enabledGames).map(([k, val]) => (
             <div key={k} className="flex items-center justify-between p-3 rounded-xl border border-[#1F2026] bg-[#09090B]">
               <span className="text-xs font-medium text-[#F8FAFC] capitalize">{k} Module</span>
-              <input type="checkbox" checked={val} onChange={(e) => setEnabledGames({ ...enabledGames, [k]: e.target.checked })} className="w-4 h-4 accent-[#6366F1]" />
+              <input type="checkbox" checked={val} onChange={(e) => setEnabledGames({ ...enabledGames, [k]: e.target.checked })} className="w-4 h-4 accent-[#7C3AED]" />
             </div>
           ))}
         </div>
@@ -530,7 +531,7 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Music Control Suite</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Music Control Suite</h2>
             <p className="text-xs text-[#94A3B8]">High-fidelity audio streaming and queue management (Luna & Krypton style).</p>
           </div>
           <button type="button" onClick={load} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh Queue</button>
@@ -538,15 +539,15 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
 
         {/* Now Playing Widget */}
         <div className="mt-5 rounded-2xl border border-[#1F2026] bg-[#09090B] p-5 flex flex-col md:flex-row items-center gap-5">
-          <div className="w-20 h-20 rounded-2xl bg-indigo-500/20 border border-indigo-500/30 grid place-items-center text-indigo-400 text-2xl font-bold shadow-lg">
+          <div className="w-20 h-20 rounded-2xl bg-violet-500/20 border border-violet-500/30 grid place-items-center text-violet-400 text-2xl font-bold shadow-lg">
             🎵
           </div>
           <div className="flex-1 text-center md:text-left">
-            <div className="text-[10px] font-mono text-indigo-400 uppercase tracking-wider mb-1">Now Playing · High Fidelity Stream</div>
+            <div className="text-[10px] font-mono text-violet-400 uppercase tracking-wider mb-1">Now Playing · High Fidelity Stream</div>
             <div className="text-sm font-semibold text-[#F8FAFC]">{queue.tracks[0]?.title ?? 'No track playing'}</div>
             <div className="text-xs text-[#94A3B8] mt-0.5">Requested by <span className="font-mono text-slate-300">{queue.tracks[0]?.by ?? 'System'}</span></div>
             <div className="w-full bg-[#1F2026] h-1.5 rounded-full mt-3 overflow-hidden">
-              <div className="bg-[#6366F1] h-full w-2/5 animate-pulse" />
+              <div className="bg-[#7C3AED] h-full w-2/5 animate-pulse" />
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -639,7 +640,7 @@ function WarningsPanel({ gid, api, onError }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Warnings & Cases Panel</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Warnings & Cases Panel</h2>
             <p className="text-xs text-[#94A3B8]">Track strike points, case logs, and automated escalation thresholds.</p>
           </div>
           <button type="button" onClick={load} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh Cases</button>
@@ -672,7 +673,7 @@ function WarningsPanel({ gid, api, onError }: PanelProps) {
               <tbody className="divide-y divide-[#1F2026]">
                 {warnings.map((w) => (
                   <tr key={w.id} className="hover:bg-white/[0.02]">
-                    <td className={`${tdStyle} font-mono text-indigo-400`}>#{w.id}</td>
+                    <td className={`${tdStyle} font-mono text-violet-400`}>#{w.id}</td>
                     <td className={tdStyle}>{w.user}</td>
                     <td className={tdStyle}>{w.mod}</td>
                     <td className={`${tdStyle} font-mono`}>{w.points}</td>
@@ -718,7 +719,7 @@ function TicketsPanel({ gid, api, meta, onError }: PanelProps) {
       <div className={cardStyle}>
         <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]">ℹ️ Ticket Center Panel</h2>
+            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Ticket Center Panel</h2>
             <p className="text-xs text-[#94A3B8]">Manage support channels, ticket categories with scrollable picklists, and staff claims.</p>
           </div>
           <button type="button" onClick={load} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh Tickets</button>
@@ -751,7 +752,7 @@ function TicketsPanel({ gid, api, meta, onError }: PanelProps) {
               <tbody className="divide-y divide-[#1F2026]">
                 {tickets.map((t) => (
                   <tr key={t.id} className="hover:bg-white/[0.02]">
-                    <td className={`${tdStyle} font-mono text-indigo-400`}>#{t.id}</td>
+                    <td className={`${tdStyle} font-mono text-violet-400`}>#{t.id}</td>
                     <td className={tdStyle}>{t.user}</td>
                     <td className={tdStyle}>{t.type}</td>
                     <td className={tdStyle}>

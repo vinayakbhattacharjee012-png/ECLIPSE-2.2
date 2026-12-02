@@ -11,6 +11,7 @@ import { cfgOf as amCfg } from '../automod.ts';
 import type { Appeal } from '../appeals/index.ts';
 import { armedBar, armedCount, toggleRows, toggleStates, TOGGLES } from './controlcenter.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export const TABS = { overview: 'Control Center', antinuke: 'Anti-Nuke', antiraid: 'Anti-Raid', staff: 'Trust & Staff', verification: 'Verification', automod: 'Auto-Mod', appeals: 'Appeals', backups: 'Backups', giveaways: 'Giveaways' } as const;
 export type Tab = keyof typeof TABS;
@@ -51,5 +52,5 @@ export function render(tab: Tab, d: Pick<Deps, 'store'>, g: Guild, tier: Tier, n
   const select = new StringSelectMenuBuilder().setCustomId('security:tab').setPlaceholder('Category').addOptions(Object.entries(TABS).map(([value, label]) => ({ label, value, emoji: TAB_EMOJI[value as Tab], default: value === tab })));
   const controls = [new ActionRowBuilder<any>().addComponents(select), ...(tab === 'overview' ? toggleRows(states, tab) : []), ...(quick.length ? [new ActionRowBuilder<any>().addComponents(quick)] : []),
     new ActionRowBuilder<any>().addComponents(btn(`security:panic:${tab}`, 'Panic Lockdown', ButtonStyle.Danger), btn(`security:recover:${tab}`, 'Recover / Unlock', ButtonStyle.Success), btn(`security:refresh:${tab}`, 'Refresh'))];
-  return panel({ title: tab === 'antinuke' ? `${EM.security.shield} Aegis · Anti-Nuke` : `Eclipse · ${TABS[tab]}`, ...(tab === 'antinuke' ? { dividers: true, badge: s.on ? STATUS.on : STATUS.off } : { badge }), accent: locked ? 0xef4444 : 0x6366f1, icon: tab === 'antiraid' || tab === 'antinuke' ? 'radar' : 'shield', body: body[tab], controls, footer: tab === 'antinuke' ? `🌒 Eclipse · Aegis · rank ${TIER_NAMES[tier]}` : `Your rank: ${TIER_NAMES[tier]}`, ephemeral: true });
+  return panel({ title: tab === 'antinuke' ? `${EM.security.shield} Aegis · Anti-Nuke` : `Eclipse · ${TABS[tab]}`, ...(tab === 'antinuke' ? { dividers: true, badge: s.on ? STATUS.on : STATUS.off } : { badge }), accent: locked ? 0xef4444 : COLOR.brand, icon: tab === 'antiraid' || tab === 'antinuke' ? 'radar' : 'shield', body: body[tab], controls, footer: tab === 'antinuke' ? `🌒 Eclipse · Aegis · rank ${TIER_NAMES[tier]}` : `Your rank: ${TIER_NAMES[tier]}`, ephemeral: true });
 }

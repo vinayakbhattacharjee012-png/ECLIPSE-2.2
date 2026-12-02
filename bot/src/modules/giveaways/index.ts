@@ -28,6 +28,7 @@ import { emitLog } from '../logs/index.ts';
 import { authorize, staffTier } from '../staff/tiers.ts';
 import { ACCENT_PRESETS, bar } from '../../ui/theme.ts';
 import { fmtDur, levelOf, parseDurationStrict, saveWallet, wallet } from '../util.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
 const DURATION_HELP = 'Use a duration with a unit, e.g. `30m`, `2h`, `1d 12h` or `1w` (10 seconds to 30 days).';
@@ -224,7 +225,7 @@ export function card(g: Gw) {
   const accent = g.cancelled
     ? 0xef4444
     : g.ended
-      ? 0x1e1f22
+      ? COLOR.neutral
       : g.paused
         ? 0xf59e0b
         : (g.accentColor ?? 0xf59e0b);
@@ -304,7 +305,7 @@ const participants = (mid: string, g: Gw, page: number) => {
   const pages = Math.max(1, Math.ceil(ids.length / PAGE));
   const p = Math.min(Math.max(0, page), pages - 1);
   const c = new ContainerBuilder()
-    .setAccentColor(g.accentColor ?? 0x6366f1)
+    .setAccentColor(g.accentColor ?? COLOR.brand)
     .addTextDisplayComponents(
       txt(
         `## 👥 Participants (${ids.length} · ${totalWeight(g)} tickets)\n${
@@ -423,7 +424,7 @@ export function renderGiveawayPanel(
   return panel({
     title: 'Giveaways Control Panel',
     badge: `${guild.name} · ${active.length} Live · ${paused.length} Paused · ${all.length} Total`,
-    accent: active.length ? 0xf59e0b : 0x6366f1,
+    accent: active.length ? 0xf59e0b : COLOR.brand,
     icon: 'shield',
     ephemeral,
     body: [
@@ -484,7 +485,7 @@ export function renderGiveawayInfo(
   return panel({
     title: `Giveaway Inspector — ${g.prize.slice(0, 60)}`,
     badge: `${status} · Message ID \`${id}\``,
-    accent: g.cancelled ? 0xef4444 : g.paused ? 0xf59e0b : g.ended ? 0x1e1f22 : (g.accentColor ?? 0xf59e0b),
+    accent: g.cancelled ? 0xef4444 : g.paused ? 0xf59e0b : g.ended ? COLOR.neutral : (g.accentColor ?? 0xf59e0b),
     icon: 'shield',
     ephemeral,
     body: [
@@ -1062,7 +1063,7 @@ export const component: Module['component'] = async (i, d) => {
   if (kind === 'rules') {
     const reqs = requirementLines(g).join('\n') || '> No special requirements — open to all members.';
     const c = new ContainerBuilder()
-      .setAccentColor(g.accentColor ?? 0x6366f1)
+      .setAccentColor(g.accentColor ?? COLOR.brand)
       .addTextDisplayComponents(
         txt(
           `## 📋 Giveaway Rules & Summary\n> **Prize:** ${g.prize}\n> **Host:** <@${g.host}>${g.sponsor ? ` · **Sponsor:** ${g.sponsor}` : ''}\n> **Giveaway ID:** \`${mid}\`\n> **Auto-DM Winners:** ${g.dmWinner === false ? 'Off' : 'On'}\n\n**Eligibility & Perks**\n${reqs}`,
@@ -1136,7 +1137,7 @@ export const component: Module['component'] = async (i, d) => {
     if (elig.alreadyEntered) {
       const odds = entryOdds(g, i.user.id);
       const c = new ContainerBuilder()
-        .setAccentColor(0x6366f1)
+        .setAccentColor(COLOR.brand)
         .addTextDisplayComponents(
           txt(
             `## 🎟️ You are already entered!\n> **Prize:** ${g.prize}\n> **Your Tickets:** ×${odds.weight} (out of ${odds.totalWeight} total)\n> **Estimated Win Chance:** ~${odds.pct}%`,

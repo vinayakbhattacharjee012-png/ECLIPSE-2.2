@@ -1,6 +1,7 @@
 import type { Handler } from '../core/types.ts';
 import { getEnv } from '../core/env.ts';
 import { card, pick } from './util.ts';
+import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
 
 interface Q { tracks: { title: string; by: string }[]; paused: boolean; loop: 'off' | 'track' | 'queue' }
 const queues = new Map<string, Q>();
@@ -26,9 +27,9 @@ export const H: Record<string, Handler> = {
   async loop(c) { const m = String(c.a.mode); if (!['off', 'track', 'queue'].includes(m)) return 'mode: off|track|queue'; q(c.guild.id).loop = m as Q['loop']; return `🔁 Loop: ${m}`; },
   async shuffle(c) { const t = q(c.guild.id).tracks; for (let i = t.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [t[i], t[j]] = [t[j], t[i]]; } return `🔀 Shuffled ${t.length} tracks.${t.length ? ' First: ' + pick(t).title : ''}`; },
   async remove(c) { const t = q(c.guild.id).tracks, i = Number(c.a.pos) - 1; if (!t[i]) return 'No such position.'; return `🗑️ Removed **${t.splice(i, 1)[0].title}**.`; },
-  async clear(c) { q(c.guild.id).tracks.length = 0; return '🧹 Queue cleared.'; },
+  async clear(c) { q(c.guild.id).tracks.length = 0; return `${EM.moderation.purge} Queue cleared.`; },
   async status() {
     const s = await audioStatus();
-    return { embeds: [card('Audio backend', `**Voice library (@discordjs/voice):** ${s.voice ? '✅ installed' : '❌ not installed'}\n**Stream provider (AUDIO_STREAM_URL):** ${s.prov ? '✅ set' : '❌ not set'}\n**Playback adapter:** ❌ not implemented in this build\n\n${s.ready ? 'Dependencies present, but no playback adapter exists yet; only the queue works.' : NOTE}`)] };
+    return { embeds: [card('Audio backend', `**Voice library (@discordjs/voice):** ${s.voice ? '✅ installed' : `${EM.system.x} not installed`}\n**Stream provider (AUDIO_STREAM_URL):** ${s.prov ? '✅ set' : `${EM.system.x} not set`}\n**Playback adapter:** ❌ not implemented in this build\n\n${s.ready ? 'Dependencies present, but no playback adapter exists yet; only the queue works.' : NOTE}`)] };
   },
 };

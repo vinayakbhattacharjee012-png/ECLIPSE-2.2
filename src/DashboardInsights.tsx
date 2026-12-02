@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { type Api, Field, btn, card, ghost, input, td, th } from './DashboardModules';
 import { SleekSelect } from './components/SleekSelect';
 import { download, toCsv } from './lib/csv';
+import { EIcon } from './components/EIcon';
 
 interface P { gid: string; api: Api; onError: (e: string) => void }
 const CATS = ['moderation', 'security', 'members', 'messages', 'server'] as const;
-const COLORS: Record<string, string> = { moderation: '#F59E0B', security: '#EF4444', members: '#10B981', messages: '#38BDF8', server: '#6366F1' };
+const COLORS: Record<string, string> = { moderation: '#F59E0B', security: '#EF4444', members: '#10B981', messages: '#38BDF8', server: '#7C3AED' };
 const Stat = ({ label, value, hint }: { label: string; value: number | string; hint?: string }) => (
   <div className="rounded-xl border border-[#1E2433] bg-[#0B0D12] p-4"><div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{label}</div>
     <div className="mt-1 font-mono text-2xl font-bold text-slate-100">{typeof value === 'number' ? value.toLocaleString() : value}</div>{hint && <div className="text-[11px] text-slate-500">{hint}</div>}</div>);
@@ -41,7 +42,7 @@ export function Analytics({ gid, api, onError }: P) {
     <div className="space-y-5">
       <section className={card}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold text-slate-100">📈 Server activity</h2>
-          <div className="flex items-center gap-2">{[7, 30, 90].map((n) => <button key={n} onClick={() => setDays(n)} aria-pressed={days === n} className={`${ghost} ${days === n ? 'border-[#6366F1] text-white' : ''}`}>{n} days</button>)}
+          <div className="flex items-center gap-2">{[7, 30, 90].map((n) => <button key={n} onClick={() => setDays(n)} aria-pressed={days === n} className={`${ghost} ${days === n ? 'border-[#7C3AED] text-white' : ''}`}>{n} days</button>)}
             <button className={ghost} disabled={!a?.series} onClick={exportCsv}>Export CSV</button></div></div>
         {!a ? <p className="text-sm text-slate-500">Loading…</p> : <>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"><Stat label="Today" value={a.totals.today} /><Stat label="Last 7 days" value={a.totals.week} /><Stat label="Last 30 days" value={a.totals.month} /><Stat label="Blocked attempts" value={a.denied} hint="actions refused by permission checks" /></div>
@@ -52,7 +53,7 @@ export function Analytics({ gid, api, onError }: P) {
         </>}
       </section>
       <div className="grid gap-5 lg:grid-cols-2">
-        <section className={card}><h2 className="mb-3 font-semibold text-slate-100">✅ Verification</h2>
+        <section className={card}><h2 className="mb-3 font-semibold text-slate-100"><EIcon n="approved" /> Verification</h2>
           {!a ? <p className="text-sm text-slate-500">Loading…</p> : !a.verify.setup ? <p className="text-sm text-slate-400">Verification isn't set up. Run <code className="font-mono">/verify setup</code> in Discord.</p> : <>
             <div className="grid grid-cols-2 gap-3"><Stat label="Verified" value={a.verify.pass} /><Stat label="Failed attempts" value={a.verify.fail} /><Stat label="Auto-kicked" value={a.verify.kicked} /><Stat label="Waiting now" value={a.verify.waiting} /></div>
             <div className="mt-4 flex items-end gap-2"><div className="flex-1"><Field label="Re-verify a member" hint="Paste their user ID. They lose the verified role and must pass the gate again."><input className={`${input} font-mono`} value={uid} placeholder="User ID" onChange={(e) => setUid(e.target.value)} /></Field></div>

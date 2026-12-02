@@ -8,6 +8,7 @@ import { target } from '../util.ts';
 import { FLOWS, STATE_TTL, isFlow, newState, pagesOf, quizOK, scrollPage, type Flow, type ScrollState } from './scroll.ts';
 import { successEmbed, warnEmbed } from '../../ui/theme.ts';
 import { CHALLENGE_TTL, COOLDOWN_MS, LEVELS, MAX_TRIES, check, makeChallenge, needsChallenge, resolveLevel, type Difficulty, type Failure, type Level, type Mode } from './challenge.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export interface VerifyCfg { level?: Level; mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string; logChannel?: string; unverified?: string; kickAfterHours?: number; maxTries?: number; welcomeDm?: boolean ; off?: boolean; message?: string ; flow?: Flow; pages?: string[]; question?: string; answer?: string }
 export const cfgOf = (s: Deps['store'], gid: string) => s.get<VerifyCfg>('cfg:verify', gid);
@@ -96,7 +97,7 @@ async function scrollFlow(i: any, d: Deps, g: VerifyCfg & { flow: Flow }, f: { n
   const show = (p: any) => (i.isButton() || i.isFromMessage?.() ? i.update(p) : i.reply({ ...p, flags: MessageFlags.Ephemeral }));
   const end = async (how: string) => { d.store.del('vscroll', fk); const ok = await grant(i, d, g, how);
     return show({ embeds: [ok ? successEmbed('✅ Verified!', `Welcome to **${i.guild.name}**. You now have access to the server.`) : warnEmbed('⚠️ Almost there', 'I could not give you the member role. Please tell the staff.')], components: [] }); };
-  const wrong = async () => { d.store.del('vscroll', fk); return show({ embeds: [warnEmbed('❌ Not quite', await failAttempt(i, d, g, f, fk))], components: [] }); };
+  const wrong = async () => { d.store.del('vscroll', fk); return show({ embeds: [warnEmbed(`${EM.system.x} Not quite`, await failAttempt(i, d, g, f, fk))], components: [] }); };
   if (act === 'start' && i.isButton()) { const st = newState(); d.store.set('vscroll', fk, st); await i.reply({ ...scrollPage(g.flow, pages, 0, st, i.guild.name, g.question), flags: MessageFlags.Ephemeral }); return true; }
   if (!['pg', 'ok', 'emo', 'quiz', 'qa'].includes(act)) return false;
   const st = d.store.get<ScrollState>('vscroll', fk);

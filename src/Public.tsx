@@ -35,11 +35,11 @@ function Commands() {
       </div>
       <div className="flex flex-col gap-3 sm:flex-row">
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search commands, e.g. ban, ticket, backup…" aria-label="Search commands"
-          className="w-full rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          className="w-full rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500" />
       </div>
       <div className="flex flex-wrap gap-2">
         {[{ id: 'all', label: 'All', emoji: '📖' }, ...(data?.categories ?? [])].map((c) => (
-          <button key={c.id} onClick={() => setCat(c.id)} className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${cat === c.id ? 'border-indigo-400 bg-indigo-500 text-white' : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'}`}>{c.emoji} {c.label}</button>
+          <button key={c.id} onClick={() => setCat(c.id)} className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${cat === c.id ? 'border-violet-400 bg-violet-500 text-white' : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'}`}>{c.emoji} {c.label}</button>
         ))}
       </div>
       {err && <p className="text-sm text-red-400">Could not load the command list. Try again in a moment.</p>}
@@ -49,7 +49,7 @@ function Commands() {
           {c.groups.map((g) => (
             <details key={g.root} className="group rounded-xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl open:bg-white/[0.06]" open={!!q.trim()}>
               <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-                <span><span className="font-mono text-sm font-semibold text-indigo-300">/{g.root}</span> <span className="text-sm text-slate-400">{g.desc}</span></span>
+                <span><span className="font-mono text-sm font-semibold text-violet-300">/{g.root}</span> <span className="text-sm text-slate-400">{g.desc}</span></span>
                 <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-xs text-slate-400">{g.cmds.length}</span>
               </summary>
               <ul className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
@@ -109,7 +109,7 @@ function Terms() {
       <Section title="2. Who may use it"><p>You must be old enough to use Discord in your country (at least 13) and, to add the Bot to a server, hold the Manage Server permission there. Server owners are responsible for how the Bot is configured and used in their server.</p></Section>
       <Section title="3. Acceptable use"><p>You agree not to use the Bot to harass, threaten or discriminate against anyone, to break the law or Discord's rules, to spam or raid, to attempt to overload, reverse-engineer or exploit it, or to bypass its permission and rank checks. Moderation and security actions must be used in good faith.</p></Section>
       <Section title="4. Moderation and automated actions"><p>Eclipse can ban, kick, time out, quarantine, lock channels, delete messages and restore or recreate roles and channels. These actions run automatically according to settings chosen by your server's staff. You are responsible for those settings and for reviewing the actions taken. Automated detection can make mistakes, so keep appeals and manual review available to your members.</p></Section>
-      <Section title="5. Your content and data"><p>You keep ownership of your content. You give the Bot permission to process it only as needed to provide its features. How data is handled is described in the <a className="text-indigo-300 underline" href="#/privacy">Privacy Policy</a>.</p></Section>
+      <Section title="5. Your content and data"><p>You keep ownership of your content. You give the Bot permission to process it only as needed to provide its features. How data is handled is described in the <a className="text-violet-300 underline" href="#/privacy">Privacy Policy</a>.</p></Section>
       <Section title="6. Availability and changes"><p>The Bot is provided free of charge and may change, pause or stop at any time. Features can be added or removed, and downtime, data loss caused by third-party hosts, or delays in scheduled actions may occur. Keep your own backups of anything important.</p></Section>
       <Section title="7. Termination"><p>You can stop at any time by removing the Bot. We may block a server or user who breaks these Terms, abuses the Bot or puts its users at risk.</p></Section>
       <Section title="8. Disclaimer and liability"><p>The Bot is provided "as is" and "as available" with no warranty of any kind. To the fullest extent allowed by law, its operators are not liable for indirect or consequential loss, lost data, lost members, or damage resulting from automated actions or downtime.</p></Section>
@@ -153,7 +153,7 @@ export function PublicSite({ route }: { route: string }) {
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-3">
           <a href="#/features" className="font-bold tracking-tight text-slate-100">Eclipse</a>
           <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Site">
-            {NAV.map(([h, l]) => <a key={h} href={h} aria-current={route === h ? 'page' : undefined} className={`rounded-lg px-3 py-1.5 transition-colors ${route === h ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'}`}>{l}</a>)}
+            {NAV.map(([h, l]) => <a key={h} href={h} aria-current={route === h ? 'page' : undefined} className={`rounded-lg px-3 py-1.5 transition-colors ${route === h ? 'bg-violet-500 text-white' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'}`}>{l}</a>)}
             <a href="#/" className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-slate-300 hover:bg-white/[0.06]">Console</a>
           </nav>
         </div>

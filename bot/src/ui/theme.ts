@@ -3,11 +3,11 @@ import { ECLIPSE_EMOJIS as EM } from './emojis.ts';
 
 /** "Obsidian Eclipse": the single place colours, status badges, footers, progress bars and embed builders are defined.
  * Every module takes its colours from here (a test fails if a stray colour value appears elsewhere). */
-export const COLOR = { brand: 0x6366f1, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x1e1f22 } as const;
+export const COLOR = { brand: 0x7c3aed, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x0b0d12 } as const; // Eclipse violet and obsidian black, matching the icons and the website
 /** Discord's boost pink, for the boost card. */
 export const BOOST_PINK = 0xf47fff;
-/** Cyan accent of the help explorer embed. */
-export const HELP_ACCENT = 0x22d3ee;
+/** Soft violet accent of the help explorer embed. */
+export const HELP_ACCENT = 0xa78bfa;
 export type Tone = keyof typeof COLOR;
 export const BADGE = { armed: 'ARMED', off: 'OFF', quarantined: 'QUARANTINED', lockdown: 'LOCKDOWN', protected: 'PROTECTED', alert: 'ALERT' } as const;
 export const BRAND = 'Eclipse Security', VERSION = 'v2.0';
@@ -15,8 +15,8 @@ export const footerText = () => `${BRAND} • ${VERSION}`;
 
 /** Colour names members can pick (e.g. for giveaways). Brand-aligned names reuse the palette. */
 export const ACCENT_PRESETS: Record<string, number> = {
-  gold: 0xfee75c, purple: 0x9b59b6, cyan: 0x1abc9c, aqua: 0x1abc9c, rose: 0xeb459e, pink: 0xeb459e,
-  emerald: COLOR.success, green: COLOR.success, crimson: COLOR.danger, red: COLOR.danger, indigo: COLOR.brand, blurple: COLOR.brand, amber: COLOR.warn, orange: COLOR.warn,
+  gold: 0xfee75c, purple: 0x9b59b6, violet: 0x7c3aed, cyan: 0x1abc9c, aqua: 0x1abc9c, rose: 0xeb459e, pink: 0xeb459e,
+  emerald: COLOR.success, green: COLOR.success, crimson: COLOR.danger, red: COLOR.danger, indigo: COLOR.brand, blurple: COLOR.brand, obsidian: COLOR.neutral, amber: COLOR.warn, orange: COLOR.warn,
 };
 
 /** Text progress bar: `■■■□□ 3/5`. Any non-zero value shows at least one block; values above max fill the bar. */

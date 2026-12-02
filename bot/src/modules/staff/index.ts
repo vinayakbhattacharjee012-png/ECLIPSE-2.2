@@ -4,6 +4,7 @@ import { gate, refuse } from '../../core/guard.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { canAssign, staffCfg, staffTier, TIER_NAMES, type Slot, type StaffCfg, type Tier } from './tiers.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 const SLOTS: Slot[] = ['1', '2', '3'], list = (c: StaffCfg, s: Slot) => [...c[s].u.map((u) => `<@${u}>`), ...c[s].r.map((r) => `<@&${r}>`)].join(' ') || '—';
 
@@ -24,7 +25,7 @@ function render(g: Guild, cfg: StaffCfg, slot: Slot, tier: Tier) {
   const tierSel = new StringSelectMenuBuilder().setCustomId('staff:tier').setPlaceholder('Tier to edit').addOptions(SLOTS.map((s) => ({ label: TIER_NAMES[Number(s)], value: s, default: s === slot })));
   const users = new UserSelectMenuBuilder().setCustomId('staff:users').setPlaceholder(`Members in ${TIER_NAMES[Number(slot)]}`).setMinValues(0).setMaxValues(25).setDefaultUsers(cfg[slot].u);
   const roleSel = new RoleSelectMenuBuilder().setCustomId('staff:roles').setPlaceholder(`Roles in ${TIER_NAMES[Number(slot)]}`).setMinValues(0).setMaxValues(25).setDefaultRoles(cfg[slot].r.filter((r) => g.roles.cache.has(r)));
-  return panel({ title: 'Staff & Trust', badge: `Your rank: **${TIER_NAMES[tier]}**`, accent: 0x6366f1, icon: 'shield', ephemeral: true,
+  return panel({ title: 'Staff & Trust', badge: `Your rank: **${TIER_NAMES[tier]}**`, accent: COLOR.brand, icon: 'shield', ephemeral: true,
     body: [rows([['Server Owner', `<@${g.ownerId}>`], ['Extra Owners', list(cfg, '1')], ['Trusted Mods', list(cfg, '2')], ['Extra Mods', list(cfg, '3')]]),
       `Editing **${TIER_NAMES[Number(slot)]}**. Pick members/roles below; the selection becomes the full list for this tier.\n> Extra Owners: Server Owner only · Mods: Owner + Extra Owners`],
     controls: [tierSel, users, roleSel].map((c) => new ActionRowBuilder<any>().addComponents(c)), footer: 'Changes are audit-logged' });

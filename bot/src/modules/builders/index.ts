@@ -11,6 +11,7 @@ import { cfgOf as ticketCfg } from '../tickets/config.ts';
 import { cfgOf as verifyCfg } from '../verification/index.ts';
 import { roleProblem } from '../rolebuilder.ts';
 import { eph, gcfg, setGcfg } from '../util.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 type V = string | number | boolean | string[];
 type Draft = Record<string, V>;
@@ -37,7 +38,7 @@ const hours = (v: any) => (v ? `${v}h` : 'Off');
 
 // ── The builders ─────────────────────────────────────────────────────────────
 export const SPECS: Spec[] = [
-  { kind: 'ticket', root: 'ticket', title: '🎫 Ticket Panel Builder', perm: P.ManageGuild, permName: 'Manage Server',
+  { kind: 'ticket', root: 'ticket', title: `${EM.community.ticket} Ticket Panel Builder`, perm: P.ManageGuild, permName: 'Manage Server',
     load: (d, gid) => { const c = ticketCfg(d.store, gid); return { panel: '', log: c.log ?? '', transcripts: c.transcripts ?? '', category: '', staff: '', title: 'Need help?', description: 'Pick a topic below and a private ticket will open for you.', style: 'buttons', maxOpen: c.maxOpen, closeReason: c.closeReason, dmTranscript: c.dmTranscript, remind: c.remindHours ?? 0 }; },
     fields: [
       { t: 'channel', key: 'panel', label: 'Channel for the ticket panel' }, { t: 'channel', key: 'log', label: 'Ticket log channel', optional: true },
@@ -91,7 +92,7 @@ export const SPECS: Spec[] = [
       await cmd(x, 'verify', 'setup', { role: rl(x.g, x.v.role), channel: ch(x.g, x.v.channel), mode: x.v.mode, difficulty: x.v.difficulty, failure: x.v.failure, min_age: x.v.minAge || undefined }),
       await cmd(x, 'verify', 'config', { log_channel: ch(x.g, x.v.log), unverified_role: rl(x.g, x.v.unverified), kick_after_hours: x.v.kick, max_tries: x.v.tries, welcome_dm: x.v.dm })] }] },
 
-  { kind: 'onboard', root: 'onboard', title: '📋 Onboarding Builder', perm: P.ManageRoles, permName: 'Manage Roles',
+  { kind: 'onboard', root: 'onboard', title: `${EM.information.logs} Onboarding Builder`, perm: P.ManageRoles, permName: 'Manage Roles',
     load: (d, gid) => { const c = d.store.get<any>('cfg:onboard', gid); return { channel: c?.channel ?? '', template: 'community', rules: c?.rules ?? '', starter: c?.starter ?? [], interests: c?.interests ?? [] }; },
     fields: [
       { t: 'channel', key: 'channel', label: 'Rules channel' }, { t: 'roles', key: 'starter', label: 'Starter roles given on accept', max: 10 },

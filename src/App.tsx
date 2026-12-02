@@ -261,7 +261,7 @@ export default function App() {
                 onClick={() => setActiveTab(id)}
                 className={`px-3.5 py-2.5 text-sm font-medium rounded-lg text-left transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === id
-                    ? 'bg-[#6366F1] text-white'
+                    ? 'bg-[#7C3AED] text-white'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.08]'
                 }`}
               >
@@ -330,7 +330,7 @@ export default function App() {
                     (el as HTMLInputElement | null)?.focus();
                   }, 50);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#6366F1] hover:bg-indigo-500 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#7C3AED] hover:bg-violet-500 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Enter Token</span>
@@ -403,7 +403,7 @@ export default function App() {
                       (el as HTMLInputElement | null)?.focus();
                     }, 50);
                   }}
-                  className="px-4 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start md:self-center"
+                  className="px-4 py-2.5 text-sm font-medium text-white bg-violet-500 hover:bg-violet-400 rounded-lg transition-colors whitespace-nowrap shrink-0 self-start md:self-center"
                 >
                   Enter Token &amp; Connect
                 </button>

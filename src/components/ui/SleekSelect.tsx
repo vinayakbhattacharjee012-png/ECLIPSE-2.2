@@ -48,7 +48,7 @@ export function SleekSelect({
         type="button"
         disabled={disabled}
         onClick={() => !disabled && setIsOpen(!isOpen)}
-        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all text-left text-xs bg-white text-slate-900 border-[#E2E8F0] shadow-sm hover:border-[#6366F1] focus:outline-none focus:ring-2 focus:ring-[#6366F1]/20 ${
+        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl border transition-all text-left text-xs bg-white text-slate-900 border-[#E2E8F0] shadow-sm hover:border-[#7C3AED] focus:outline-none focus:ring-2 focus:ring-[#7C3AED]/20 ${
           disabled ? 'opacity-50 cursor-not-allowed bg-slate-50' : 'cursor-pointer'
         }`}
       >
@@ -76,13 +76,13 @@ export function SleekSelect({
                     }}
                     className={`w-full text-left px-3 py-2 rounded-lg text-xs transition-colors flex flex-col ${
                       isSelected
-                        ? 'bg-[#6366F1] text-white font-medium'
+                        ? 'bg-[#7C3AED] text-white font-medium'
                         : 'text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     <span>{opt.label}</span>
                     {opt.description && (
-                      <span className={`text-[10px] truncate ${isSelected ? 'text-indigo-100' : 'text-slate-400'}`}>
+                      <span className={`text-[10px] truncate ${isSelected ? 'text-violet-100' : 'text-slate-400'}`}>
                         {opt.description}
                       </span>
                     )}

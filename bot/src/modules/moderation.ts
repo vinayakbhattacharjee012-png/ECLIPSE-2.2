@@ -149,7 +149,7 @@ export const H: Record<string, Handler> = {
       const t = await target(c, { id } as any); if (t.err) { skipped++; continue; }
       if (await c.guild.members.ban(id, { reason: auditReason(c) }).then(() => true).catch(() => false)) { ok++; addCase(c.store, c.guild.id, 'ban', id, c.actor.id, `massban: ${reasonOf(c)}`); } else skipped++;
     }
-    return { embeds: [stackedEmbed(ok ? 'danger' : 'warn', '🔨 Mass Ban Complete', `Processed **${ids.length}** ID(s).`, [['Banned', ok], ['Skipped', skipped], ['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]])] };
+    return { embeds: [stackedEmbed(ok ? 'danger' : 'warn', `${EM.moderation.ban} Mass Ban Complete`, `Processed **${ids.length}** ID(s).`, [['Banned', ok], ['Skipped', skipped], ['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]])] };
   },
   async nuke(c) {
     const need = botNeeds(c, P.ManageChannels); if (need) return need;
@@ -175,7 +175,7 @@ async function purgeBy(c: Parameters<Handler>[0], label: string, pred: (m: any) 
   const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return 'Use this in a text channel.';
   const n = Math.min(cap, Math.max(1, Number(c.a.amount ?? 100))), msgs = (await ch.messages.fetch({ limit: 100 })).filter((m) => !m.pinned && pred(m));
   const del = await ch.bulkDelete([...msgs.values()].slice(0, n), true), k = addCase(c.store, c.guild.id, 'purge', c.a.user?.id ?? '-', c.actor.id, `${del.size} msgs (${label})`);
-  return { embeds: [stackedEmbed('success', '🧹 Messages Purged', 'Messages older than 14 days and pinned messages are skipped.', [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]])], flags: MessageFlags.Ephemeral };
+  return { embeds: [stackedEmbed('success', `${EM.moderation.purge} Messages Purged`, 'Messages older than 14 days and pinned messages are skipped.', [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]])], flags: MessageFlags.Ephemeral };
 }
 async function setLock(c: Parameters<Handler>[0], open: boolean) {
   const need = botNeeds(c, P.ManageChannels); if (need) return need;

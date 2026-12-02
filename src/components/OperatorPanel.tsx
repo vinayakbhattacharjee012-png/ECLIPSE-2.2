@@ -521,7 +521,7 @@ export function OperatorPanel({
                 aria-checked={firstRunAutoRecover}
                 aria-label="Toggle Auto-Recover"
                 onClick={() => setFirstRunAutoRecover((v) => !v)}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-indigo-400/50 ${
+                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors focus:outline-none focus:ring-2 focus:ring-violet-400/50 ${
                   firstRunAutoRecover
                     ? 'bg-emerald-500 border-emerald-400/60'
                     : 'bg-white/[0.08] border-white/[0.14]'
@@ -558,7 +558,7 @@ export function OperatorPanel({
           <button
             type="submit"
             disabled={authBusy}
-            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-violet-500 hover:bg-violet-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Play className="w-4 h-4" aria-hidden="true" />
             <span>{authBusy ? 'Connecting...' : 'Connect Bot & Save Secret Key'}</span>
@@ -620,7 +620,7 @@ export function OperatorPanel({
           <button
             type="submit"
             disabled={authBusy}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-violet-500 hover:bg-violet-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <Lock className="w-4 h-4" aria-hidden="true" />
             <span>{authBusy ? 'Verifying...' : 'Unlock Console'}</span>
@@ -741,7 +741,7 @@ export function OperatorPanel({
                 href={botStatus.inviteUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-white bg-indigo-500 hover:bg-indigo-400 rounded-md transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 font-medium text-white bg-violet-500 hover:bg-violet-400 rounded-md transition-colors whitespace-nowrap"
               >
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Invite to Server</span>
@@ -779,7 +779,7 @@ export function OperatorPanel({
             aria-label="Toggle Auto-Recover"
             disabled={autoRecoverBusy}
             onClick={() => void handleToggleAutoRecover()}
-            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-indigo-400/50 ${
+            className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-violet-400/50 ${
               autoRecoverEnabled
                 ? 'bg-emerald-500 border-emerald-400/60'
                 : 'bg-white/[0.08] border-white/[0.14]'
@@ -874,7 +874,7 @@ export function OperatorPanel({
           <button
             type="submit"
             disabled={opBusy !== null}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-indigo-500 hover:bg-indigo-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-violet-500 hover:bg-violet-400 disabled:opacity-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             {botStatus.state === 'ready' ? (
               <RefreshCw className="w-4 h-4" aria-hidden="true" />

@@ -2,6 +2,8 @@ import { PermissionFlagsBits as P, type Guild } from 'discord.js';
 import type { Handler, Module } from '../../core/types.ts';
 import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
 import { PSEUDO, active, boundedSet, bump, diffInvites, type InvSnap, type Stat } from './track.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export interface InviteCfg { on: boolean; log?: string }
 const cfgOf = (s: any, gid: string): InviteCfg => ({ on: false, ...(s.get('cfg:invites', gid) ?? {}) });
@@ -23,17 +25,17 @@ export const H: Record<string, Handler> = {
     const ch: any = c.a.channel; if (!ch?.isSendable?.() || !ch.guild) return '⛔ Pick a text channel I can send in.';
     const cfg = cfgOf(c.store, c.guild.id); cfg.on = c.a.enabled === undefined ? true : !!c.a.enabled; cfg.log = ch.id; c.store.set('cfg:invites', c.guild.id, cfg);
     const ok = cfg.on ? await snapshot(c.guild) : true;
-    return panel({ title: 'Invite tracker', badge: cfg.on ? STATUS.on : STATUS.off, accent: cfg.on ? 0x10b981 : 0x1e1f22, ephemeral: true,
-      body: [rows([['Log channel', `<#${ch.id}>`], ['Tracking', cfg.on ? 'joins and leaves, with who invited each member' : 'off']]), ok ? '> Invite codes are tracked from now on; older joins are unknown.' : '> ⚠️ I need **Manage Server** to read invites. Tracking will not work until I have it.'] });
+    return panel({ title: 'Invite tracker', badge: cfg.on ? STATUS.on : STATUS.off, accent: cfg.on ? 0x10b981 : COLOR.neutral, ephemeral: true,
+      body: [rows([['Log channel', `<#${ch.id}>`], ['Tracking', cfg.on ? 'joins and leaves, with who invited each member' : 'off']]), ok ? '> Invite codes are tracked from now on; older joins are unknown.' : `> ${EM.system.warning} I need **Manage Server** to read invites. Tracking will not work until I have it.`] });
   },
   async 'invites.invites'(c) {
     const u = c.a.user ?? c.actor.user, s = stats(c.store, c.guild.id)[u.id] ?? { j: 0, l: 0, f: 0, r: 0 }, by = (c.store.get('invmap', c.guild.id) ?? {})[u.id] as string | undefined;
-    return panel({ title: `Invites · ${u.username}`, accent: 0x6366f1, body: [rows([['Joined through them', s.j], ['Still in the server', active(s)], ['Left', s.l], ['Left within 10 min (fake)', s.f], ['Rejoins', s.r]]), by ? `> Invited by ${who(by)}` : '> Who invited this member is unknown.'] });
+    return panel({ title: `Invites · ${u.username}`, accent: COLOR.brand, body: [rows([['Joined through them', s.j], ['Still in the server', active(s)], ['Left', s.l], ['Left within 10 min (fake)', s.f], ['Rejoins', s.r]]), by ? `> Invited by ${who(by)}` : '> Who invited this member is unknown.'] });
   },
   async 'invite-leaderboard.invite-leaderboard'(c) {
     const st = stats(c.store, c.guild.id), top = Object.entries(st).filter(([id]) => !id.startsWith('~')).sort((a, b) => active(b[1]) - active(a[1]) || b[1].j - a[1].j).slice(0, 10);
     const v = st[PSEUDO.vanity], un = st[PSEUDO.unknown];
-    return panel({ title: 'Invite leaderboard', accent: 0x6366f1, body: [top.map(([id, s], i) => `> **${i + 1}.** <@${id}> · ${active(s)} active · ${s.j} joined · ${s.l} left`).join('\n') || '> No tracked invites yet. Turn it on with `/invitelog`.', `-# Vanity URL: ${v?.j ?? 0} joins · Unknown invites: ${un?.j ?? 0} joins`] });
+    return panel({ title: 'Invite leaderboard', accent: COLOR.brand, body: [top.map(([id, s], i) => `> **${i + 1}.** <@${id}> · ${active(s)} active · ${s.j} joined · ${s.l} left`).join('\n') || '> No tracked invites yet. Turn it on with `/invitelog`.', `-# Vanity URL: ${v?.j ?? 0} joins · Unknown invites: ${un?.j ?? 0} joins`] });
   },
 };
 
