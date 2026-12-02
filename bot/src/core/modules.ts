@@ -36,6 +36,7 @@ const L: Record<string, () => Promise<Module>> = {
   suggestions: () => import('../modules/suggestions/index.ts'),
   onboarding: () => import('../modules/onboarding/index.ts'),
   aimod: () => import('../modules/aimod/index.ts'),
+  builders: () => import('../modules/builders/index.ts'),
   servertools: () => import('../modules/servertools/index.ts'),
   autoresponder: () => import('../modules/autoresponder/index.ts'),
   sticky: () => import('../modules/sticky/index.ts'),

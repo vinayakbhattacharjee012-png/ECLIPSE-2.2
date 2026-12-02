@@ -290,6 +290,12 @@ d('aimod', 'aimod', 'setup', 'Turn AI review on or off, pick the review channel 
 d('aimod', 'aimod', 'queue', 'Messages waiting for staff review', { p: 'ManageMessages', e: true });
 d('aimod', 'aimod', 'explain', 'AI explanation of a moderation case (suggestion only)', { p: 'ModerateMembers', e: true, cd: 10000, o: 'case:i!' });
 d('aimod', 'aimod', 'summary', 'AI summary of recent moderation and security actions', { p: 'ManageGuild', e: true, cd: 30000, o: 'hours:i', ax: axis({ hours: [1, 6, 24, 72, 168] }) });
+d('builders', 'ticket', 'builder', 'Set up tickets with menus and buttons, then publish the panel', { p: 'ManageGuild', e: true });
+d('builders', 'welcome', 'builder', 'Set up welcome, goodbye and boost cards with menus', { p: 'ManageGuild', e: true });
+d('builders', 'verify', 'builder', 'Set up the verification gate with menus and buttons', { p: 'ManageGuild', e: true });
+d('builders', 'onboard', 'builder', 'Set up rules, starter roles and interests with menus', { p: 'ManageRoles', e: true });
+d('builders', 'suggest', 'builder', 'Set up suggestions with menus and buttons', { p: 'ManageGuild', e: true });
+d('builders', 'giveaway', 'builder', 'Build and start a giveaway with menus and buttons', { p: 'ManageGuild', e: true });
 d('manage', 'manage', 'panel', 'Quick moderation panel: timeout, warn, kick, ban, roles', { g: 3, e: true });
 d('access', 'access', 'panel', 'Command access panel: choose who may use each command group', { t: 0, e: true });
 d('moderation', 'role', 'add', 'Add a role to a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });
