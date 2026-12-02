@@ -10,9 +10,9 @@ export interface AmCfg { rules: Record<string, { on: boolean; limit: number; act
   off?: boolean; native?: Native }
 export interface Native { profanity: boolean; slurs: boolean; sexual: boolean; invites: boolean }
 export const DEFAULTS: AmCfg = {
-  rules: { spam: { on: true, limit: 5, action: 'timeout' }, duplicates: { on: true, limit: 3, action: 'delete' }, mentions: { on: true, limit: 5, action: 'timeout' }, invites: { on: true, limit: 1, action: 'delete' },
-    caps: { on: true, limit: 70, action: 'delete' }, zalgo: { on: true, limit: 6, action: 'delete' }, emoji: { on: true, limit: 10, action: 'delete' }, profanity: { on: true, limit: 1, action: 'delete' },
-    links: { on: true, limit: 1, action: 'delete' }, lines: { on: true, limit: 12, action: 'delete' }, stretch: { on: true, limit: 10, action: 'delete' } },
+  rules: { spam: { on: false, limit: 5, action: 'timeout' }, duplicates: { on: false, limit: 3, action: 'delete' }, mentions: { on: false, limit: 5, action: 'timeout' }, invites: { on: false, limit: 1, action: 'delete' },
+    caps: { on: false, limit: 70, action: 'delete' }, zalgo: { on: false, limit: 6, action: 'delete' }, emoji: { on: false, limit: 10, action: 'delete' }, profanity: { on: false, limit: 1, action: 'delete' },
+    links: { on: false, limit: 1, action: 'delete' }, lines: { on: false, limit: 12, action: 'delete' }, stretch: { on: false, limit: 10, action: 'delete' } },
   words: ['fuck', 'shit', 'bitch', 'asshole', 'cunt', 'dick', 'cock', 'pussy', 'whore', 'slut', 'nigger', 'faggot', 'tranny', 'retard', 'kys', 'suicide', 'nazi', 'hitler', 'scam', 'free nitro', 'steam gift', 'discord nitro free', 'grabify', 'iplogger'],
   esc: { timeout: 3, kick: 6, ban: 10 }, exemptChannels: [], exemptRoles: [], allow: [], timeoutMin: 15, notify: true,
 };
@@ -111,7 +111,7 @@ export function nativePlan(cfg: AmCfg, logChannel?: string): NativeRule[] {
   const presets = [n.profanity && KP.Profanity, n.slurs && KP.Slurs, n.sexual && KP.SexualContent].filter(Boolean) as KP[];
   if (presets.length) out.push({ name: `${NATIVE_PREFIX}Language presets`, triggerType: TT.KeywordPreset, triggerMetadata: { presets }, actions: [block('Eclipse Shield blocked this message for harmful language.'), ...alert] });
   const words = [...new Set(cfg.words.map((w) => w.trim().toLowerCase()).filter((w) => w && w.length <= 60))].slice(0, 1000);
-  if (words.length || n.invites) out.push({ name: `${NATIVE_PREFIX}Banned words & links`, triggerType: TT.Keyword, triggerMetadata: { keywordFilter: words, regexPatterns: n.invites ? INVITE_RX : [] }, actions: [block('Eclipse Shield blocked a banned word or link.'), ...alert] });
+  if ((words.length && presets.length) || n.invites) out.push({ name: `${NATIVE_PREFIX}Banned words & links`, triggerType: TT.Keyword, triggerMetadata: { keywordFilter: words, regexPatterns: n.invites ? INVITE_RX : [] }, actions: [block('Eclipse Shield blocked a banned word or link.'), ...alert] });
   if (cfg.rules.mentions?.on) out.push({ name: `${NATIVE_PREFIX}Mention spam`, triggerType: TT.MentionSpam, triggerMetadata: { mentionTotalLimit: Math.min(50, Math.max(1, cfg.rules.mentions.limit)), mentionRaidProtectionEnabled: true },
     actions: [block('Too many mentions.'), { type: AT.Timeout, metadata: { durationSeconds: Math.min(2_419_200, cfg.timeoutMin * 60) } }, ...alert] });
   return out;
