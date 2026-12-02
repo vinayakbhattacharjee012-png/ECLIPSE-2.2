@@ -6,7 +6,8 @@ import { schedule } from '../core/scheduler.ts';
 import { addCase, auditReason, botNeeds, card, fmtDur, reasonOf, target, userCases } from './util.ts';
 import { issueWarning } from './warnings.ts';
 
-const TITLES: Record<string, [string, 'danger' | 'warn' | 'success']> = { ban: ['🔨 Member Banned', 'danger'], kick: ['👢 Member Kicked', 'danger'], softban: ['🧹 Member Softbanned', 'warn'], tempban: ['⏳ Member Temp-Banned', 'danger'], timeout: ['🔇 Member Timed Out', 'warn'], unmute: ['🔊 Timeout Removed', 'success'], unban: ['✅ Member Unbanned', 'success'] };
+import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
+const TITLES: Record<string, [string, 'danger' | 'warn' | 'success']> = { ban: [`${EM.moderation.ban} Member Banned`, 'danger'], kick: [`${EM.moderation.kick} Member Kicked`, 'danger'], softban: [`${EM.moderation.purge} Member Softbanned`, 'warn'], tempban: [`${EM.moderation.timeout} Member Temp-Banned`, 'danger'], timeout: [`${EM.moderation.timeout} Member Timed Out`, 'warn'], unmute: [`${EM.system.check} Timeout Removed`, 'success'], unban: [`${EM.system.check} Member Unbanned`, 'success'] };
 /** Result card for a moderation action, in the Server Snapshot style. */
 export function actionCard(c: Parameters<Handler>[0], kind: string, who: { id: string; tag?: string; displayAvatarURL?: (o?: any) => string }, k: { n: number; reason: string }, extra: [string, string][] = []) {
   const [title, tone] = TITLES[kind] ?? [`Case · ${kind}`, 'warn' as const];

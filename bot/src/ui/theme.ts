@@ -1,4 +1,5 @@
 import { EmbedBuilder } from 'discord.js';
+import { ECLIPSE_EMOJIS as EM } from './emojis.ts';
 
 /** "Obsidian Eclipse": the single place colours, status badges, footers, progress bars and embed builders are defined.
  * Every module takes its colours from here (a test fails if a stray colour value appears elsewhere). */
@@ -54,7 +55,7 @@ export function stackedEmbed(tone: Tone, title: string, description: string, fie
 /** A refusal or problem message (starting ⛔, ⚠️ or ⏳) as the same "here to help" card everywhere; null for normal text. */
 export function problemCard(text: string): EmbedBuilder | null {
   const m = /^(⛔|⚠️|⏳)\s*/u.exec(text); if (!m) return null;
-  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', 'Not permitted'] : m[1] === '⏳' ? ['warn', 'Cooling down'] : ['warn', 'Needs a fix'];
+  const [tone, title]: [Tone, string] = m[1] === '⛔' ? ['danger', `${EM.system.x} Not permitted`] : m[1] === '⏳' ? ['warn', `${EM.system.timeout} Cooling down`] : ['warn', `${EM.system.warning} Needs a fix`];
   return stackedEmbed(tone, title, text.slice(m[0].length) || title, []).setFooter({ text: sig('Guide') });
 }
 
@@ -65,10 +66,10 @@ export function inlineFields(e: EmbedBuilder, pairs: [string, string | number][]
   return e.addFields(f);
 }
 
-export const sig = (context: string) => `🌒 Eclipse · ${context}`;
+export const sig = (context: string) => `${EM.system.eclipse} Eclipse · ${context}`;
 export const doneCard = (text: string): EmbedBuilder | null => {
   const m = /^(✅|🗑️)\s*/u.exec(text); if (!m) return null;
-  const title = m[1] === '🗑️' ? 'Removed' : 'Done';
+  const title = m[1] === '🗑️' ? '🗑️ Removed' : `${EM.system.check} Done`;
   return stackedEmbed('success', title, text.slice(m[0].length) || title, []).setFooter({ text: sig('Success') });
 };
 
