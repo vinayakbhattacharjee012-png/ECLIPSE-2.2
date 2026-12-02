@@ -40,6 +40,8 @@ export interface ActionListFilters {
   actionType?: string;
   category?: string;
   before?: string;
+  since?: string;
+  q?: string;
   limit?: number;
 }
 
@@ -85,4 +87,5 @@ export function upsertBotState(
 
 export function recordAction(entry: ActionLogInput): void;
 export function listActions(filters?: ActionListFilters): Promise<ActionLogRow[]>;
+export function actionsSince(guildId: string, since: string, max?: number): Promise<Pick<ActionLogRow, 'created_at' | 'category' | 'phase' | 'feature' | 'actor_id'>[]>;
 export function flushPendingWrites(): Promise<{ flushed: number; connected: boolean }>;

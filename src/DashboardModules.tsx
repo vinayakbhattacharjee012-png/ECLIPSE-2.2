@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { SleekSelect } from './components/SleekSelect';
 
 export const card = 'rounded-2xl border border-[#1E2433] bg-[#121620] p-5';
-const input = 'w-full rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#6366F1]';
-const btn = 'rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white hover:bg-[#818CF8] disabled:opacity-40';
-const ghost = 'rounded-lg border border-[#1E2433] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.06] disabled:opacity-40';
-const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500';
-const td = 'px-3 py-2.5 text-sm text-slate-200';
+export const input = 'w-full rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#6366F1]';
+export const btn = 'rounded-lg bg-[#6366F1] px-4 py-2 text-sm font-semibold text-white hover:bg-[#818CF8] disabled:opacity-40';
+export const ghost = 'rounded-lg border border-[#1E2433] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.06] disabled:opacity-40';
+export const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500';
+export const td = 'px-3 py-2.5 text-sm text-slate-200';
 export interface Meta { roles: { id: string; name: string; color: string; dangerous: boolean }[]; channels: { id: string; name: string }[] }
-type Api = (url: string, init?: RequestInit) => Promise<any>;
+export type Api = (url: string, init?: RequestInit) => Promise<any>;
 interface P { gid: string; api: Api; meta: Meta | null; onError: (e: string) => void; me: string }
 
 const left = (end: number, now: number) => { let s = Math.max(0, Math.floor((end - now) / 1000)); const d = Math.floor(s / 86400); s %= 86400; const h = Math.floor(s / 3600); s %= 3600; const m = Math.floor(s / 60); return end <= now ? 'ending…' : `${d ? `${d}d ` : ''}${h}h ${String(m).padStart(2, '0')}m ${String(s % 60).padStart(2, '0')}s`; };
@@ -17,7 +17,7 @@ const RoleSelect = ({ meta, value, onChange, label, empty = 'Choose a role' }: {
   <SleekSelect ariaLabel={label} value={value} onChange={onChange} placeholder={empty} options={(meta?.roles ?? []).filter((r) => !r.dangerous).map((r) => ({ value: r.id, label: `@${r.name}` }))} />);
 const ChannelSelect = ({ meta, value, onChange }: { meta: Meta | null; value: string; onChange: (v: string) => void }) => (
   <SleekSelect ariaLabel="Channel" value={value} onChange={onChange} placeholder="Choose a channel" options={(meta?.channels ?? []).map((c) => ({ value: c.id, label: `#${c.name}` }))} />);
-const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => (<label className="block"><span className="mb-1 block text-xs font-medium text-slate-400">{label}</span>{children}{hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}</label>);
+export const Field = ({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) => (<label className="block"><span className="mb-1 block text-xs font-medium text-slate-400">{label}</span>{children}{hint && <span className="mt-1 block text-[11px] text-slate-500">{hint}</span>}</label>);
 
 // ── 🎁 Giveaways ──────────────────────────────────────────────────────────────
 export const TEMPLATES = [
@@ -121,7 +121,7 @@ export function Jail({ gid, api, onError }: P) {
   const now = useNow(), [data, setData] = useState<any>(null), [q, setQ] = useState(''), [hits, setHits] = useState<any[]>([]), [f, setF] = useState({ userId: '', reason: '', days: 0, hours: 1 }), [busy, setBusy] = useState(false);
   const load = () => api(`/api/dash/guild/${gid}/jail`).then(setData).catch((e) => onError(e.message));
   useEffect(() => { void load(); }, [gid]);
-  useEffect(() => { const t = setTimeout(() => { if (q.trim().length >= 2 && !/^\\d{15,22}$/.test(q)) api(`/api/dash/guild/${gid}/members?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits([])); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const t = setTimeout(() => { if (q.trim().length >= 2 && !/^\d{15,22}$/.test(q)) api(`/api/dash/guild/${gid}/members?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits([])); }, 300); return () => clearTimeout(t); }, [q]);
   const act = async (fn: () => Promise<any>) => { setBusy(true); onError(''); try { await fn(); await load(); } catch (x) { onError((x as Error).message); } finally { setBusy(false); } };
   if (!data) return <p className="text-sm text-slate-500">Loading…</p>;
   return (
@@ -130,7 +130,7 @@ export function Jail({ gid, api, onError }: P) {
       <form className={`${card} grid gap-3 sm:grid-cols-2`} onSubmit={(e) => { e.preventDefault(); void act(() => api(`/api/dash/guild/${gid}/jail`, { method: 'POST', body: JSON.stringify(f) })).then(() => { setF({ ...f, userId: '', reason: '' }); setQ(''); }); }}>
         <h2 className="font-semibold text-slate-100 sm:col-span-2">⛓️ Jail a member</h2>
         <Field label="Member" hint={f.userId ? `Selected: ${f.userId}` : 'Type a name, or paste a user ID'}>
-          <input className={input} list="jail-members" placeholder="Search members…" value={q} onChange={(e) => { setQ(e.target.value); const hit = hits.find((h) => `${h.name} (@${h.tag})` === e.target.value); setF({ ...f, userId: hit?.id ?? (/^\\d{15,22}$/.test(e.target.value) ? e.target.value : '') }); }} />
+          <input className={input} list="jail-members" placeholder="Search members…" value={q} onChange={(e) => { setQ(e.target.value); const hit = hits.find((h) => `${h.name} (@${h.tag})` === e.target.value); setF({ ...f, userId: hit?.id ?? (/^\d{15,22}$/.test(e.target.value) ? e.target.value : '') }); }} />
           <datalist id="jail-members">{hits.map((h) => <option key={h.id} value={`${h.name} (@${h.tag})`} />)}</datalist></Field>
         <Field label="Reason"><input className={input} maxLength={400} placeholder="Why are they being jailed?" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
         <div className="grid grid-cols-2 gap-3"><Field label="Days"><input className={`${input} font-mono`} type="number" min={0} max={365} value={f.days} onChange={(e) => setF({ ...f, days: Math.trunc(Number(e.target.value)) })} /></Field>

@@ -461,6 +461,9 @@ export async function listActions(filters = {}) {
   const actionType = clampString(filters.actionType, 48);
   const category = clampString(filters.category, 32);
   const before = clampString(filters.before, 64);
+  const since = clampString(filters.since, 64);
+  const q = clampString(filters.q, 80)?.replace(/[^\p{L}\p{N} _.:#@-]/gu, '').trim().toLowerCase() || null; // strip PostgREST syntax characters
+  const hit = (a) => !q || `${a.feature} ${a.detail ?? ''} ${a.actor_tag ?? ''}`.toLowerCase().includes(q);
 
   const client = tablesMissing ? null : getSupabaseClient();
   if (!client) {
@@ -471,7 +474,8 @@ export async function listActions(filters = {}) {
     if (actionType) items = items.filter((a) => a.action_type === actionType);
     if (category) items = items.filter((a) => a.category === category);
     if (before) items = items.filter((a) => a.created_at < before);
-    return items.slice(-limit).reverse();
+    if (since) items = items.filter((a) => a.created_at >= since);
+    return items.filter(hit).slice(-limit).reverse();
   }
 
   try {
@@ -487,6 +491,8 @@ export async function listActions(filters = {}) {
     if (actionType) query = query.eq('action_type', actionType);
     if (category) query = query.eq('category', category);
     if (before) query = query.lt('created_at', before);
+    if (since) query = query.gte('created_at', since);
+    if (q) query = query.or(`feature.ilike.%${q}%,detail.ilike.%${q}%,actor_tag.ilike.%${q}%`);
 
     const { data, error } = await query;
     if (error) throw error;
@@ -500,10 +506,32 @@ export async function listActions(filters = {}) {
       if (actionType) items = items.filter((a) => a.action_type === actionType);
       if (category) items = items.filter((a) => a.category === category);
       if (before) items = items.filter((a) => a.created_at < before);
-      return items.slice(-limit).reverse();
+      if (since) items = items.filter((a) => a.created_at >= since);
+      return items.filter(hit).slice(-limit).reverse();
     }
     console.error('[db] listActions failed:', err?.message || err);
     return [];
+  }
+}
+
+/** Light rows (time, category, phase, feature, actor) for charts. Pages through Supabase 1000 at a time, capped at `max`. */
+export async function actionsSince(guildId, since, max = 5000) {
+  const gid = clampString(guildId, 64), from = clampString(since, 64);
+  const client = tablesMissing ? null : getSupabaseClient();
+  const local = () => fallbackActions.filter((a) => a.guild_id === gid && a.created_at >= from).slice(-max);
+  if (!client) return local();
+  const out = [];
+  try {
+    for (let off = 0; off < max; off += 1000) {
+      const { data, error } = await client.from('action_logs').select('created_at, category, phase, feature, actor_id')
+        .eq('guild_id', gid).gte('created_at', from).order('created_at', { ascending: false }).range(off, Math.min(off + 999, max - 1));
+      if (error) throw error;
+      out.push(...(data ?? [])); if (!data || data.length < 1000) break;
+    }
+    return out;
+  } catch (err) {
+    if (checkTableError(err, 'action_logs')) return local();
+    console.error('[db] actionsSince failed:', err?.message || err); return out;
   }
 }
 

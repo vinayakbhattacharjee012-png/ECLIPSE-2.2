@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Analytics, Logs } from './DashboardInsights';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
 
 interface Me { configured: boolean; user: { id: string; name: string; avatar: string | null } | null }
@@ -16,7 +17,7 @@ const api = async (url: string, init?: RequestInit) => {
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j;
 };
 const card = darkCard;
-const TABS = [['overview', 'Overview'], ['shield', 'Shield'], ['giveaways', 'Giveaways'], ['leveling', 'Leveling'], ['jail', 'Jail'], ['quarantine', 'Verification']] as const;
+const TABS = [['overview', 'Overview'], ['analytics', 'Analytics'], ['logs', 'Logs'], ['shield', 'Shield'], ['giveaways', 'Giveaways'], ['leveling', 'Leveling'], ['jail', 'Jail'], ['quarantine', 'Verification']] as const;
 const Icon = ({ g, size = 'w-12 h-12' }: { g: G; size?: string }) => g.icon ? <img src={g.icon} alt="" className={`${size} rounded-xl`} /> : <div className={`${size} rounded-xl bg-indigo-500/30 grid place-items-center font-bold`}>{g.name.slice(0, 1)}</div>;
 
 function Toggle({ label, hint, on, disabled, lock, onChange }: { label: string; hint: string; on: boolean; disabled?: boolean; lock?: string; onChange: (v: boolean) => void }) {
@@ -85,6 +86,8 @@ export function Dashboard() {
       {banner}
       <nav className="-mx-1 mb-5 flex gap-2 overflow-x-auto px-1 pb-1" aria-label="Modules">{TABS.map(([k, l]) => <button key={k} onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined}
         className={`shrink-0 rounded-xl border px-4 py-2 text-sm font-medium ${tab === k ? 'border-[#6366F1] bg-[#6366F1] text-white' : 'border-[#1E2433] bg-[#121620] text-slate-300 hover:bg-white/[0.06]'}`}>{l}</button>)}</nav>
+      {tab === 'analytics' && <Analytics gid={sel} api={api} onError={setErr} />}
+      {tab === 'logs' && <Logs gid={sel} api={api} onError={setErr} />}
       {tab === 'shield' && <Shield gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
       {tab === 'giveaways' && <Giveaways gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
       {tab === 'leveling' && <Leveling gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}

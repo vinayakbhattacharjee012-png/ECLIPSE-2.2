@@ -5,6 +5,7 @@ import { getEnv } from './bot/src/core/env.ts';
 import { eclipseRuntime } from './bot/src/runtime.ts';
 import { applyPatch, canManage, readSettings } from './bot/src/web/dashboard.ts';
 import * as mod from './bot/src/web/modules.ts';
+import * as insights from './bot/src/web/insights.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -123,6 +124,10 @@ export function registerDashboard(app: Express) {
   route('put', '/shield', ({ d, g, m }, req) => mod.saveShield(d, g, m, req.body));
   route('post', '/shield/whitelist', ({ d, g, m }, req) => mod.whitelistEdit(d, g, m, req.body));
   route('post', '/shield/sync', ({ d, g, m }) => mod.syncShield(d, g, m));
+  route('get', '/analytics', ({ d, g }, req) => insights.analytics(d, g, Number(req.query.days)));
+  route('get', '/logs', ({ g }, req) => insights.searchLogs(g, req.query as any));
+  route('get', '/giveaways/history', ({ d, g }) => insights.giveawayHistory(d, g));
+  route('post', '/verify/:uid/reverify', ({ d, g, m }, req) => insights.reverify(d, g, m, String(req.params.uid)));
   route('get', '/quarantine', ({ d, g }) => mod.quarantineView(d, g));
   route('put', '/quarantine', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, false));
   route('post', '/quarantine/post', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, true));
