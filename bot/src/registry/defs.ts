@@ -59,6 +59,7 @@ d('community', 'info', 'role', 'Role information', { o: 'role:r!' });
 d('community', 'info', 'avatar', 'Show an avatar', { o: 'user:u' });
 d('community', 'poll', 'poll', 'Create a button poll', { cd: 5000, o: 'question:s!,options:s!,minutes:i', ax: axis({ minutes: [5, 15, 30, 60, 180, 720, 1440] }) });
 d('community', 'panel', 'builder', 'Build and manage a self-role board with menus and buttons', { p: 'ManageRoles', e: true, o: 'id:s' });
+d('community', 'panel', 'reactions', 'Role board: members react with an emoji to get a role', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c,description:s,exclusive:b,hours:i', ax: axis({ hours: [1, 6, 12, 24, 72, 168, 720] }) });
 d('community', 'panel', 'buttons', 'Role panel with buttons', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c,description:s,exclusive:b,max:i,hours:i', ax: axis({ max: range(1, 25), hours: [1, 6, 12, 24, 72, 168, 720] }) });
 d('community', 'panel', 'select', 'Role panel with a select menu', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c,description:s,exclusive:b,min:i,max:i,hours:i', ax: axis({ min: range(0, 25), max: range(1, 25), hours: [1, 6, 12, 24, 72, 168, 720] }) });
 d('community', 'starboard', 'set', 'Configure the starboard', { p: 'ManageGuild', o: 'channel:c!,threshold:i,emoji:s', ax: axis({ threshold: range(1, 25) }) });

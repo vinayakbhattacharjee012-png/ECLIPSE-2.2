@@ -2,7 +2,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
-import { panel as v2Panel } from '../ui/componentsV2.ts';
+import { edit, panel as v2Panel } from '../ui/componentsV2.ts';
 import { builderComponent, builderHandler } from './rolebuilder.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
 import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig } from '../ui/theme.ts';
@@ -45,7 +45,7 @@ export const H: Record<string, Handler> = {
     schedule({ client: c.client, store: c.store } as any, { at: end, kind: 'pollend', module: 'community', guildId: c.guild.id, data: { ch: ch.id, id: msg.id } });
     return eph('Poll posted.');
   },
-  buttons: (c) => panel(c, false), select: (c) => panel(c, true), 'panel.builder': (c) => builderHandler(c), // arrow: rolebuilder imports this file
+  buttons: (c) => panel(c, 'buttons'), select: (c) => panel(c, 'select'), reactions: (c) => panel(c, 'react'), 'panel.builder': (c) => builderHandler(c), // arrow: rolebuilder imports this file
 
   async set(c) { // starboard.set | welcome.set share the key `set`; split by root
     if (c.entry.base.root === 'starboard') { setGcfg(c.store, c.guild.id, 'star', { ch: c.a.channel.id, n: Number(c.a.threshold ?? 3), emoji: String(c.a.emoji ?? '⭐') }); return '✅ Starboard configured.'; }
@@ -73,7 +73,12 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
 }
 
-export interface RolePanel { gid: string; roles: string[]; exclusive?: boolean; max?: number; hours?: number }
+export interface RolePanel { gid: string; roles: string[]; exclusive?: boolean; max?: number; hours?: number; emojis?: Record<string, string> }
+export type RoleMode = 'buttons' | 'select' | 'react';
+export interface RoleBoard { title: string; description: string; roles: { id: string; name: string; color: number }[]; mode: RoleMode; exclusive?: boolean; max?: number; min?: number; hours?: number }
+/** One distinct, light emoji per role on a reaction board. Discord allows 20 reactions per message. */
+export const REACTION_EMOJIS = ['🎉', '📢', '✨', '🔔', '🎮', '🎨', '🎵', '🎬', '📚', '💎', '🌙', '🔥', '🌸', '🍀', '⚡', '🎯', '🏆', '🧩', '🛒', '💬'];
+export const reactionMap = (roleIds: string[]): Record<string, string> => Object.fromEntries(roleIds.slice(0, REACTION_EMOJIS.length).map((r, k) => [r, REACTION_EMOJIS[k]]));
 /** What a button click on a role panel should do. Pure, exported for tests. */
 export function buttonPlan(p: RolePanel, held: Set<string>, roleId: string): { add?: string; remove: string[] } | { error: string } {
   if (held.has(roleId)) return { remove: [roleId] };
@@ -86,13 +91,16 @@ const expireLater = (d: any, gid: string, uid: string, roleIds: string[], hours?
   if (hours) for (const role of roleIds) schedule(d, { at: Date.now() + hours * 3_600_000, kind: 'rpexpire', module: 'community', guildId: gid, data: { uid, role } });
 };
 
-/** The posted self-role card: Eclipse's own V2 layout, roles listed in their real colours, controls inside the card. */
-export function rolePanelCard(title: string, description: string, roles: { id: string; color: number }[], o: { exclusive?: boolean; max?: number; min?: number; hours?: number }, controls: ActionRowBuilder<any>[]) {
-  const rule = o.exclusive ? '🔁 Pick one · choosing another swaps it' : o.max ? `🎯 Pick up to ${o.max}` : '✨ Pick as many as you like';
-  const extra = [o.min ? `at least ${o.min}` : '', o.hours ? `⏳ expires after ${o.hours}h` : ''].filter(Boolean).join(' · ');
-  return v2Panel({ title: `🎭 ${title.slice(0, 120)}`, badge: `-# ${rule}${extra ? ` · ${extra}` : ''}`, thumbnail: false, dividers: true,
+/** The posted self-role card. Light on emoji: on reaction boards the only emojis are the role ones. */
+export function rolePanelCard(title: string, description: string, roles: { id: string; color: number; emoji?: string }[], o: { exclusive?: boolean; max?: number; min?: number; hours?: number }, controls: ActionRowBuilder<any>[]) {
+  const react = roles.some((r) => r.emoji);
+  const rule = o.exclusive ? 'Pick one · choosing another swaps it' : o.max ? `Pick up to ${o.max}` : 'Pick as many as you like';
+  const extra = [o.min ? `at least ${o.min}` : '', o.hours ? `expires after ${o.hours}h` : ''].filter(Boolean).join(' · ');
+  const hint = react ? 'React to get a role · remove your reaction to drop it' : rule;
+  const list = roles.map((r) => (r.emoji ? `• ${r.emoji} — <@&${r.id}>` : `> <@&${r.id}>`)).join('\n');
+  return v2Panel({ title: title.slice(0, 120), badge: `-# ${hint}${extra ? ` · ${extra}` : ''}`, thumbnail: false, dividers: true,
     accent: roles.find((r) => r.color)?.color || COLOR.brand,
-    body: [description.trim().slice(0, 1000) || 'Tap a role below to add it. Tap it again to remove it.', roles.map((r) => `> <@&${r.id}>`).join('\n')],
+    body: [description.trim().slice(0, 1000) || (react ? 'React below to get a role.' : 'Tap a role below to add it. Tap it again to remove it.'), list],
     controls, footer: `${sig('Self Roles')} · ${roles.length} role${roles.length === 1 ? '' : 's'}` });
 }
 
@@ -103,16 +111,26 @@ export function roleControls(roles: { id: string; name: string }[], select: bool
     : Array.from({ length: Math.ceil(Math.min(roles.length, 25) / 5) }, (_, k) => new ActionRowBuilder<ButtonBuilder>().addComponents(roles.slice(k * 5, k * 5 + 5).map((r) => new ButtonBuilder().setCustomId(`community:rp:${r.id}`).setLabel(r.name.slice(0, 70)).setStyle(ButtonStyle.Secondary))));
 }
 
-async function panel(c: Parameters<Handler>[0], select: boolean) {
+/** Post a self-role board (or edit it in place) and save its click rules. Reaction boards get one emoji per role, which the bot adds. */
+export async function sendRoleBoard(store: any, gid: string, ch: any, b: RoleBoard, existing?: any) {
+  const emojis = b.mode === 'react' ? reactionMap(b.roles.map((r) => r.id)) : undefined;
+  const payload = rolePanelCard(b.title, b.description, b.roles.map((r) => ({ ...r, emoji: emojis?.[r.id] })), b, b.mode === 'react' ? [] : roleControls(b.roles, b.mode === 'select', b));
+  const msg = existing ? await existing.edit(edit(payload)) : await ch.send(payload);
+  if (existing) await msg.reactions?.removeAll().catch(() => {}); // old reactions would mean nothing on the new layout
+  for (const e of Object.values(emojis ?? {})) await msg.react(e).catch(() => {});
+  const rec: RolePanel = { gid, roles: b.roles.map((r) => r.id), exclusive: b.exclusive || undefined, max: b.max, hours: b.hours, emojis };
+  store.set('rpanel', msg.id, JSON.parse(JSON.stringify(rec))); // drop undefined keys, as the saved copy would
+  return msg;
+}
+
+async function panel(c: Parameters<Handler>[0], mode: RoleMode) {
   const ids = roleIds(String(c.a.roles)); if (!ids.length) return 'Mention the roles to include, e.g. `@Red @Blue`.';
   const roles = ids.map((id) => c.guild.roles.cache.get(id)).filter((r) => !!r);
   for (const r of roles) { const e = checkRole(c.guild, c.actor, r!) ?? (isDangerous(r!) ? `${r!.name} has dangerous permissions; refusing to put it on a self-service panel.` : null); if (e) return `⛔ ${r!.name}: ${e}`; }
+  if (mode === 'react' && roles.length > REACTION_EMOJIS.length) return `⛔ A reaction board holds up to ${REACTION_EMOJIS.length} roles. Use buttons or a dropdown for more.`;
   const exclusive = !!c.a.exclusive, max = c.a.max ? Math.min(roles.length, Math.max(1, Number(c.a.max))) : undefined, hours = c.a.hours ? Math.min(8760, Math.max(1, Number(c.a.hours))) : undefined;
   const min = Math.min(exclusive ? 1 : max ?? roles.length, Math.max(0, Number(c.a.min ?? 0)));
-  const ch: any = c.a.channel ?? c.channel;
-  const comp = roleControls(roles as any[], select, { exclusive, max, min });
-  const msg = await ch.send(rolePanelCard(String(c.a.title), c.a.description ? String(c.a.description) : '', roles as any[], { exclusive, max, min: select ? min : 0, hours }, comp));
-  c.store.set('rpanel', msg.id, { gid: c.guild.id, roles: roles.map((r) => r!.id), exclusive: exclusive || undefined, max, hours } satisfies RolePanel);
+  await sendRoleBoard(c.store, c.guild.id, c.a.channel ?? c.channel, { title: String(c.a.title), description: c.a.description ? String(c.a.description) : '', roles: roles as any[], mode, exclusive, max, min: mode === 'select' ? min : 0, hours });
   return eph('✅ Panel posted.');
 }
 
@@ -174,6 +192,23 @@ export const hook: Module['hook'] = (d) => {
   d.client.on('guildMemberAdd', (m) => sendCard(m, 'welcome'));
   d.client.on('guildMemberRemove', (m) => sendCard(m as GuildMember, 'leave'));
   d.client.on('guildMemberUpdate', (o, n) => { if (!o.premiumSince && n.premiumSince) sendCard(n, 'boost'); });
+  // Reaction role boards: react to get the role, remove the reaction to drop it. Bots and unknown emojis are ignored.
+  const reactRole = async (r: any, user: any, add: boolean) => {
+    if (user.bot) return;
+    const m = r.message.partial ? await r.message.fetch().catch(() => null) : r.message; if (!m?.guildId) return;
+    const p = d.store.get<RolePanel>('rpanel', m.id), roleId = p?.emojis && Object.keys(p.emojis).find((k) => p.emojis![k] === r.emoji.name); if (!p || !roleId) return;
+    const g = m.guild ?? d.client.guilds.cache.get(m.guildId), mem = await g?.members.fetch(user.id).catch(() => null), role = g?.roles.cache.get(roleId);
+    if (!g || !mem || !role || isDangerous(role) || role.managed || (g.members.me?.roles.highest.position ?? 0) <= role.position) return;
+    if (!add) return void (await mem.roles.remove(roleId, 'role reaction').catch(() => {}));
+    if (p.exclusive) {
+      for (const other of p.roles) if (other !== roleId && mem.roles.cache.has(other)) await mem.roles.remove(other, 'role reaction (pick one)').catch(() => {});
+      for (const [rid, emoji] of Object.entries(p.emojis!)) if (rid !== roleId) await m.reactions.cache.get(emoji)?.users.remove(user.id).catch(() => {});
+    }
+    await mem.roles.add(roleId, 'role reaction').catch(() => {});
+    if (p.hours) expireLater(d, m.guildId, user.id, [roleId], p.hours);
+  };
+  d.client.on('messageReactionAdd', (r, u) => void reactRole(r, u, true).catch(() => {}));
+  d.client.on('messageReactionRemove', (r, u) => void reactRole(r, u, false).catch(() => {}));
   d.client.on('messageReactionAdd', async (r) => {
     const m = r.partial ? await r.fetch().catch(() => null) : r; const msg = m?.message.partial ? await m.message.fetch().catch(() => null) : m?.message;
     if (!m || !msg?.inGuild()) return;
