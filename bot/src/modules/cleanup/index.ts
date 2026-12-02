@@ -28,7 +28,7 @@ function detectRamBudgetMb(): number {
   return hostMb >= 128 ? hostMb : 4096;
 }
 
-export const RAM_BUDGET_MB = detectRamBudgetMb(), DAY = 86_400_000, DAILY_RESET_MS = DAY, GIVEAWAY_KEEP_MS = 14 * DAY, GONE_KEEP_MS = 14 * DAY, INTERVAL_MS = 6 * 3_600_000, DB_BUDGET_MB = 500;
+export const RAM_BUDGET_MB = detectRamBudgetMb(), DAY = 86_400_000, DAILY_RESET_MS = DAY, GIVEAWAY_KEEP_MS = 14 * DAY, GONE_KEEP_MS = 14 * DAY, AUDIT_KEEP_MS = 30 * DAY, INTERVAL_MS = 6 * 3_600_000, DB_BUDGET_MB = 500;
 export interface CleanupReport { giveaways: number; tickets: number; expired: number; goneGuilds: number; goneRecords: number }
 export interface DailyRamResetResult {
   ts: number;
@@ -134,6 +134,11 @@ export function runCleanup(d: Pick<Deps, 'client' | 'store'>, now = Date.now(), 
   for (const [chId, t] of d.store.entries<any>('ticket')) { const g = d.client.guilds.cache.get(t.gid); if (g && g.channels.cache.size > 0 && !g.channels.cache.has(chId)) { rep.tickets++; del('ticket', chId); } }
   const names = new Set(d.store.names());
   for (const col of ['vchal', 'trade', 'actrade']) if (names.has(col)) for (const [k, v] of d.store.entries<any>(col)) if (v?.exp && v.exp < now) { rep.expired++; del(col, k); }
+  for (const [k, v] of d.store.entries<any>('dashSession')) if (v?.exp < now) { rep.expired++; del('dashSession', k); }
+  for (const [gid, l] of d.store.entries<any[]>('audit')) {
+    const keep = (l ?? []).filter((r) => (r?.ts ?? 0) >= now - AUDIT_KEEP_MS), n = (l?.length ?? 0) - keep.length;
+    if (n) { rep.expired += n; if (!dry) d.store.set('audit', gid, keep); }
+  }
   for (const [gid, since] of d.store.entries<number>('guildGone')) {
     if (d.client.guilds.cache.has(gid)) { del('guildGone', gid); continue; } // the bot came back
     if (now - since < GONE_KEEP_MS) continue;
@@ -148,7 +153,7 @@ export function runCleanup(d: Pick<Deps, 'client' | 'store'>, now = Date.now(), 
 
 const uptime = (s: number) => `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 const mb = (n: number) => `${(n / 1048576).toFixed(1)} MB`;
-const lines = (r: CleanupReport) => `> Finished giveaways: **${r.giveaways}**\n> Orphaned tickets: **${r.tickets}**\n> Expired challenges/offers: **${r.expired}**\n> Servers the bot left (14+ days): **${r.goneGuilds}** (${r.goneRecords} records)`;
+const lines = (r: CleanupReport) => `> Finished giveaways: **${r.giveaways}**\n> Orphaned tickets: **${r.tickets}**\n> Expired challenges, offers, sessions, 30+ day logs: **${r.expired}**\n> Servers the bot left (14+ days): **${r.goneGuilds}** (${r.goneRecords} records)`;
 
 export const H: Record<string, Handler> = {
   async 'cleanup-stale.cleanup-stale'(c) {

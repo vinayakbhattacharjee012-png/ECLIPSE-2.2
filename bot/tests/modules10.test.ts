@@ -81,6 +81,13 @@ test('cleanup prunes only what is stale; dry run changes nothing; guilds that le
   assert.deepEqual(s.entries('guildGone').map(([k]) => k), ['g8'], 'g9 purged, g1 came back, g8 still inside the 14-day window');
   assert.equal(total(runCleanup({ client, store: s }, now)), 0, 'idempotent');
 });
+test('cleanup: drops expired dashboard sessions and audit entries older than 30 days', () => {
+  const s = new Store(null), now = Date.now(), client: any = { guilds: { cache: new Map() } };
+  s.set('dashSession', 'old', { exp: now - 1 }); s.set('dashSession', 'live', { exp: now + DAY });
+  s.set('audit', 'g1', [{ ts: now - 31 * DAY }, { ts: now - 29 * DAY }, { ts: now }]);
+  assert.equal(runCleanup({ client, store: s }, now).expired, 2);
+  assert.deepEqual(s.entries('dashSession').map(([k]) => k), ['live']); assert.equal(s.get<any[]>('audit', 'g1')!.length, 2);
+});
 test('store reports its backend and size for /botstats', () => {
   const m = new Store(null); assert.equal(m.backend, 'memory'); m.set('a', 'b', { x: 1 }); assert.deepEqual(m.names(), ['a']); assert.equal(m.approxBytes(), Buffer.byteLength('{"a":{"b":{"x":1}}}'));
   assert.equal(new Store(join(mkdtempSync(join(tmpdir(), 'ec-')), 'e.json')).backend, 'local');

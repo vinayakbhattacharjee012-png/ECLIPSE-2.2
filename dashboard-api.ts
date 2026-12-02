@@ -6,9 +6,17 @@ import { eclipseRuntime } from './bot/src/runtime.ts';
 import { applyPatch, canManage, readSettings } from './bot/src/web/dashboard.ts';
 import * as mod from './bot/src/web/modules.ts';
 
-interface Session { uid: string; name: string; avatar: string | null; exp: number }
-// shortcut: sessions are kept in memory, so people log in again after a restart; move them into the store if that becomes annoying.
-const sessions = new Map<string, Session>(), hits = new Map<string, number[]>();
+interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
+// Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
+// shortcut: rate-limit hits stay in memory; storing them would flush the whole snapshot on every request.
+const hits = new Map<string, number[]>();
+const sidKey = (sid: string) => crypto.createHash('sha256').update(sid).digest('hex');
+const sessions = {
+  get: (sid: string) => (sid ? eclipseRuntime.getStore().get<Session>('dashSession', sidKey(sid)) : undefined),
+  set: (sid: string, s: Session) => eclipseRuntime.getStore().set('dashSession', sidKey(sid), s),
+  delete: (sid: string) => { if (sid) eclipseRuntime.getStore().del('dashSession', sidKey(sid)); },
+};
+const same = (a: string, b: string) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
 const WEEK = 7 * 86_400_000, API = 'https://discord.com/api/v10';
 
 const cookies = (req: Request) => Object.fromEntries((req.headers.cookie ?? '').split(/;\s*/).filter(Boolean).map((c) => { const i = c.indexOf('='); return [c.slice(0, i), decodeURIComponent(c.slice(i + 1))]; }));
@@ -28,7 +36,7 @@ async function memberFor(guildId: string, uid: string) {
 
 export function registerDashboard(app: Express) {
   app.get('/api/dash/me', (req, res) => {
-    const s = session(req); res.json({ configured: !!(getEnv().clientId && secret()), user: s ? { id: s.uid, name: s.name, avatar: s.avatar } : null });
+    const s = session(req); res.json({ configured: !!(getEnv().clientId && secret()), user: s ? { id: s.uid, name: s.name, avatar: s.avatar } : null, csrf: s?.csrf ?? null });
   });
 
   app.get('/api/dash/login', (req, res) => {
@@ -50,7 +58,7 @@ export function registerDashboard(app: Express) {
       const me = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${access_token}` } }); if (!me.ok) return void res.redirect('/#/dashboard?error=login');
       const u = (await me.json()) as { id: string; username: string; global_name?: string; avatar?: string };
       const sid = crypto.randomBytes(32).toString('base64url');
-      sessions.set(sid, { uid: u.id, name: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null, exp: Date.now() + WEEK });
+      sessions.set(sid, { uid: u.id, name: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null, exp: Date.now() + WEEK, csrf: crypto.randomBytes(24).toString('base64url') });
       setCookie(req, res, 'dash_sid', sid, WEEK / 1000); res.redirect('/#/dashboard');
     } catch { res.redirect('/#/dashboard?error=login'); }
   });
@@ -62,6 +70,7 @@ export function registerDashboard(app: Express) {
     const s = session(req); if (!s) return void res.status(401).json({ error: 'Log in first.' });
     if (limited(cookies(req).dash_sid)) return void res.status(429).json({ error: 'Too many requests. Slow down.' });
     if (req.method !== 'GET' && req.headers['x-eclipse-dash'] !== '1') return void res.status(403).json({ error: 'Missing dashboard header.' }); // blocks cross-site form posts
+    if (req.method !== 'GET' && !same(String(req.headers['x-eclipse-csrf'] ?? ''), s.csrf ?? '')) return void res.status(403).json({ error: 'Session check failed. Reload the page.' });
     (res.locals as any).s = s; next();
   });
 

@@ -10,8 +10,9 @@ interface S {
   backups: { hours: number; snapshots: number; latest: number | null; dmMe: boolean };
   incidents: { ts: number; guard: string; by: string; note: string }[]; counts: { autoresponders: number; tags: number };
 }
+let csrf = '';
 const api = async (url: string, init?: RequestInit) => {
-  const r = await fetch(url, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', 'x-eclipse-dash': '1', ...(init?.headers ?? {}) } });
+  const r = await fetch(url, { credentials: 'same-origin', ...init, headers: { 'Content-Type': 'application/json', 'x-eclipse-dash': '1', 'x-eclipse-csrf': csrf, ...(init?.headers ?? {}) } });
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error ?? `Request failed (${r.status})`); return j;
 };
 const card = darkCard;
@@ -35,7 +36,7 @@ export function Dashboard() {
   const [s, setS] = useState<S | null>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false), [prefix, setPrefix] = useState('');
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('overview'), [meta, setMeta] = useState<Meta | null>(null);
   const loginError = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('error');
-  useEffect(() => { api('/api/dash/me').then(setMe).catch(() => setMe({ configured: false, user: null })); }, []);
+  useEffect(() => { api('/api/dash/me').then((j) => { csrf = j.csrf ?? ''; setMe(j); }).catch(() => setMe({ configured: false, user: null })); }, []);
   useEffect(() => { if (me?.user) api('/api/dash/guilds').then((j) => setGuilds(j.guilds)).catch((e) => setErr(e.message)); }, [me]);
   useEffect(() => { if (sel) { setS(null); setMeta(null); setTab('overview'); api(`/api/dash/guild/${sel}`).then((j) => { setS(j); setPrefix(j.prefix); }).catch((e) => setErr(e.message)); api(`/api/dash/guild/${sel}/meta`).then(setMeta).catch(() => {}); } }, [sel]);
   const save = async (patch: Record<string, unknown>) => {
