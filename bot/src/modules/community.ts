@@ -55,7 +55,7 @@ export const H: Record<string, Handler> = {
   },
   async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { ...welcomeCard(c.actor, String(c.a.kind), w.msg), allowedMentions: { parse: [] } } : 'Not configured. Use `/welcome set`.'; },
 };
-const defaults: Record<string, string> = { welcome: 'Hey {user}, welcome to **{server}**! Grab your roles, read the rules and say hi. 💬', leave: '**{username}** has left **{server}**. We hope to see you again!', boost: 'Thank you {user} for boosting **{server}**! 💜' };
+const defaults: Record<string, string> = { welcome: 'Hey {user}, welcome to **{server}**! Grab your roles, read the rules and say hi. 💬', leave: '**{username}** has left **{server}**. We hope to see you again!', boost: `Thank you {user} for boosting **{server}**! ${EM.community.vip}` };
 export const ordinal = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 /** Welcome / goodbye / boost card. {user} is a mention, {username} the plain name, {server} and {count} as before. Welcomes ping the new member. */
 export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
@@ -63,12 +63,12 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   const text = tpl.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username).replaceAll('{server}', g.name).replaceAll('{count}', String(n)).slice(0, 1500);
   const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
   if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`).setDescription(`${text}\n-# Say hi in chat, grab your roles and enjoy the server.`)
-    .addFields({ name: `${EM.community.member} Member`, value: `\`${m.user.username}\``, inline: true }, { name: '🎉 You are our', value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
+    .addFields({ name: `${EM.community.member} Member`, value: `\`${m.user.username}\``, inline: true }, { name: `${EM.community.giveaway} You are our`, value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
     .setFooter({ text: sig('Welcome') });
   else if (kind === 'leave') e.setColor(COLOR.danger).setTitle(`👋 Goodbye, ${m.user.username}`)
     .addFields({ name: '📅 Joined', value: ts(m.joinedTimestamp), inline: true }, { name: '👥 Members now', value: `\`${n}\``, inline: true })
     .setFooter({ text: sig('Farewell') });
-  else e.setColor(BOOST_PINK).setTitle('💜 New Server Boost!')
+  else e.setColor(BOOST_PINK).setTitle(`${EM.community.vip} New Server Boost!`)
     .addFields({ name: '🚀 Boosts', value: `\`${g.premiumSubscriptionCount ?? 0}\``, inline: true }, { name: '⭐ Boost level', value: `\`${g.premiumTier}\``, inline: true })
     .setFooter({ text: sig('Boost') });
   return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
@@ -78,7 +78,7 @@ export interface RolePanel { gid: string; roles: string[]; exclusive?: boolean; 
 export type RoleMode = 'buttons' | 'select' | 'react';
 export interface RoleBoard { title: string; description: string; roles: { id: string; name: string; color: number }[]; mode: RoleMode; exclusive?: boolean; max?: number; min?: number; hours?: number }
 /** One distinct, light emoji per role on a reaction board. Discord allows 20 reactions per message. */
-export const REACTION_EMOJIS = ['🎉', '📢', '✨', '🔔', '🎮', '🎨', '🎵', '🎬', '📚', '💎', '🌙', '🔥', '🌸', '🍀', '⚡', '🎯', '🏆', '🧩', '🛒', '💬'];
+export const REACTION_EMOJIS = [`${EM.community.giveaway}`, `${EM.community.announce}`, '✨', '🔔', '🎮', '🎨', '🎵', '🎬', '📚', '💎', '🌙', '🔥', '🌸', '🍀', '⚡', '🎯', '🏆', '🧩', '🛒', '💬'];
 export const reactionMap = (roleIds: string[]): Record<string, string> => Object.fromEntries(roleIds.slice(0, REACTION_EMOJIS.length).map((r, k) => [r, REACTION_EMOJIS[k]]));
 /** What a button click on a role panel should do. Pure, exported for tests. */
 export function buttonPlan(p: RolePanel, held: Set<string>, roleId: string): { add?: string; remove: string[] } | { error: string } {

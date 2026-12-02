@@ -1,6 +1,7 @@
 import { EmbedBuilder, type Message } from 'discord.js';
 import type { Handler, Module } from '../../core/types.ts';
 import { COLOR, sig } from '../../ui/theme.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export interface Afk { reason: string; ts: number; hits: { by: string; text: string; url: string; ts: number }[] }
 const clean = (s: string) => s.replace(/[@`]/g, '').slice(0, 200);
@@ -17,7 +18,7 @@ export const afkSetCard = (u: Who, reason: string, ts: number) => new EmbedBuild
 /** 🌙 Someone pinged an AFK member. */
 export const afkPingCard = (u: Who, a: Afk, now = Date.now()) => new EmbedBuilder().setColor(COLOR.warn).setTitle(`🌙 ${clean(u.name)} is away`)
   .setDescription(`> ${clean(a.reason) || 'AFK'}`).setThumbnail(u.avatar ?? null)
-  .addFields({ name: '⏱️ Away for', value: `\`${away(now - a.ts)}\``, inline: true }, { name: '📨 Mentions waiting', value: `\`${a.hits.length}\``, inline: true })
+  .addFields({ name: `${EM.community.afk} Away for`, value: `\`${away(now - a.ts)}\``, inline: true }, { name: '📨 Mentions waiting', value: `\`${a.hits.length}\``, inline: true })
   .setFooter({ text: sig('AFK · they will see your message when they return') });
 /** ☀️ Back: how long, and who pinged with jump links. */
 export const afkBackCard = (u: Who, a: Afk, now = Date.now()) => {

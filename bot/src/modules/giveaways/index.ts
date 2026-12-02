@@ -29,6 +29,7 @@ import { authorize, staffTier } from '../staff/tiers.ts';
 import { ACCENT_PRESETS, bar } from '../../ui/theme.ts';
 import { fmtDur, levelOf, parseDurationStrict, saveWallet, wallet } from '../util.ts';
 import { COLOR } from '../../ui/theme.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export const MAX_GIVEAWAY_MS = 30 * 86_400_000, MIN_GIVEAWAY_MS = 10_000;
 const DURATION_HELP = 'Use a duration with a unit, e.g. `30m`, `2h`, `1d 12h` or `1w` (10 seconds to 30 days).';
@@ -242,7 +243,7 @@ export function card(g: Gw) {
           ? `-# 🔒 **LIVE · ENTRY CAP REACHED (${count(g)}/${g.maxEntries})**`
           : `-# ✨ **LIVE GIVEAWAY**${g.maxEntries ? ` · ${count(g)}/${g.maxEntries} Spots` : ''}`;
 
-  const title = `${statusTag}\n## ${g.cancelled ? '🚫' : g.ended ? '🏆' : g.paused ? '⏸️' : '🎁'} ${g.prize}${g.cancelled ? ' (Cancelled)' : ''}`;
+  const title = `${statusTag}\n## ${g.cancelled ? '🚫' : g.ended ? '🏆' : g.paused ? '⏸️' : `${EM.community.prize}`} ${g.prize}${g.cancelled ? ' (Cancelled)' : ''}`;
   const headerText = g.description ? `${title}\n> ${g.description.slice(0, 300)}` : title;
 
   if (g.ended || g.cancelled) {
@@ -556,7 +557,7 @@ export async function createAndLaunchGiveaway(
     d,
     guild,
     'members',
-    '🎉 Giveaway Started',
+    `${EM.community.giveaway} Giveaway Started`,
     [
       ['Prize', g.prize],
       ['Host', `<@${g.host}>`],

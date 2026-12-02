@@ -3,6 +3,7 @@ import type { Deps, Handler, Module } from '../core/types.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { card, eph, levelOf, pick, rnd, saveWallet, wallet, type Wallet } from './util.ts';
 import { randomUUID } from 'node:crypto';
+import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
 
 const coin = (n: number) => `🪙 ${n.toLocaleString()}`;
 const need = (w: Wallet, n: number) => (!Number.isInteger(n) || n < 1 ? 'Amount must be a positive whole number.' : w.coins < n ? `You only have ${coin(w.coins)}.` : null);
@@ -37,7 +38,7 @@ export const H: Record<string, Handler> = {
   async rob(c) {
     const v = c.a.user; if (v.bot || v.id === c.actor.id) return 'Pick another human.';
     const me = wallet(c.store, c.guild.id, c.actor.id), t = wallet(c.store, c.guild.id, v.id);
-    if (me.coins < 100) return 'You need at least 🪙 100 to risk a robbery.'; if (t.coins < 100) return 'Not worth it: target has under 🪙 100.';
+    if (me.coins < 100) return `You need at least ${EM.community.economy} 100 to risk a robbery.`; if (t.coins < 100) return `Not worth it: target has under ${EM.community.economy} 100.`;
     const win = Math.random() < 0.4;
     if (win) { const n = Math.min(500, Math.max(1, Math.floor(t.coins * (0.1 + Math.random() * 0.2)))); t.coins -= n; me.coins += n; saveWallet(c.store, c.guild.id, v.id, t); saveWallet(c.store, c.guild.id, c.actor.id, me); return { content: `🥷 You stole ${coin(n)} from ${v}!`, allowedMentions: { parse: [] } }; }
     me.coins -= 50; t.coins += 50; saveWallet(c.store, c.guild.id, v.id, t); saveWallet(c.store, c.guild.id, c.actor.id, me); return { content: `🚔 Caught! You paid ${v} a ${coin(50)} fine.`, allowedMentions: { parse: [] } };
@@ -126,7 +127,7 @@ export const component: Module['component'] = async (i, deps) => {
 };
 
 export interface LevelCfg { min: number; max: number; voice: number; cooldownSec: number; msg: string }
-export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: '🎉 {user} reached **level {level}**!' };
+export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: `${EM.community.giveaway} {user} reached **level {level}**!` };
 export const levelCfg = (s: Deps['store'], gid: string): LevelCfg => ({ ...LEVEL_DEFAULTS, ...(s.get<Partial<LevelCfg>>('cfg:levels', gid) ?? {}) });
 
 /** Add XP; on level-up give every reward role passed on the way and announce it (if a channel is given). */

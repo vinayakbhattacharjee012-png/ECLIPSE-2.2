@@ -6,6 +6,7 @@ import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
 import { staffTier } from '../staff/tiers.ts';
 import { CATEGORY, diff, serialize, summarize, type ChSnap, type Snap } from './snapshot.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 /** dm: owners/extra owners who get every auto-backup file in their DMs (Xenon-style). */
 export interface BackupCfg { hours: number; keep: number; jobId?: string; dm?: string[] }
@@ -108,7 +109,7 @@ export const H: Record<string, Handler> = {
     if (!(await c.confirm(`Restore snapshot #${idOf(c)}? This only CREATES missing items (never deletes/edits).\n${summarize(d)}\nRoles: ${d.missingRoles.slice(0, 8).map((r) => r.name).join(', ') || '—'}\nChannels: ${d.missingChannels.slice(0, 8).map((x) => x.name).join(', ') || '—'}`))) return;
     const r = await restoreMissing(c.guild, s, c.progress); return `✅ Restore finished: **${r.roles}** roles, **${r.channels}** channels created${r.failed ? `, ${r.failed} failed (check my permissions/hierarchy)` : ''}.`;
   },
-  async 'backup.auto'(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.hours = Math.min(720, Math.max(0, Number(c.a.hours))); c.store.set('cfg:backup', c.guild.id, cfg); arm(c, c.guild.id); return cfg.hours ? `⏱️ Auto-backup every **${cfg.hours}h** (keeping ${cfg.keep}).` : '⏱️ Auto-backup turned off.'; },
+  async 'backup.auto'(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.hours = Math.min(720, Math.max(0, Number(c.a.hours))); c.store.set('cfg:backup', c.guild.id, cfg); arm(c, c.guild.id); return cfg.hours ? `⏱️ Auto-backup every **${cfg.hours}h** (keeping ${cfg.keep}).` : `${EM.community.afk} Auto-backup turned off.`; },
   async 'backup.delete'(c) { c.store.del('snap', `${c.guild.id}:${idOf(c)}`); return '🗑️ Deleted.'; },
 };
 

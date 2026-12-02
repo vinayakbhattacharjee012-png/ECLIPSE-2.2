@@ -5,6 +5,7 @@ import type { Deps, Handler, Module } from '../../core/types.ts';
 import { stackedEmbed } from '../../ui/theme.ts';
 import { auditReason, botNeeds, fmtDur, parseDurationStrict, target } from '../util.ts';
 import { fill } from '../autoresponder/index.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export const MAX_TAGS = 100, MAX_ANN = 25, REPEAT: Record<string, number> = { none: 0, daily: 86_400_000, weekly: 604_800_000 };
 export const tagName = (s: unknown) => String(s ?? '').toLowerCase().trim();
@@ -63,11 +64,11 @@ export const H: Record<string, Handler> = {
     const n = c.store.upd<{ n: number }>('annCtr', c.guild.id, () => ({ n: 0 }), (v) => { v.n++; }).n, at = Date.now() + ms;
     const jobId = schedule(c as any, { at, kind: 'announce', module: 'servertools', guildId: c.guild.id, data: { n } });
     c.store.set('announce', `${c.guild.id}:${n}`, { ch: ch.id, text: String(c.a.message).slice(0, 1800), title: c.a.title ? String(c.a.title).slice(0, 200) : undefined, repeat, jobId, at, by: c.actor.id });
-    return { embeds: [stackedEmbed('success', '📣 Announcement Scheduled', 'It will be posted automatically.', [['ID', `#${n}`], ['Channel', `<#${ch.id}>`], ['First post', `<t:${Math.floor(at / 1000)}:F>`], ['Repeats', repeat]])] };
+    return { embeds: [stackedEmbed('success', `${EM.community.announce} Announcement Scheduled`, 'It will be posted automatically.', [['ID', `#${n}`], ['Channel', `<#${ch.id}>`], ['First post', `<t:${Math.floor(at / 1000)}:F>`], ['Repeats', repeat]])] };
   },
   async 'announce.list'(c) {
     const l = c.store.entries<any>('announce', `${c.guild.id}:`).sort((a, b) => a[1].at - b[1].at);
-    return { embeds: [stackedEmbed('brand', '📣 Scheduled Announcements', l.length ? `${l.length} scheduled` : 'None scheduled.', l.slice(0, 20).map(([k, v]): [string, string] => [`#${k.split(':')[1]} · ${v.repeat}`, `<#${v.ch}> <t:${Math.floor(v.at / 1000)}:R>\n${v.text.slice(0, 100)}`]))], flags: eph, allowedMentions: { parse: [] as never[] } };
+    return { embeds: [stackedEmbed('brand', `${EM.community.announce} Scheduled Announcements`, l.length ? `${l.length} scheduled` : 'None scheduled.', l.slice(0, 20).map(([k, v]): [string, string] => [`#${k.split(':')[1]} · ${v.repeat}`, `<#${v.ch}> <t:${Math.floor(v.at / 1000)}:R>\n${v.text.slice(0, 100)}`]))], flags: eph, allowedMentions: { parse: [] as never[] } };
   },
   async 'announce.cancel'(c) {
     const key = `${c.guild.id}:${Number(c.a.id)}`, a = c.store.get<any>('announce', key); if (!a) return 'No announcement with that ID.';
@@ -84,7 +85,7 @@ export const jobs: Module['jobs'] = {
   async announce(j, d) {
     const key = `${j.guildId}:${j.data.n}`, a = d.store.get<any>('announce', key); if (!a) return;
     const ch: any = d.client.guilds.cache.get(j.guildId)?.channels.cache.get(a.ch);
-    if (ch?.isSendable?.()) await ch.send({ embeds: [stackedEmbed('brand', a.title ?? '📣 Announcement', a.text, [])], allowedMentions: { parse: [] } }).catch(() => {});
+    if (ch?.isSendable?.()) await ch.send({ embeds: [stackedEmbed('brand', a.title ?? `${EM.community.announce} Announcement`, a.text, [])], allowedMentions: { parse: [] } }).catch(() => {});
     if (REPEAT[a.repeat]) { a.at += REPEAT[a.repeat]; while (a.at <= Date.now()) a.at += REPEAT[a.repeat]; a.jobId = schedule(d, { at: a.at, kind: 'announce', module: 'servertools', guildId: j.guildId, data: { n: j.data.n } }); d.store.set('announce', key, a); }
     else d.store.del('announce', key);
   },

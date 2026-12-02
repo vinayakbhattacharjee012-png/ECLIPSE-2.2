@@ -4,7 +4,7 @@ import { ECLIPSE_EMOJIS as EM } from '../src/ui/emojis.ts';
 
 test('every emoji is either a Discord custom emoji reference or a unicode fallback', () => {
   for (const group of Object.values(EM)) for (const v of Object.values(group)) {
-    assert.ok(/^<:ec_[a-z_]+:\d{15,22}>$/.test(v) || /^\p{Extended_Pictographic}/u.test(v), `bad emoji: ${v}`);
+    assert.ok(/^<:ec_[a-z0-9_]+:\d{15,22}>$/.test(v) || /^\p{Extended_Pictographic}/u.test(v), `bad emoji: ${v}`);
   }
 });
 

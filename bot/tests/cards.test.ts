@@ -9,7 +9,7 @@ const gw = (x: any = {}) => ({ gid: 'g', ch: 'c', prize: 'Nitro Classic', host: 
 
 test('live giveaway card: stacked details, time bar, footer, within V2 limits', () => {
   const p: any = card(gw()), t = text(p);
-  for (const s of ['## 🎁 Nitro Classic', '🏆 **Winners** · `2`', '⏰ **Ends**', '👑 **Hosted by** · <@h>', '🎟️ **Entries** · `2` · 3 tickets', '50% of the time gone', 'Eclipse Giveaways']) assert.ok(t.includes(s), s);
+  for (const s of ['## <:ec_loot:', '🏆 **Winners** · `2`', '⏰ **Ends**', 'Hosted by** · <@h>', '🎟️ **Entries** · `2` · 3 tickets', '50% of the time gone', 'Eclipse Giveaways']) assert.ok(t.includes(s), s);
   assert.deepEqual(auditV2(p.components).problems, []);
 });
 test('ended giveaway card puts the winners first', () => {

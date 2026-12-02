@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from 'discord.js';
 import { bar, COLOR } from '../../ui/theme.ts';
+import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 /** Interactive Scroll Verification: a private, paged rules reader whose final step only unlocks after every page was opened. */
 export type Flow = 'scroll' | 'emoji' | 'quiz' | 'fast';
@@ -16,7 +17,7 @@ export const DEFAULT_PAGES = [
   '**3. Keep it safe**\nNo NSFW, gore, scams or malicious links. Never share anyone\'s personal information.',
   '**4. Listen to staff**\nFollow staff instructions and open a ticket for problems. Breaking the rules can lead to a warning, mute or ban.',
 ];
-export const EMOJIS = ['🍎', '🚀', '🌙', '🎧', '🔥', '🍀', '💎', '🎈', '⚽', '🎲'];
+export const EMOJIS = ['🍎', '🚀', '🌙', '🎧', '🔥', '🍀', '💎', '🎈', '⚽', `${EM.community.games}`];
 export const STATE_TTL = 15 * 60_000, MAX_PAGES = 10;
 export const pagesOf = (flow: Flow, pages?: string[]) => { const p = pages?.length ? pages : DEFAULT_PAGES; return flow === 'fast' ? [p.join('\n\n').slice(0, 3800)] : p.slice(0, MAX_PAGES); };
 
@@ -32,7 +33,7 @@ const b = (id: string, label: string, style = ButtonStyle.Secondary) => new Butt
 export function scrollPage(flow: Flow, pages: string[], page: number, st: ScrollState, guildName: string, question?: string) {
   const n = pages.length, p = Math.min(Math.max(0, page), n - 1), last = p === n - 1;
   const e = new EmbedBuilder().setColor(COLOR.brand).setTitle(flow === 'fast' ? `📜 ${guildName.slice(0, 200)} · Terms` : `📜 Server Rules · Page ${p + 1}/${n}`).setDescription(pages[p].slice(0, 3800))
-    .addFields({ name: '📖 Progress', value: `${bar(p + 1, n, 10)}${last ? ' · ✅ every page read' : ''}` })
+    .addFields({ name: `${EM.information.spellbook} Progress`, value: `${bar(p + 1, n, 10)}${last ? ' · ✅ every page read' : ''}` })
     .setFooter({ text: last ? 'Eclipse Verification • Final step below' : 'Eclipse Verification • Read every page to unlock verification' });
   if (last && flow === 'emoji') e.addFields({ name: '🔑 Final step', value: `Press the **${st.choices[st.target]}** button below to finish.` });
   if (last && flow === 'quiz') e.addFields({ name: '🧠 Final step', value: `Answer one question: **${(question ?? '').slice(0, 200)}**` });

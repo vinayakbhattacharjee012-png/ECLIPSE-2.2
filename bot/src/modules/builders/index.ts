@@ -110,7 +110,7 @@ export const SPECS: Spec[] = [
       { label: 'Save & post button', emoji: '🚀', style: ButtonStyle.Success, run: async (x) => [await cmd(x, 'suggest', 'setup', { channel: ch(x.g, x.v.channel), anonymous: x.v.anon, reviewer: rl(x.g, x.v.reviewer), post: true })] },
     ] },
 
-  { kind: 'giveaway', root: 'giveaway', title: '🎉 Giveaway Builder', perm: P.ManageGuild, permName: 'Manage Server',
+  { kind: 'giveaway', root: 'giveaway', title: `${EM.community.giveaway} Giveaway Builder`, perm: P.ManageGuild, permName: 'Manage Server',
     load: () => ({ prize: '', description: '', channel: '', ping: '', required: '', duration: '1d', winners: 1 }),
     fields: [
       { t: 'channel', key: 'channel', label: 'Giveaway channel' }, { t: 'role', key: 'ping', label: 'Role to ping', optional: true }, { t: 'role', key: 'required', label: 'Role required to enter', optional: true },
