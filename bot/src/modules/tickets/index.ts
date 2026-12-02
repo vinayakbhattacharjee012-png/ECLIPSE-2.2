@@ -3,7 +3,8 @@ import { audit } from '../../core/audit.ts';
 import { gate, refuse } from '../../core/guard.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
-import { fmtDur } from '../util.ts';
+import { eph, fmtDur } from '../util.ts';
+import { needsReminder, parseQuestions, ratingStats, type Rating } from './config.ts';
 import { FORMATS, MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, formatTranscriptHtml, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType, type TranscriptFormat } from './config.ts';
 
 type Lite = Pick<Deps, 'client' | 'store'>;
@@ -74,6 +75,9 @@ async function closeTicket(d: Lite, guild: Guild, ch: TextChannel, by: string, r
   }
   if (cfg.dmTranscript) await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `Your ticket **#${pad(t.number)}** in **${guild.name}** was closed${reason ? `: ${reason.slice(0, 200)}` : '.'} Transcript attached.`, files: files.map((f) => new AttachmentBuilder(f.attachment as Buffer, { name: f.name ?? 'transcript.txt' })) }).catch(() => {});
   audit(d.store, d.client, { guildId: guild.id, userId: by, feature: 'ticket.close', phase: 'ok', detail: `#${t.number} ${reason}`.slice(0, 200) });
+  const rate = new ActionRowBuilder<ButtonBuilder>().addComponents([1, 2, 3, 4, 5].map((n) => new ButtonBuilder().setCustomId(`tickets:rate:${guild.id}:${t.number}:${n}`).setLabel('★'.repeat(n)).setStyle(n >= 4 ? ButtonStyle.Success : ButtonStyle.Secondary)));
+  d.store.set('ticketRate', `${guild.id}:${t.number}`, { owner: t.owner, claimed: t.claimed, ts: Date.now(), score: 0 });
+  await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `How was your support for ticket **#${pad(t.number)}** in **${guild.name}**? Tap a rating.`, components: [rate] }).catch(() => {});
   d.store.del('ticket', ch.id); await ch.delete(`ticket #${t.number} closed by ${by}`).catch(() => {});
   return logged;
 }
@@ -98,6 +102,7 @@ export const H: Record<string, Handler> = {
     if (a.max_open !== undefined) cfg.maxOpen = Math.min(10, Math.max(1, Math.floor(Number(a.max_open))));
     if (a.close_reason !== undefined) cfg.closeReason = !!a.close_reason;
     if (a.dm_transcript !== undefined) cfg.dmTranscript = !!a.dm_transcript;
+    if (a.remind_hours !== undefined) cfg.remindHours = Number(a.remind_hours) > 0 ? Math.min(168, Math.floor(Number(a.remind_hours))) : undefined;
     if (a.transcript_format) { const f = String(a.transcript_format).toLowerCase() as TranscriptFormat; if (!FORMATS.includes(f)) return `⛔ transcript_format: ${FORMATS.join(' | ')}`; cfg.transcriptFormat = f; }
     if (a.name_pattern) { if (!validPattern(String(a.name_pattern))) return '⛔ Name pattern must be ≤ 40 characters and include `{number}`. Tokens: `{type}` `{number}` `{user}`.'; cfg.namePattern = String(a.name_pattern); }
     saveCfg(c.store, c.guild.id, cfg); return settings(cfg);
@@ -114,7 +119,7 @@ export const H: Record<string, Handler> = {
     if (Object.keys(cfg.types).length >= MAX_TYPES) return `⛔ Limit of ${MAX_TYPES} types reached.`;
     if (a.category && a.category.type !== ChannelType.GuildCategory) return '⛔ `category` must be a Category channel (it is where this type\'s tickets are created).';
     if (a.role && a.role.id === c.guild.id) return '⛔ @everyone cannot be a handler role.';
-    const t: TicketType = { id, label: String(a.label).trim(), emoji: a.emoji ? String(a.emoji).trim() : undefined, description: String(a.description ?? '').trim(), category: a.category?.id, roles: a.role ? [a.role.id] : [], reasons: parseReasons(a.reasons), welcome: a.welcome ? String(a.welcome) : undefined, priority: (a.priority ?? 'normal') as Priority };
+    const t: TicketType = { id, label: String(a.label).trim(), emoji: a.emoji ? String(a.emoji).trim() : undefined, description: String(a.description ?? '').trim(), category: a.category?.id, roles: a.role ? [a.role.id] : [], reasons: parseReasons(a.reasons), welcome: a.welcome ? String(a.welcome) : undefined, questions: a.questions ? parseQuestions(a.questions) : undefined, priority: (a.priority ?? 'normal') as Priority };
     const err = validateType(t); if (err) return `⛔ ${err}`;
     cfg.types[id] = t; saveCfg(c.store, c.guild.id, cfg); return `✅ Added ${typeLine(t)}${t.reasons.length ? ` with ${t.reasons.length} reason(s)` : ''}.`;
   },
@@ -125,11 +130,19 @@ export const H: Record<string, Handler> = {
     if (a.add_role) { if (a.add_role.id === c.guild.id) return '⛔ @everyone cannot be a handler role.'; t.roles = [...new Set([...t.roles, a.add_role.id])].slice(0, 10); }
     if (a.remove_role) t.roles = t.roles.filter((x) => x !== a.remove_role.id);
     if (a.reasons !== undefined) t.reasons = parseReasons(a.reasons); if (a.welcome !== undefined) t.welcome = String(a.welcome) || undefined; if (a.priority) t.priority = a.priority;
+    if (a.questions !== undefined) t.questions = parseQuestions(a.questions).length ? parseQuestions(a.questions) : undefined;
     const err = validateType(t); if (err) return `⛔ ${err}`; cfg.types[t.id] = t; saveCfg(c.store, c.guild.id, cfg); return `✅ Updated ${typeLine(t)}. Re-post the panel to show label changes.`;
   },
   async 'ticket.type-remove'(c) {
     const cfg = cfgOf(c.store, c.guild.id), r = typeOr(cfg, c.a.id); if (!r.ty) return `⛔ ${r.err}`; delete cfg.types[r.ty.id]; saveCfg(c.store, c.guild.id, cfg);
     return `🗑️ Removed \`${r.ty.id}\`. Open tickets stay open; panels that still show it will say the type no longer exists.`;
+  },
+  async 'ticket.stats'(c) {
+    const st = ratingStats(c.store.entries<Rating>('ticketRate', `${c.guild.id}:`).map(([, r]) => r).filter((r) => r.score > 0));
+    const open = c.store.entries<Ticket>('ticket').filter(([, t]) => t.gid === c.guild.id).length;
+    return panel({ dividers: true, title: '🎫 Ticket stats', accent: 0x6366f1, icon: 'shield', ephemeral: true,
+      body: [rows([['Open now', open], ['Ratings', st.n], ['Average rating', st.n ? `${'★'.repeat(Math.round(st.avg))} ${st.avg}/5` : '—']]),
+        st.staff.length ? `**By staff (claimed tickets)**\n${st.staff.slice(0, 10).map((x) => `> <@${x.id}> · ${x.avg}/5 from ${x.n} rating(s)`).join('\n')}` : '> No rated, claimed tickets yet.'] });
   },
   async 'ticket.types'(c) {
     const cfg = cfgOf(c.store, c.guild.id), l = Object.values(cfg.types);
@@ -217,12 +230,21 @@ function openModal(ty: TicketType) {
     : new LabelBuilder().setLabel('Reason').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Short).setMaxLength(100).setRequired(true));
   return new ModalBuilder().setCustomId(`tickets:modal:${ty.id}`).setTitle(`${ty.label} ticket`.slice(0, 45)).addLabelComponents(reason,
     new LabelBuilder().setLabel('Tell us what is going on').setTextInputComponent(new TextInputBuilder().setCustomId('details').setStyle(TextInputStyle.Paragraph).setMaxLength(1000).setRequired(true)),
+    ...(ty.questions ?? []).map((q, k) => new LabelBuilder().setLabel(q).setTextInputComponent(new TextInputBuilder().setCustomId(`q${k}`).setStyle(TextInputStyle.Paragraph).setMaxLength(500).setRequired(true))),
     new LabelBuilder().setLabel('Screenshot (optional, images only)').setFileUploadComponent(new FileUploadBuilder().setCustomId('shot').setFileTypes('image').setMinValues(0).setMaxValues(1).setRequired(false)));
 }
 const closeModal = (required: boolean) => new ModalBuilder().setCustomId('tickets:closem').setTitle('Close ticket').addLabelComponents(
   new LabelBuilder().setLabel(required ? 'Reason for closing' : 'Reason for closing (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setMaxLength(300).setRequired(required)));
 
 export const component: Module['component'] = async (i, d) => {
+  if (i.customId.startsWith('tickets:rate:')) {
+    const [, , gid, num, score] = i.customId.split(':'), k = `${gid}:${num}`, r = d.store.get<Rating>('ticketRate', k);
+    if (!r || r.owner !== i.user.id) return void i.reply(eph('This rating is not available.'));
+    if (r.score) return void i.update({ content: `You already rated this ticket ${'★'.repeat(r.score)}. Thanks!`, components: [] });
+    r.score = Math.min(5, Math.max(1, Number(score))); d.store.set('ticketRate', k, r);
+    audit(d.store, d.client, { guildId: gid, userId: i.user.id, feature: 'ticket.rate', phase: 'ok', detail: `#${num}: ${r.score}/5` });
+    return void i.update({ content: `Thanks! You rated ticket **#${num}** ${'★'.repeat(r.score)}.`, components: [] });
+  }
   const [, kind, arg] = i.customId.split(':'), cfg = cfgOf(d.store, i.guildId);
   if (kind === 'open' || kind === 'pick' || kind === 'modal') {
     const why = gate(d, i, { feature: 'ticket.open', module: 'tickets', ms: kind === 'modal' ? 500 : 2500 }); if (why) return void refuse(i, why);
@@ -232,7 +254,8 @@ export const component: Module['component'] = async (i, d) => {
     if (kind !== 'modal') return void i.showModal(openModal(ty));
     const reason = (ty.reasons.length ? i.fields.getStringSelectValues('reason')[0] : i.fields.getTextInputValue('reason'))?.trim();
     if (!reason || (ty.reasons.length && !ty.reasons.includes(reason))) return void refuse(i, 'Please pick a valid reason.');
-    const details = i.fields.getTextInputValue('details').trim(), file = i.fields.getUploadedFiles('shot', false)?.first(), shot = file?.contentType?.startsWith('image/') ? file.url : undefined;
+    const answers = (ty.questions ?? []).map((q, k) => `**${q}**\n${(() => { try { return i.fields.getTextInputValue(`q${k}`).trim(); } catch { return '—'; } })()}`);
+    const details = [i.fields.getTextInputValue('details').trim(), ...answers].join('\n\n').slice(0, 1800), file = i.fields.getUploadedFiles('shot', false)?.first(), shot = file?.contentType?.startsWith('image/') ? file.url : undefined;
     const cat = ty.category && i.guild.channels.cache.get(ty.category), n = nextNumber(d.store, i.guildId);
     const base = { allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles] };
     const ow: any[] = [{ id: i.guild.id, deny: [P.ViewChannel] }, { id: i.user.id, ...base }, { id: i.client.user.id, allow: [P.ViewChannel, P.SendMessages, P.ManageChannels, P.ManageMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks] },
@@ -259,4 +282,19 @@ export const component: Module['component'] = async (i, d) => {
     if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can close this ticket.');
     await i.reply({ content: '🔒 Closing this ticket…', flags: MessageFlags.Ephemeral }); await closeTicket(d, i.guild, i.channel, i.user.id, i.fields.getTextInputValue('reason').trim());
   }
+};
+
+/** Inactivity reminders: every 15 minutes, ping the opener (and the claimer) in tickets that went quiet. */
+export const hook: Module['hook'] = (d) => {
+  const t = setInterval(async () => {
+    const now = Date.now();
+    for (const [chId, tk] of d.store.entries<Ticket>('ticket')) {
+      const hours = cfgOf(d.store, tk.gid).remindHours; if (!hours) continue;
+      const ch: any = d.client.channels.cache.get(chId); const last = ch?.lastMessageId ?? null; if (!last) continue;
+      const ts = Number((BigInt(last) >> 22n) + 1420070400000n);
+      if (!needsReminder(tk, last, ts, now, hours)) continue;
+      const m = await ch.send({ content: `⏰ This ticket has been quiet for ${hours}h. <@${tk.owner}>${tk.claimed ? ` <@${tk.claimed}>` : ''}, is there anything else? If not, it can be closed.`, allowedMentions: { users: [tk.owner, ...(tk.claimed ? [tk.claimed] : [])] } }).catch(() => null);
+      if (m) d.store.set('ticket', chId, { ...tk, reminded: m.id });
+    }
+  }, 15 * 60_000); t.unref();
 };

@@ -8,9 +8,9 @@ export const PRIORITY_ICON: Record<Priority, string> = { low: '🟢', normal: '�
 export const PRIORITY_COLOR: Record<Priority, number> = { low: 0x10b981, normal: 0x6366f1, high: 0xf59e0b, urgent: 0xef4444 };
 
 /** A ticket type = one button/option on the panel. `category` is WHERE its channels are created; `roles` are who handles it. */
-export interface TicketType { id: string; label: string; emoji?: string; description: string; category?: string; roles: string[]; reasons: string[]; welcome?: string; priority: Priority }
-export interface TicketCfg { types: Record<string, TicketType>; log?: string; transcripts?: string; maxOpen: number; closeReason: boolean; dmTranscript: boolean; namePattern: string; transcriptFormat: TranscriptFormat }
-export interface Ticket { gid: string; owner: string; type: string; number: number; reason: string; details: string; priority: Priority; created: number; claimed?: string; msg?: string; shot?: string }
+export interface TicketType { id: string; label: string; emoji?: string; description: string; category?: string; roles: string[]; reasons: string[]; welcome?: string; priority: Priority; questions?: string[] }
+export interface TicketCfg { types: Record<string, TicketType>; log?: string; transcripts?: string; maxOpen: number; closeReason: boolean; dmTranscript: boolean; namePattern: string; transcriptFormat: TranscriptFormat; remindHours?: number }
+export interface Ticket { gid: string; owner: string; type: string; number: number; reason: string; details: string; priority: Priority; created: number; claimed?: string; msg?: string; shot?: string; reminded?: string }
 
 export const MAX_TYPES = 25, MAX_BUTTON_TYPES = 10;
 export const freshCfg = (): TicketCfg => ({ types: {}, maxOpen: 1, closeReason: false, dmTranscript: true, namePattern: '{type}-{number}', transcriptFormat: 'text' });
@@ -67,3 +67,16 @@ export const PRESETS: Omit<TicketType, 'category' | 'roles'>[] = [
   { id: 'appeal', label: 'Appeal', emoji: '⚖️', description: 'Appeal a ban, mute or warning', reasons: ['Ban appeal', 'Mute appeal', 'Warning appeal'], priority: 'normal' },
   { id: 'partnership', label: 'Partnership', emoji: '🤝', description: 'Partner or collaborate with us', reasons: ['Server partnership', 'Collaboration', 'Sponsorship'], priority: 'low' },
 ];
+
+/** Up to 2 extra form questions ("Q1 | Q2"); the modal already holds reason, details and a screenshot. */
+export const parseQuestions = (v: unknown) => String(v ?? '').split('|').map((q) => q.trim().slice(0, 45)).filter(Boolean).slice(0, 2);
+/** Remind when the last message is older than the limit and we have not reminded since that message. Pure, for tests. */
+export const needsReminder = (t: Pick<Ticket, 'reminded'>, lastId: string | null, lastTs: number, now: number, hours?: number) =>
+  !!hours && !!lastId && t.reminded !== lastId && now - lastTs >= hours * 3_600_000;
+export interface Rating { score: number; owner: string; claimed?: string; ts: number }
+/** Average rating overall and per staff member who claimed the ticket. Pure, for tests. */
+export function ratingStats(list: Rating[]) {
+  const avg = (a: number[]) => (a.length ? Math.round((a.reduce((x, y) => x + y, 0) / a.length) * 10) / 10 : 0), by = new Map<string, number[]>();
+  for (const r of list) if (r.claimed) by.set(r.claimed, [...(by.get(r.claimed) ?? []), r.score]);
+  return { n: list.length, avg: avg(list.map((r) => r.score)), staff: [...by].map(([id, s]) => ({ id, n: s.length, avg: avg(s) })).sort((a, b) => b.n - a.n) };
+}

@@ -58,8 +58,8 @@ d('community', 'info', 'user', 'User information', { o: 'user:u', ctx: { type: '
 d('community', 'info', 'role', 'Role information', { o: 'role:r!' });
 d('community', 'info', 'avatar', 'Show an avatar', { o: 'user:u' });
 d('community', 'poll', 'poll', 'Create a button poll', { cd: 5000, o: 'question:s!,options:s!,minutes:i', ax: axis({ minutes: [5, 15, 30, 60, 180, 720, 1440] }) });
-d('community', 'panel', 'buttons', 'Role panel with buttons', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c' });
-d('community', 'panel', 'select', 'Role panel with a select menu', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c' });
+d('community', 'panel', 'buttons', 'Role panel with buttons', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c,description:s,exclusive:b,max:i,hours:i', ax: axis({ max: range(1, 25), hours: [1, 6, 12, 24, 72, 168, 720] }) });
+d('community', 'panel', 'select', 'Role panel with a select menu', { p: 'ManageRoles', risk: true, o: 'title:s!,roles:s!,channel:c,description:s,exclusive:b,min:i,max:i,hours:i', ax: axis({ min: range(0, 25), max: range(1, 25), hours: [1, 6, 12, 24, 72, 168, 720] }) });
 d('community', 'starboard', 'set', 'Configure the starboard', { p: 'ManageGuild', o: 'channel:c!,threshold:i,emoji:s', ax: axis({ threshold: range(1, 25) }) });
 d('community', 'welcome', 'set', 'Configure welcome/leave/boost cards', { p: 'ManageGuild', o: 'kind:s!,channel:c!,message:s', ax: axis({ kind: ['welcome', 'leave', 'boost'] }) });
 d('community', 'welcome', 'test', 'Preview a card', { p: 'ManageGuild', o: 'kind:s!', ax: axis({ kind: ['welcome', 'leave', 'boost'] }) });
@@ -151,10 +151,10 @@ d('economy', 'embed', 'save', 'Save an embed template', { p: 'ManageMessages', o
 d('economy', 'embed', 'send', 'Send a saved embed template', { p: 'ManageMessages', o: 'name:s!,channel:c' });
 
 // ── tickets / giveaways (Bravers/Astra) ──────────────────────────────────────
-d('tickets', 'ticket', 'setup', 'Log channel, transcripts and ticket rules', { p: 'ManageGuild', risk: true, e: true, o: 'log:c,transcripts:c,max_open:i,close_reason:b,dm_transcript:b,name_pattern:s,transcript_format:s' });
+d('tickets', 'ticket', 'setup', 'Log channel, transcripts and ticket rules', { p: 'ManageGuild', risk: true, e: true, o: 'log:c,transcripts:c,max_open:i,close_reason:b,dm_transcript:b,name_pattern:s,transcript_format:s,remind_hours:i' });
 d('tickets', 'ticket', 'quicksetup', 'Add Support, Report, Appeal and Partnership types', { p: 'ManageGuild', risk: true, o: 'category:c,role:r,log:c' });
-d('tickets', 'ticket', 'type-add', 'Add a ticket type: label, where, reasons, handlers', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s!,category:c,role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s' });
-d('tickets', 'ticket', 'type-edit', 'Edit a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s,category:c,add_role:r,remove_role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s' });
+d('tickets', 'ticket', 'type-add', 'Add a ticket type: label, where, reasons, handlers', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s!,category:c,role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s,questions:s' });
+d('tickets', 'ticket', 'type-edit', 'Edit a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!,label:s,category:c,add_role:r,remove_role:r,emoji:s,description:s,reasons:s,welcome:s,priority:s,questions:s' });
 d('tickets', 'ticket', 'type-remove', 'Remove a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!' });
 d('tickets', 'ticket', 'types', 'List ticket types, categories and reasons', { p: 'ManageGuild', e: true });
 d('tickets', 'ticket', 'panel', 'Post the ticket panel (buttons or select menu)', { p: 'ManageGuild', risk: true, o: 'channel:c,style:s,title:s,description:s,types:s' });
@@ -169,6 +169,7 @@ d('tickets', 'ticket', 'rename', 'Rename this ticket channel', { o: 'name:s!' })
 d('tickets', 'ticket', 'priority', 'Set priority: low, normal, high or urgent', { o: 'level:s!' });
 d('tickets', 'ticket', 'move', 'Move this ticket to another type and category', { o: 'type:s!' });
 d('tickets', 'ticket', 'info', 'Show this ticket details', { e: true });
+d('tickets', 'ticket', 'stats', 'Ticket ratings: average and per staff member', { p: 'ManageMessages', e: true });
 d('tickets', 'ticket', 'list', 'List open tickets', { p: 'ManageMessages', e: true, o: 'type:s,user:u' });
 
 // ── admin utilities / invites ───────────────────────────────────────────────
@@ -277,6 +278,13 @@ d('appeals', 'appeal', 'submit', 'Appeal a punishment', { o: 'type:s!', ax: axis
 d('appeals', 'appeal', 'file', 'File an appeal on behalf of a user (e.g. banned)', { p: 'ModerateMembers', g: 2, risk: true, o: 'user:u!,type:s!,reason:s!', ax: axis({ type: ['ban', 'timeout', 'warn', 'jail'] }) });
 d('appeals', 'appeal', 'list', 'List recent appeals', { p: 'ModerateMembers', g: 2, e: true });
 d('appeals', 'appeal', 'status', 'Check your latest appeal', { e: true });
+d('suggestions', 'suggest', 'setup', 'Choose the suggestions channel and post the button', { p: 'ManageGuild', o: 'channel:c!,anonymous:b,reviewer:r,post:b' });
+d('suggestions', 'suggest', 'submit', 'Post a suggestion for everyone to vote on', { cd: 30000, o: 'idea:s!,anonymous:b' });
+d('suggestions', 'suggest', 'approve', 'Approve a suggestion', { o: 'id:i!,reason:s' });
+d('suggestions', 'suggest', 'deny', 'Deny a suggestion', { o: 'id:i!,reason:s' });
+d('suggestions', 'suggest', 'consider', 'Mark a suggestion as under consideration', { o: 'id:i!,reason:s' });
+d('onboarding', 'onboard', 'setup', 'Post rules with an Accept button, starter roles and interest picker', { p: 'ManageRoles', risk: true, o: 'channel:c!,template:s,rules:s,starter_roles:s,interests:s', ax: axis({ template: ['community', 'gaming', 'study', 'creative'] }) });
+d('onboarding', 'onboard', 'status', 'Show onboarding settings and how many accepted', { p: 'ManageGuild', e: true });
 d('manage', 'manage', 'panel', 'Quick moderation panel: timeout, warn, kick, ban, roles', { g: 3, e: true });
 d('access', 'access', 'panel', 'Command access panel: choose who may use each command group', { t: 0, e: true });
 d('moderation', 'role', 'add', 'Add a role to a member', { g: 2, p: 'ManageRoles', risk: true, o: 'user:u!,role:r!,reason:s' });

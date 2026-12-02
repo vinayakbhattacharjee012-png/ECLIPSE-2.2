@@ -17,6 +17,8 @@ export const ROOT_DESC: Record<string, string> = {
   appeal: 'Appeal bans, timeouts, warns and jail',
   access: 'Give roles or people exclusive command power',
   manage: 'Quick moderation panel with buttons',
+  suggest: 'Suggestions with voting and staff review',
+  onboard: 'Rules acceptance, starter roles and interests',
   role: 'Add, remove or toggle roles on members',
   clear: 'Bulk-delete messages by user, bots, links and more',
   temprole: 'Give a role that is removed automatically later',

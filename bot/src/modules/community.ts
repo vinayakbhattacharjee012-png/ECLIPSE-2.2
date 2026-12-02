@@ -70,15 +70,33 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
 }
 
+export interface RolePanel { gid: string; roles: string[]; exclusive?: boolean; max?: number; hours?: number }
+/** What a button click on a role panel should do. Pure, exported for tests. */
+export function buttonPlan(p: RolePanel, held: Set<string>, roleId: string): { add?: string; remove: string[] } | { error: string } {
+  if (held.has(roleId)) return { remove: [roleId] };
+  const mine = p.roles.filter((r) => held.has(r));
+  if (p.exclusive) return { add: roleId, remove: mine };
+  if (p.max && mine.length >= p.max) return { error: `You can hold at most ${p.max} role(s) from this panel. Remove one first.` };
+  return { add: roleId, remove: [] };
+}
+const expireLater = (d: any, gid: string, uid: string, roleIds: string[], hours?: number) => {
+  if (hours) for (const role of roleIds) schedule(d, { at: Date.now() + hours * 3_600_000, kind: 'rpexpire', module: 'community', guildId: gid, data: { uid, role } });
+};
+
 async function panel(c: Parameters<Handler>[0], select: boolean) {
   const ids = roleIds(String(c.a.roles)); if (!ids.length) return 'Mention the roles to include, e.g. `@Red @Blue`.';
   const roles = ids.map((id) => c.guild.roles.cache.get(id)).filter((r) => !!r);
   for (const r of roles) { const e = checkRole(c.guild, c.actor, r!) ?? (isDangerous(r!) ? `${r!.name} has dangerous permissions; refusing to put it on a self-service panel.` : null); if (e) return `⛔ ${r!.name}: ${e}`; }
+  const exclusive = !!c.a.exclusive, max = c.a.max ? Math.min(roles.length, Math.max(1, Number(c.a.max))) : undefined, hours = c.a.hours ? Math.min(8760, Math.max(1, Number(c.a.hours))) : undefined;
+  const min = Math.min(exclusive ? 1 : max ?? roles.length, Math.max(0, Number(c.a.min ?? 0)));
   const ch: any = c.a.channel ?? c.channel;
   const comp = select
-    ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId('community:rps').setPlaceholder('Pick roles').setMinValues(0).setMaxValues(roles.length).addOptions(roles.map((r) => ({ label: r!.name.slice(0, 100), value: r!.id }))))]
+    ? [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId('community:rps').setPlaceholder(exclusive ? 'Pick one role' : 'Pick roles').setMinValues(min).setMaxValues(exclusive ? 1 : max ?? roles.length).addOptions(roles.map((r) => ({ label: r!.name.slice(0, 100), value: r!.id }))))]
     : Array.from({ length: Math.ceil(Math.min(roles.length, 25) / 5) }, (_, k) => new ActionRowBuilder<ButtonBuilder>().addComponents(roles.slice(k * 5, k * 5 + 5).map((r) => new ButtonBuilder().setCustomId(`community:rp:${r!.id}`).setLabel(r!.name.slice(0, 70)).setStyle(ButtonStyle.Secondary))));
-  await ch.send({ embeds: [card(String(c.a.title).slice(0, 200), 'Pick a role below to toggle it.')], components: comp });
+  const rules = [exclusive ? 'Pick **one**; choosing another swaps it.' : max ? `Pick up to **${max}**.` : 'Pick a role below to toggle it.', min && select ? `At least **${min}** required.` : '', hours ? `Roles expire after **${hours}h**.` : ''].filter(Boolean).join(' ');
+  const desc = `${c.a.description ? `${String(c.a.description).slice(0, 1000)}\n\n` : ''}${rules}`;
+  const msg = await ch.send({ embeds: [card(String(c.a.title).slice(0, 200), desc)], components: comp });
+  c.store.set('rpanel', msg.id, { gid: c.guild.id, roles: roles.map((r) => r!.id), exclusive: exclusive || undefined, max, hours } satisfies RolePanel);
   return eph('✅ Panel posted.');
 }
 
@@ -99,10 +117,17 @@ export const component: Module['component'] = async (i, deps) => {
     if (!i.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) return void i.reply(eph('⛔ Only moderators can view warnings.'));
     return void i.reply(renderWarningsPanel(deps.store, i.guild, u, true));
   }
-  if (kind === 'rp') return void i.reply(eph(await toggle(i, arg)));
+  if (kind === 'rp') {
+    const p = deps.store.get<RolePanel>('rpanel', i.message.id); if (!p) return void i.reply(eph(await toggle(i, arg))); // panels made before panel rules existed
+    const plan = buttonPlan(p, new Set<string>(i.member.roles.cache.keys()), arg); if ('error' in plan) return void i.reply(eph(plan.error));
+    const out: string[] = []; for (const id of plan.remove) out.push(await toggle(i, id, false));
+    if (plan.add) { const r = await toggle(i, plan.add, true); out.push(r); if (r.startsWith('✅')) expireLater(deps, i.guildId, i.user.id, [plan.add], p.hours); }
+    return void i.reply(eph(out.join('\n') || 'No change.'));
+  }
   if (kind === 'rps') {
-    const opts: string[] = i.component.options.map((o: any) => o.value);
+    const opts: string[] = i.component.options.map((o: any) => o.value), p = deps.store.get<RolePanel>('rpanel', i.message.id), had = new Set<string>(i.member.roles.cache.keys());
     const out: string[] = []; for (const id of opts) out.push(await toggle(i, id, i.values.includes(id)));
+    expireLater(deps, i.guildId, i.user.id, i.values.filter((id: string) => !had.has(id)), p?.hours);
     return void i.reply(eph(out.join('\n') || 'No change.'));
   }
   if (kind === 'poll') {
@@ -114,6 +139,10 @@ export const component: Module['component'] = async (i, deps) => {
 };
 
 export const jobs: Module['jobs'] = {
+  async rpexpire(j, d) {
+    const g = d.client.guilds.cache.get(j.guildId), m = await g?.members.fetch(j.data.uid).catch(() => null);
+    if (m?.roles.cache.has(j.data.role)) await m.roles.remove(j.data.role, 'self-role expired').catch(() => {});
+  },
   async pollend(j, d) {
     const p = d.store.get<any>('poll', j.data.id); const ch: any = d.client.channels.cache.get(j.data.ch); if (!p || !ch) return;
     const msg = await ch.messages.fetch(j.data.id).catch(() => null); if (!msg) return;

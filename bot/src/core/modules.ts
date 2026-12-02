@@ -33,6 +33,8 @@ const L: Record<string, () => Promise<Module>> = {
   appeals: () => import('../modules/appeals/index.ts'),
   access: () => import('../modules/access/index.ts'),
   manage: () => import('../modules/manage/index.ts'),
+  suggestions: () => import('../modules/suggestions/index.ts'),
+  onboarding: () => import('../modules/onboarding/index.ts'),
   servertools: () => import('../modules/servertools/index.ts'),
   autoresponder: () => import('../modules/autoresponder/index.ts'),
   sticky: () => import('../modules/sticky/index.ts'),
@@ -45,7 +47,7 @@ const cache: Record<string, Module> = {};
 
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
-export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder'];
+export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets'];
 
 export const loadModule = async (name: string): Promise<Module> => {
   if (cache[name]) return cache[name];
