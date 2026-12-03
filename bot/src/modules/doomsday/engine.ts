@@ -80,10 +80,10 @@ export function policyPaths(flat: Flat): string[] {
     || (k.startsWith('security.limits.') && k.endsWith('.limit')) || (k.startsWith('automod.rules.') && k.endsWith('.on')));
 }
 
-/** The settings each level wants, computed from the baseline captured before the first escalation. NORMAL is the baseline itself. */
+/** The settings each level wants, computed from the baseline captured before the first escalation. NORMAL and ALERT are the baseline itself. */
 export function desiredFor(level: Level, base: Flat): Flat {
   const out: Flat = { ...base }, scale = (v: unknown, f: number, min: number) => Math.max(min, Math.floor(Number(v) * f));
-  if (level === 0) return out;
+  if (level <= 1) return out; // NORMAL and ALERT keep the baseline; ALERT only raises monitoring
   for (const k of Object.keys(base)) {
     if (k.startsWith('security.limits.') && k.endsWith('.limit')) out[k] = scale(base[k], level === 3 ? 0.34 : 0.5, 1);
   }

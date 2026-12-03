@@ -12,10 +12,11 @@ import type { Appeal } from '../appeals/index.ts';
 import { armedBar, armedCount, toggleRows, toggleStates, TOGGLES } from './controlcenter.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 import { COLOR } from '../../ui/theme.ts';
+import { doomsdayView } from '../doomsday/index.ts';
 
-export const TABS = { overview: 'Control Center', antinuke: 'Anti-Nuke', antiraid: 'Anti-Raid', staff: 'Trust & Staff', verification: 'Verification', automod: 'Auto-Mod', appeals: 'Appeals', backups: 'Backups', giveaways: 'Giveaways' } as const;
+export const TABS = { overview: 'Control Center', antinuke: 'Anti-Nuke', antiraid: 'Anti-Raid', staff: 'Trust & Staff', verification: 'Verification', automod: 'Auto-Mod', appeals: 'Appeals', backups: 'Backups', giveaways: 'Giveaways', doomsday: 'Doomsday' } as const;
 export type Tab = keyof typeof TABS;
-const TAB_EMOJI: Record<Tab, string> = { overview: '🎛️', antinuke: '☢️', antiraid: '🌊', staff: '👑', verification: '✅', automod: '🤖', appeals: '⚖️', backups: '💾', giveaways: '🎉' };
+const TAB_EMOJI: Record<Tab, string> = { overview: '🎛️', antinuke: '☢️', antiraid: '🌊', staff: '👑', verification: '✅', automod: '🤖', appeals: '⚖️', backups: '💾', giveaways: '🎉', doomsday: '🚨' };
 export const isTab = (t: string): t is Tab => t in TABS;
 const btn = (id: string, l: string, s = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(l).setStyle(s);
 const mention = (a: string[], p = '@') => (a.length ? a.slice(0, 6).map((x) => `<${p}${x}>`).join(' ') + (a.length > 6 ? ` +${a.length - 6}` : '') : '—');
@@ -28,7 +29,9 @@ export function render(tab: Tab, d: Pick<Deps, 'store'>, g: Guild, tier: Tier, n
   const badge = locked ? STATUS.lock : (tab === 'antiraid' ? r.on : s.on) ? STATUS.on : STATUS.off;
   const am = amCfg(d.store, g.id), amOn = Object.entries(am.rules).filter(([, x]) => x.on), vs = d.store.get<Record<string, number>>('vstat', g.id) ?? { pass: 0, fail: 0, kicked: 0 }, waiting = d.store.entries('vjoin', `${g.id}:`).length;
   const aps = d.store.entries<Appeal>('appeals', `${g.id}:`).map(([, x]) => x), openAps = aps.filter((x) => x.status === 'open'), last = s.incidents[s.incidents.length - 1];
+  const dv = tab === 'doomsday' ? doomsdayView(d.store, g, now) : null;
   const body: Record<Tab, string[]> = {
+    doomsday: dv?.body ?? [],
     automod: [rows([['Rules on', `${amOn.length}/${Object.keys(am.rules).length}`], ['Timeout', `${am.timeoutMin} min`], ['Notices', am.notify ? 'on' : 'off'], ['Escalation', `timeout ${am.esc.timeout} · kick ${am.esc.kick} · ban ${am.esc.ban}`], ['Exempt', `${am.exemptChannels.length} channels · ${am.exemptRoles.length} roles`], ['Allowed domains', am.allow.slice(0, 5).join(', ') || '—'], ['Blocked words', String(am.words.length)]]),
       Object.entries(am.rules).map(([k, x]) => `> ${x.on ? '🟢' : '⚫'} **${k}** — limit ${x.limit} → ${x.action}`).join('\n'), 'Edit with `/automod rule`, `/automod config` and `/automod exempt`.'],
     appeals: [rows([['Open', String(openAps.length)], ['Approved', String(aps.filter((x) => x.status === 'approved').length)], ['Denied', String(aps.filter((x) => x.status === 'denied').length)], ['Review channel', d.store.get<any>('cfg:appeals', g.id)?.channel ? `<#${d.store.get<any>('cfg:appeals', g.id).channel}>` : '—']]),
@@ -46,11 +49,12 @@ export function render(tab: Tab, d: Pick<Deps, 'store'>, g: Guild, tier: Tier, n
     backups: [rows([['Auto-backup', b.hours ? `every ${b.hours}h` : 'off'], ['Snapshots', `${snaps.length}/${b.keep}`], ['Latest', snaps[0] ? `<t:${Math.floor(snaps[0].snap.ts / 1000)}:R>` : 'none yet'], ['Sent to DMs', b.dm?.length ? b.dm.map((x) => `<@${x}>`).join(' ') : 'nobody']]), snaps.slice(0, 5).map((x) => `> **#${x.id}** <t:${Math.floor(x.snap.ts / 1000)}:R> — ${x.snap.roles.length} roles · ${x.snap.channels.length} channels`).join('\n') || '> No snapshots yet.'],
     giveaways: [`**${gws.length}** active · **${d.store.entries<Gw>('giveaway').filter(([, x]) => x.gid === g.id && x.ended).length}** finished`, gws.slice(0, 6).map((x) => `> 🎉 **${x.prize.slice(0, 60)}** — ${Object.keys(x.entries).length} entries · ends <t:${Math.floor(x.end / 1000)}:R>`).join('\n') || '> No active giveaways. Use `/giveaway start`.'],
   };
-  const quick: ButtonBuilder[] = tab === 'antinuke' ? [btn(`security:tg:nuke:${tab}`, s.on ? '🛡️ Aegis: ON' : '🛡️ Aegis: OFF', s.on ? ButtonStyle.Success : ButtonStyle.Secondary), btn(`security:cfg:nuke:${tab}`, 'Thresholds & Punishment'), btn(`security:tg:restore:${tab}`, s.autoRestore ? 'Auto-restore: ON' : 'Auto-restore: OFF'), btn(`security:tg:beast:${tab}`, s.beast ? '🦁 Beast Mode: ON' : '🦁 Beast Mode: OFF', s.beast ? ButtonStyle.Danger : ButtonStyle.Secondary), btn(`security:tg:recovery:${tab}`, s.recovery ? '♻️ Recovery: ON' : '♻️ Recovery: OFF', s.recovery ? ButtonStyle.Success : ButtonStyle.Secondary)]
+  const quick: ButtonBuilder[] = dv ? dv.quick : tab === 'antinuke' ? [btn(`security:tg:nuke:${tab}`, s.on ? '🛡️ Aegis: ON' : '🛡️ Aegis: OFF', s.on ? ButtonStyle.Success : ButtonStyle.Secondary), btn(`security:cfg:nuke:${tab}`, 'Thresholds & Punishment'), btn(`security:tg:restore:${tab}`, s.autoRestore ? 'Auto-restore: ON' : 'Auto-restore: OFF'), btn(`security:tg:beast:${tab}`, s.beast ? '🦁 Beast Mode: ON' : '🦁 Beast Mode: OFF', s.beast ? ButtonStyle.Danger : ButtonStyle.Secondary), btn(`security:tg:recovery:${tab}`, s.recovery ? '♻️ Recovery: ON' : '♻️ Recovery: OFF', s.recovery ? ButtonStyle.Success : ButtonStyle.Secondary)]
     : tab === 'antiraid' ? [btn(`security:tg:raid:${tab}`, r.on ? 'Disable Anti-Raid' : 'Enable Anti-Raid', r.on ? ButtonStyle.Danger : ButtonStyle.Success), btn(`security:cfg:raid:${tab}`, 'Configure Shield')]
     : tab === 'backups' ? [btn(`security:bk:now:${tab}`, '💾 Back up now', ButtonStyle.Success), btn(`security:bk:export:${tab}`, '📥 Export file', ButtonStyle.Primary), btn(`security:bk:auto:${tab}`, b.hours ? '⏱️ Auto-backup: OFF' : '⏱️ Auto-backup: every 24h'), btn(`security:bk:dm:${tab}`, '📬 DM me backups')] : [];
   const select = new StringSelectMenuBuilder().setCustomId('security:tab').setPlaceholder('Category').addOptions(Object.entries(TABS).map(([value, label]) => ({ label, value, emoji: TAB_EMOJI[value as Tab], default: value === tab })));
   const controls = [new ActionRowBuilder<any>().addComponents(select), ...(tab === 'overview' ? toggleRows(states, tab) : []), ...(quick.length ? [new ActionRowBuilder<any>().addComponents(quick)] : []),
-    new ActionRowBuilder<any>().addComponents(btn(`security:panic:${tab}`, 'Panic Lockdown', ButtonStyle.Danger), btn(`security:recover:${tab}`, 'Recover / Unlock', ButtonStyle.Success), btn(`security:refresh:${tab}`, 'Refresh'))];
+    new ActionRowBuilder<any>().addComponents(...(dv ? [] : [btn(`security:panic:${tab}`, 'Panic Lockdown', ButtonStyle.Danger), btn(`security:recover:${tab}`, 'Recover / Unlock', ButtonStyle.Success)]), btn(`security:refresh:${tab}`, 'Refresh'))];
+  if (dv) return panel({ title: dv.title, badge: dv.badge, dividers: true, accent: dv.accent, icon: 'shield', body: dv.body, controls, footer: `${EM.system.eclipse} Powered by ECLIPSE · Your rank: ${TIER_NAMES[tier]}`, ephemeral: true });
   return panel({ title: tab === 'antinuke' ? `${EM.security.shield} Aegis · Anti-Nuke` : `Eclipse · ${TABS[tab]}`, ...(tab === 'antinuke' ? { dividers: true, badge: s.on ? STATUS.on : STATUS.off } : { badge }), accent: locked ? 0xef4444 : COLOR.brand, icon: tab === 'antiraid' || tab === 'antinuke' ? 'radar' : 'shield', body: body[tab], controls, footer: tab === 'antinuke' ? `🌒 Eclipse · Aegis · rank ${TIER_NAMES[tier]}` : `Your rank: ${TIER_NAMES[tier]}`, ephemeral: true });
 }

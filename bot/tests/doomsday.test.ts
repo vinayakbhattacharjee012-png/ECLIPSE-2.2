@@ -55,7 +55,7 @@ test('policy: DEFCON tightens, DOOMSDAY tightens more, NORMAL is the baseline', 
 
 test('policy never touches trusted users, roles or incident history', () => {
   const flat: Flat = { ...base, 'security.trusted': 'x', 'security.incidents': 'y', 'security.lock': 'z', 'antiraid.patterns': 'p' };
-  assert.deepEqual(policyPaths(flat).sort(), Object.keys(base).filter((k) => k !== 'antiraid.joins' || true).sort().filter((k) => policyPaths(base).includes(k)));
+  assert.deepEqual(policyPaths(flat).sort(), policyPaths(base).sort(), 'extra settings are never policy paths');
   for (const k of policyPaths(flat)) assert.ok(!/trusted|incidents|lock|patterns/.test(k), k);
 });
 

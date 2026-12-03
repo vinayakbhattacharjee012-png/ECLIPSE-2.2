@@ -1,19 +1,19 @@
 // DOOMSDAY MODE: the Discord side. It reads Discord events, scores threats (engine.ts), and applies changes through the existing
 // Anti-Nuke, Anti-Raid, AutoMod and lockdown modules. Nothing here deletes channels, roles, messages or members.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, MessageFlags, ModalBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
 import { randomUUID } from 'node:crypto';
 import { audit, resolveLogChannelId } from '../../core/audit.ts';
 import { isDangerous } from '../../core/hierarchy.ts';
-import type { Deps, Handler, Module } from '../../core/types.ts';
-import { panel } from '../../ui/componentsV2.ts';
-import { COLOR } from '../../ui/theme.ts';
+import type { Deps, Handler, Module, Reply } from '../../core/types.ts';
+import { panel, rows } from '../../ui/componentsV2.ts';
+import { bar, COLOR } from '../../ui/theme.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 import { cfgOf as amCfg } from '../automod.ts';
-import { gcfg, setGcfg, eph } from '../util.ts';
-import { cfgOf as secCfg, saveSec, type SecCfg } from '../security/engine.ts';
+import { setGcfg, eph } from '../util.ts';
+import { GUARDS, cfgOf as secCfg, saveSec, type SecCfg } from '../security/engine.ts';
 import { raidCfg, saveRaid, type RaidCfg } from '../security/raid.ts';
 import { lockdown, recover } from '../security/lockdown.ts';
-import { AUTOMOD_RULES, DUP_MS, THRESHOLD, decide, desiredFor, levelFor, levelName, levelOf, planApply, planRestore, policyPaths, recordSignal, score, type Applied, type Flat, type Level, type Signal, type SignalEvent } from './engine.ts';
+import { AUTOMOD_RULES, DUP_MS, LEVELS, THRESHOLD, decide, desiredFor, levelName, levelOf, planApply, planRestore, recordSignal, score, type Applied, type Flat, type Level, type Signal, type SignalEvent } from './engine.ts';
 
 interface LogRec { ts: number; kind: string; detail: string; by?: string }
 interface Pending { nonce: string; kind: 'activate' | 'deactivate'; level: Level; reason: string; by: string; exp: number }
@@ -28,7 +28,7 @@ const save = (s: Deps['store'], gid: string, st: DState) => s.set('doomsday', gi
 const LOG_MAX = 200, CONFIRM_MS = 60_000;
 
 // ── settings as flat paths ───────────────────────────────────────────────────
-function currentFlat(store: Deps['store'], gid: string): Flat {
+export function currentFlat(store: Deps['store'], gid: string): Flat {
   const sec = secCfg(store, gid), raid = raidCfg(store, gid), am = amCfg(store, gid), out: Flat = {};
   out['security.on'] = !!sec.on; out['security.autoLock'] = !!sec.autoLock; out['security.recovery'] = !!sec.recovery;
   for (const [g, v] of Object.entries(sec.limits ?? {})) out[`security.limits.${g}.limit`] = v.limit;
@@ -90,8 +90,9 @@ export async function transition(d: Pick<Deps, 'client' | 'store'>, g: Guild, to
   }
   const rec = (kind: string, detail: string) => { st.log.push({ ts: now, kind, detail: detail.slice(0, 300), by }); if (st.log.length > LOG_MAX) st.log.splice(0, st.log.length - LOG_MAX); };
   rec('transition', `${levelName(from as Level)} → ${levelName(to)} (${source}): ${reason}`);
-  if (Object.keys(p.set).length) rec('applied', Object.keys(p.set).join(', '));
-  if (p.kept.length) rec('kept', `administrator changes kept: ${p.kept.join(', ')}`);
+  const named = (ks: string[]) => `${ks.slice(0, 5).map(labelOf).join(', ')}${ks.length > 5 ? ` +${ks.length - 5} more` : ''}`;
+  if (Object.keys(p.set).length) rec('applied', `${Object.keys(p.set).length} setting(s): ${named(Object.keys(p.set))}`);
+  if (p.kept.length) rec('kept', `administrator changes kept: ${named(p.kept)}`);
   if (error) rec('failed', error);
   st.level = to; st.source = source; st.since = to === from ? st.since : now; st.reason = reason; st.by = by;
   if (to === 0 && !Object.keys(st.applied).length) st.base = null; else st.base = base;
@@ -142,91 +143,164 @@ export const hook: Module['hook'] = (d) => {
   d.client.on('guildUpdate', (o, n) => { if (n.verificationLevel < o.verificationLevel) void signal(d, n, 'important_setting', `verify:${bucket()}`).catch(() => {}); });
 };
 
+// ── labels ──────────────────────────────────────────────────────────────────
+/** Plain-English name for a setting path, for cards and recovery previews. */
+export function labelOf(path: string): string {
+  const part = path.split('.')[2];
+  if (path === 'security.on') return 'Anti-Nuke';
+  if (path === 'security.autoLock') return 'Anti-Nuke auto-lock';
+  if (path === 'security.recovery') return 'Instant recovery';
+  if (path.startsWith('security.limits.')) return `Anti-Nuke limit · ${GUARDS[part]?.label ?? part}`;
+  if (path === 'antiraid.on') return 'Anti-Raid';
+  if (path === 'antiraid.joins') return 'Anti-Raid join limit';
+  if (path === 'antiraid.autoLock') return 'Anti-Raid auto-lock';
+  if (path.startsWith('automod.rules.')) return `AutoMod · ${part}`;
+  return path;
+}
+const fmt = (v: unknown) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
+const SIG_LABEL = (s: Signal) => ({ role_perm: 'Dangerous role permission changes', channel_change: 'Channel change burst', join_burst: 'Join burst', webhook: 'Webhook created or changed', mod_burst: 'Moderation burst', config_burst: 'Rapid setting changes', failed_admin: 'Repeated denied admin actions', important_setting: 'Important setting weakened' } as Record<Signal, string>)[s];
+const restrictionLines = (applied: Record<string, Applied>, max = 10) => {
+  const keys = Object.keys(applied);
+  if (!keys.length) return '> None. Your normal settings are in place.';
+  return keys.slice(0, max).map((k) => `> ${labelOf(k)} · ${fmt(applied[k].before)} → **${fmt(applied[k].after)}**`).join('\n') + (keys.length > max ? `\n> +${keys.length - max} more` : '');
+};
+
+// ── the Doomsday tab of /dashboard ───────────────────────────────────────────
+const DOT = ['🟢', '🟡', '🟠', '🔴'];
+/** Everything the /dashboard Doomsday tab shows. Pure: reads the store only. Its buttons start the same confirmations as /doomsday. */
+export function doomsdayView(store: Deps['store'], g: Guild, now = Date.now()) {
+  const st = stateOf(store, g.id), lvl = st.level as Level, s = score(st.events, now);
+  const sec = secCfg(store, g.id), raid = raidCfg(store, g.id), am = amCfg(store, g.id), keys = Object.keys(st.applied);
+  const ladder = LEVELS.map((n, i) => (i === lvl ? `${DOT[i]} **${n}**` : `⚫ ${n}`)).join('  ·  ');
+  const lastEsc = [...st.log].reverse().find((r) => r.kind === 'transition');
+  const plan = keys.length ? planRestore(currentFlat(store, g.id), st.applied) : null;
+  const recent = st.log.slice(-5).reverse().map((r) => `> <t:${Math.floor(r.ts / 1000)}:R> **${r.kind}** · ${r.detail.slice(0, 110)}`).join('\n') || '> No events yet.';
+  const signals = s.parts.length ? s.parts.map((p) => `${SIG_LABEL(p.signal)} ×${p.count}`).join(' · ') : 'No threat signals in the last 2 minutes';
+  const rulesOn = Object.values(am.rules).filter((r) => r.on).length;
+  const body = [
+    `**Level**\n${ladder}`,
+    `**Threat** · \`${bar(s.total, 100, 10, `${s.total}/100`)}\`\n-# ${signals}\n-# ALERT ${THRESHOLD.alert} · DEFCON ${THRESHOLD.defcon} · DOOMSDAY ${THRESHOLD.doomsday}`,
+    rows([['Engine', lvl === 0 ? 'watching' : 'active'], ['Set by', st.since ? (st.source === 'auto' ? 'automatic rules' : `<@${st.by}>`) : '—'], ['Since', st.since ? `<t:${Math.floor(st.since / 1000)}:R>` : '—'],
+      ['Last escalation', lastEsc ? `${lastEsc.detail.slice(0, 110)} · <t:${Math.floor(lastEsc.ts / 1000)}:R>` : '—']]),
+    `**Protection modules**\n${rows([['Anti-Nuke', sec.on ? 'on' : 'off'], ['Anti-Raid', raid.on ? `on · ${raid.joins} joins / ${raid.windowSec}s` : 'off'], ['AutoMod rules', `${rulesOn}/${Object.keys(am.rules).length} on`],
+      ['Channels', st.locked ? 'locked by DOOMSDAY' : sec.lock ? 'locked by a manual lockdown' : 'open']])}`,
+    `**Active restrictions**\n${restrictionLines(st.applied)}`,
+    ...(plan || st.locked ? [`**Recovery**\n> Restores ${plan?.restore.length ?? 0} setting(s)${plan?.kept.length ? ` · keeps ${plan.kept.length} an admin changed since` : ''}${st.locked ? ' · unlocks channels' : ''}`] : []),
+    `**Recent events**\n${recent}`,
+    '-# Automatic escalation stops at DEFCON. DOOMSDAY must be typed to confirm. Only the owner and trusted operators can change the level.',
+  ];
+  const b = (lv: Level, label: string, style: ButtonStyle, off: boolean) => new ButtonBuilder().setCustomId(`doomsday:ask:${lv}`).setLabel(label).setStyle(style).setDisabled(off);
+  const quick = [b(1, 'ALERT', ButtonStyle.Secondary, lvl === 1), b(2, 'DEFCON', ButtonStyle.Primary, lvl === 2), b(3, 'DOOMSDAY', ButtonStyle.Danger, lvl === 3), b(0, 'Recover', ButtonStyle.Success, lvl === 0 && !keys.length && !st.locked)];
+  return { title: `${EM.security.skullSword} DOOMSDAY MODE`, badge: `-# ${levelName(lvl)} · threat ${s.total}/100 · engine ${lvl === 0 ? 'watching' : 'active'}`, accent: lvl === 3 ? COLOR.danger : lvl >= 1 ? COLOR.warn : COLOR.brand, body, quick };
+}
+
 // ── commands and confirmations ──────────────────────────────────────────────
-const levelOptions = ['NORMAL', 'ALERT', 'DEFCON', 'DOOMSDAY'];
-function statusCard(st: DState, g: Guild, prefix = '') {
+function statusCard(st: DState) {
   const s = score(st.events, Date.now()), signals = s.parts.length ? s.parts.map((p) => `> ${SIG_LABEL(p.signal)} · ${p.count}`).join('\n') : '> No threat signals in the last 2 minutes.';
   const recent = st.log.slice(-5).reverse().map((r) => `> <t:${Math.floor(r.ts / 1000)}:R> ${r.kind}: ${r.detail}`).join('\n') || '> No activity yet.';
-  const restrictions = Object.keys(st.applied).length ? Object.keys(st.applied).map((k) => `> ${k}`).join('\n') : '> None. Server settings are normal.';
-  return panel({ title: `${EM.security.shield} DOOMSDAY MODE`, badge: `**${levelName(st.level as Level)}** · threat ${s.total}/100 · ${st.locked ? 'channels locked' : 'channels open'}`, accent: st.level === 3 ? COLOR.danger : st.level === 2 ? COLOR.warn : COLOR.brand,
-    body: [`**Current level**\n${levelName(st.level as Level)} since <t:${Math.floor(st.since / 1000) || Math.floor(Date.now() / 1000)}:f>${st.reason ? `\n> ${st.reason}` : ''}`, `**Threat signals**\n${signals}`, `**Active restrictions**\n${restrictions}`, `**Recent events**\n${recent}`,
-      `${prefix}`.trim() ? prefix : `-# Automatic escalation stops at DEFCON. DOOMSDAY needs an operator to confirm.`], ephemeral: true, dividers: true,
+  return panel({ title: `${EM.security.skullSword} DOOMSDAY MODE`, badge: `**${levelName(st.level as Level)}** · threat ${s.total}/100 · ${st.locked ? 'channels locked' : 'channels open'}`, accent: st.level === 3 ? COLOR.danger : st.level >= 1 ? COLOR.warn : COLOR.brand,
+    body: [`**Current level**\n${levelName(st.level as Level)}${st.since ? ` since <t:${Math.floor(st.since / 1000)}:f>` : ''}${st.reason ? `\n> ${st.reason}` : ''}`, `**Threat signals**\n${signals}`, `**Active restrictions**\n${restrictionLines(st.applied)}`, `**Recent events**\n${recent}`,
+      '-# Automatic escalation stops at DEFCON. DOOMSDAY needs an operator to confirm. Full controls: /dashboard → Doomsday.'], ephemeral: true, dividers: true,
     footer: `${EM.system.eclipse} Powered by ECLIPSE · Security engine: ${st.level === 0 ? 'watching' : 'active'}` });
 }
-const SIG_LABEL = (s: Signal) => ({ role_perm: 'Dangerous role permission changes', channel_change: 'Channel change burst', join_burst: 'Join burst', webhook: 'Webhook created or changed', mod_burst: 'Moderation burst', config_burst: 'Rapid setting changes', failed_admin: 'Repeated denied admin actions', important_setting: 'Important setting weakened' } as Record<Signal, string>)[s];
 
-/** Asks for confirmation. DOOMSDAY needs the word typed in a modal, so an accidental click can't activate it. */
+/** Confirmation card. DOOMSDAY needs the word typed in a modal, so an accidental click can't activate it. */
 function confirmCard(p: Pending, title: string, lines: string[]) {
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId(`doomsday:${p.level === 3 ? 'typed' : 'go'}:${p.nonce}`).setLabel(p.level === 3 ? 'Type to confirm' : 'Confirm').setEmoji(EM.system.check).setStyle(p.level === 3 ? ButtonStyle.Danger : ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`doomsday:${p.level === 3 ? 'typed' : 'go'}:${p.nonce}`).setLabel(p.level === 3 ? 'Type to confirm' : 'Confirm').setStyle(p.level === 3 ? ButtonStyle.Danger : ButtonStyle.Primary),
     new ButtonBuilder().setCustomId(`doomsday:no:${p.nonce}`).setLabel('Cancel').setStyle(ButtonStyle.Secondary));
   return panel({ title, accent: p.level === 3 ? COLOR.danger : COLOR.warn, body: lines, controls: [row], ephemeral: true, dividers: true, footer: `${EM.system.eclipse} Expires in 60 seconds · Powered by ECLIPSE` });
 }
 
+const denied = (d: Pick<Deps, 'client' | 'store'>, g: Guild, uid: string, what: string) => {
+  audit(d.store, d.client as any, { guildId: g.id, userId: uid, feature: 'doomsday.denied', phase: 'deny', detail: what });
+  return '⛔ Only the owner or a trusted operator can change DOOMSDAY MODE.';
+};
+
+/**
+ * Starts any level change for slash commands and /dashboard buttons alike.
+ * Raising, lowering and recovery all need a confirmation. NORMAL → ALERT does not, because ALERT changes no settings.
+ */
+export async function askLevel(d: Pick<Deps, 'client' | 'store'>, g: Guild, m: GuildMember, lvl: Level, reason: string): Promise<Reply> {
+  if (!canOperate(d.store, g, m)) return denied(d, g, m.id, `change to ${levelName(lvl)}`);
+  const st = stateOf(d.store, g.id), now = Date.now(), cur = st.level as Level;
+  const pend = (kind: Pending['kind']): Pending => ({ nonce: randomUUID().slice(0, 8), kind, level: lvl, reason: reason.slice(0, 200) || 'No reason given', by: m.id, exp: now + CONFIRM_MS });
+  if (lvl === 0) {
+    if (cur === 0 && !Object.keys(st.applied).length && !st.locked) return '✅ Already normal. Nothing to recover.';
+    const plan = planRestore(currentFlat(d.store, g.id), st.applied), p = pend('deactivate');
+    st.pending = p; save(d.store, g.id, st);
+    return confirmCard(p, `End ${levelName(cur)}?`, [
+      `**Will restore**\n${plan.restore.length ? plan.restore.map((k) => `> ${labelOf(k)} → ${fmt(st.applied[k].before)}`).join('\n') : '> Nothing'}${st.locked ? '\n> Channels unlocked' : ''}`,
+      ...(plan.kept.length ? [`**Kept (an admin changed these since)**\n${plan.kept.map((k) => `> ${labelOf(k)}`).join('\n')}`] : []),
+      '-# Only settings DOOMSDAY changed are restored.']);
+  }
+  if (lvl === cur && st.source === 'manual') return `✅ Already at **${levelName(lvl)}**.`;
+  if (lvl === 1 && cur === 0) {
+    const r = await transition(d, g, 1, 'manual', reason || 'Set to ALERT by an operator', m.id);
+    return r.ok ? '✅ ALERT set. Monitoring is raised; no settings were changed.' : `⚠️ ${r.error}`;
+  }
+  const p = pend('activate'); st.pending = p; save(d.store, g.id, st);
+  const what = lvl === 3 ? 'Locks text channels, pauses invites, and turns on the strongest Anti-Nuke, Anti-Raid and AutoMod settings. Type **DOOMSDAY** to confirm.'
+    : lvl === 2 ? 'Tightens Anti-Nuke limits, turns on Anti-Raid and the main AutoMod rules. Nothing is deleted.'
+    : 'Lowers to ALERT: restores the settings DEFCON or DOOMSDAY changed. Monitoring stays raised.';
+  return confirmCard(p, `${lvl > cur ? 'Activate' : 'Lower to'} ${levelName(lvl)}?`, [`**Level** · ${levelName(cur)} → ${levelName(lvl)}`, `**Reason** · ${p.reason}`, what]);
+}
+
 export const H: Record<string, Handler> = {
-  async 'doomsday.status'(c) {
-    const st = stateOf(c.store, c.guild.id); return statusCard(st, c.guild);
-  },
+  async 'doomsday.status'(c) { return statusCard(stateOf(c.store, c.guild.id)); },
   async 'doomsday.activate'(c) {
-    if (!canOperate(c.store, c.guild, c.actor)) { audit(c.store, c.client as any, { guildId: c.guild.id, userId: c.actor.id, feature: 'doomsday.denied', phase: 'deny', detail: 'activate' }); return '⛔ Only the owner or a trusted operator can activate DOOMSDAY MODE.'; }
-    const lvl = levelOf(String(c.a.level ?? '')); if (lvl === undefined || lvl < 2) return '⚠️ Choose DEFCON or DOOMSDAY. ALERT is set automatically.';
-    const st = stateOf(c.store, c.guild.id); if (st.level === lvl && st.source === 'manual') return `✅ Already at **${levelName(lvl)}**.`;
-    const reason = String(c.a.reason ?? '').trim().slice(0, 200) || 'No reason given';
-    const p: Pending = { nonce: randomUUID().slice(0, 8), kind: 'activate', level: lvl, reason, by: c.actor.id, exp: Date.now() + CONFIRM_MS };
-    st.pending = p; save(c.store, c.guild.id, st);
-    return { ...confirmCard(p, `${EM.security.warning} Activate ${levelName(lvl)}?`, [`**Level** · ${levelName(lvl)}`, `**Reason** · ${reason}`, lvl === 3 ? `Restricts channels, invites and new joins. Type **DOOMSDAY** to confirm.` : 'Tightens Anti-Nuke, Anti-Raid and AutoMod. Nothing is deleted.']), flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 } as any;
+    const lvl = levelOf(String(c.a.level ?? '')); if (lvl === undefined || lvl < 2) return '⚠️ Choose DEFCON or DOOMSDAY. ALERT is set automatically or with /doomsday level.';
+    return askLevel(c, c.guild, c.actor, lvl, String(c.a.reason ?? '').trim());
   },
-  async 'doomsday.deactivate'(c) {
-    if (!canOperate(c.store, c.guild, c.actor)) return '⛔ Only the owner or a trusted operator can end DOOMSDAY MODE.';
-    const st = stateOf(c.store, c.guild.id); if (st.level === 0 && !Object.keys(st.applied).length) return '✅ Already normal.';
-    const plan = planRestore(currentFlat(c.store, c.guild.id), st.applied);
-    const p: Pending = { nonce: randomUUID().slice(0, 8), kind: 'deactivate', level: 0, reason: 'Recovery', by: c.actor.id, exp: Date.now() + CONFIRM_MS };
-    st.pending = p; save(c.store, c.guild.id, st);
-    return { ...confirmCard(p, `${EM.system.check} End ${levelName(st.level as Level)}?`, [`**Will restore** · ${plan.restore.length ? plan.restore.map((k) => `\`${k}\``).join(', ') : 'nothing'}`, plan.kept.length ? `**Kept (changed by an admin since)** · ${plan.kept.map((k) => `\`${k}\``).join(', ')}` : '', 'Only settings DOOMSDAY changed are restored.'].filter(Boolean)), flags: MessageFlags.Ephemeral | MessageFlags.IsComponentsV2 } as any;
-  },
+  async 'doomsday.deactivate'(c) { return askLevel(c, c.guild, c.actor, 0, 'Recovery'); },
   async 'doomsday.level'(c) {
     const lvl = levelOf(String(c.a.level ?? '')); if (lvl === undefined) return '⚠️ Level must be NORMAL, ALERT, DEFCON or DOOMSDAY.';
-    if (!canOperate(c.store, c.guild, c.actor)) return '⛔ Only the owner or a trusted operator can change the level.';
-    if (lvl === 0) return H['doomsday.deactivate'](c);
-    if (lvl === 1) { await transition(c, c.guild, 1, 'manual', 'Set to ALERT by an operator', c.actor.id); return `✅ ALERT set. Monitoring is increased.`; }
-    return H['doomsday.activate']({ ...c, a: { level: levelNameOf(lvl), reason: c.a.reason ?? 'Level changed by an operator' } } as any);
+    return askLevel(c, c.guild, c.actor, lvl, String(c.a.reason ?? '').trim() || 'Level changed by an operator');
   },
   async 'doomsday.history'(c) {
-    const st = stateOf(c.store, c.guild.id), rows = st.log.slice(-15).reverse().map((r) => `> <t:${Math.floor(r.ts / 1000)}:f> **${r.kind}** · ${r.detail}${r.by && r.by !== 'auto' ? ` · <@${r.by}>` : ''}`);
-    return panel({ title: `${EM.information.logs} DOOMSDAY history`, badge: `${st.log.length} event(s) recorded`, accent: COLOR.brand, body: [rows.join('\n') || '> No events yet.'], ephemeral: true, footer: `${EM.system.eclipse} Powered by ECLIPSE` });
+    const st = stateOf(c.store, c.guild.id), lines = st.log.slice(-15).reverse().map((r) => `> <t:${Math.floor(r.ts / 1000)}:f> **${r.kind}** · ${r.detail}${r.by && r.by !== 'auto' ? ` · <@${r.by}>` : ''}`);
+    return panel({ title: `${EM.information.logs} DOOMSDAY history`, badge: `${st.log.length} event(s) recorded`, accent: COLOR.brand, body: [lines.join('\n') || '> No events yet.'], ephemeral: true, footer: `${EM.system.eclipse} Powered by ECLIPSE` });
   },
-  async 'doomsday.settings'(c) {
+  async 'doomsday.settings'() {
     return panel({ title: `${EM.information.settings} DOOMSDAY settings`, accent: COLOR.brand, ephemeral: true, dividers: true,
-      body: [`**Thresholds** · ALERT ${THRESHOLD.alert} · DEFCON ${THRESHOLD.defcon} · DOOMSDAY ${THRESHOLD.doomsday}`, '**Automatic limit** · DEFCON. DOOMSDAY always needs an operator.', '**Signals** · a single event never escalates; bursts do. Duplicates within 10 seconds count once.', '**Quiet period** · 5 minutes before an automatic level steps down.', '**Operators** · the owner, plus users and roles in the Anti-Nuke trusted list.', '-# Thresholds are fixed in code for now. Editing them from the dashboard is not built yet.'],
+      body: [`**Thresholds** · ALERT ${THRESHOLD.alert} · DEFCON ${THRESHOLD.defcon} · DOOMSDAY ${THRESHOLD.doomsday}`, '**Automatic limit** · DEFCON. DOOMSDAY always needs an operator.', '**Signals** · a single event never escalates; bursts do. Duplicates within 10 seconds count once.', '**Quiet period** · 5 minutes before an automatic level steps down.', '**Operators** · the owner, plus users and roles in the Anti-Nuke trusted list.', '-# Thresholds are fixed in code for now.'],
       footer: `${EM.system.eclipse} Powered by ECLIPSE` });
   },
 };
-function levelNameOf(l: Level) { return levelName(l); }
 
 export const component: Module['component'] = async (i, d) => {
-  const [, action, nonce] = String(i.customId).split(':');
+  const [, action, arg] = String(i.customId).split(':');
   if (!i.guild) return;
-  const st = stateOf(d.store, i.guildId), p = st.pending, mem = i.member as GuildMember;
-  if (!mem || !canOperate(d.store, i.guild, mem)) { audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: 'doomsday.denied', phase: 'deny', detail: `component ${action}` }); return void i.reply(eph('⛔ Only the owner or a trusted operator can use DOOMSDAY controls.')); }
-  if (action === 'typed' && p && p.nonce === nonce) {
-    if (p.by !== i.user.id) return void i.reply(eph('Only the operator who asked can confirm this.'));
-    return void i.showModal(new ModalBuilder().setCustomId(`doomsday:typedm:${nonce}`).setTitle('Confirm DOOMSDAY').addLabelComponents(
-      new LabelBuilder().setLabel('Type DOOMSDAY to confirm').setTextInputComponent(new TextInputBuilder().setCustomId('word').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(12))));
+  const mem = i.member as GuildMember;
+  if (!mem || !canOperate(d.store, i.guild, mem)) return void i.reply(eph(denied(d, i.guild, i.user.id, `button ${action}`)));
+  if (action === 'ask') { // a /dashboard button: same checks and confirmations as /doomsday
+    const lvl = Number(arg); if (![0, 1, 2, 3].includes(lvl)) return;
+    const r = await askLevel(d, i.guild, mem, lvl as Level, `From /dashboard by ${i.user.username}`);
+    return void i.reply(typeof r === 'string' ? eph(r) : (r as any));
   }
-  if (!p || p.nonce !== nonce) return void i.reply(eph('This confirmation is no longer valid. Run the command again.'));
-  if (Date.now() > p.exp) { st.pending = undefined; save(d.store, i.guildId, st); return void i.reply(eph('This confirmation expired. Run the command again.')); }
+  const st = stateOf(d.store, i.guildId), p = st.pending;
+  if (!p || p.nonce !== arg) return void i.reply(eph('This confirmation is no longer valid. Start again.'));
+  if (Date.now() > p.exp) { st.pending = undefined; save(d.store, i.guildId, st); return void i.reply(eph('This confirmation expired. Start again.')); }
   if (p.by !== i.user.id) return void i.reply(eph('Only the operator who asked can confirm this.'));
+  if (action === 'typed') {
+    return void i.showModal(new ModalBuilder().setCustomId(`doomsday:typedm:${arg}`).setTitle('Confirm DOOMSDAY').addLabelComponents(
+      new LabelBuilder().setLabel('Type DOOMSDAY to confirm').setTextInputComponent(new TextInputBuilder().setCustomId('word').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(12)),
+      new LabelBuilder().setLabel('Reason (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('why').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(200))));
+  }
   if (action === 'no') { st.pending = undefined; save(d.store, i.guildId, st); return void i.update(panel({ title: 'Cancelled', accent: COLOR.neutral, body: ['Nothing was changed.'], ephemeral: true, footer: `${EM.system.eclipse} Powered by ECLIPSE` }) as any); }
   if (action === 'go' && p.level === 3) return void i.reply(eph('Type DOOMSDAY in the confirmation box first.'));
-  if (action === 'go' || (action === 'typedm' && p.level === 3)) {
-    if (action === 'typedm' && String(i.fields.getTextInputValue('word')).trim().toUpperCase() !== 'DOOMSDAY') return void i.reply(eph('That did not match. Nothing was changed.'));
-    await i.deferUpdate().catch(() => {});
-    st.pending = undefined; save(d.store, i.guildId, st);
-    const r = p.kind === 'deactivate' ? await transition(d, i.guild, 0, 'manual', 'Recovered by an operator', i.user.id) : await transition(d, i.guild, p.level, 'manual', p.reason, i.user.id);
-    const lines = [r.ok ? `${EM.system.check} Done. Now **${levelName(stateOf(d.store, i.guildId).level as Level)}**.` : `${EM.system.warning} Finished with a problem. Check the history.`, r.changed.length ? `Changed: ${r.changed.length} setting(s).` : '', r.kept.length ? `Kept (changed by an admin since): ${r.kept.length}.` : '', r.error ? r.error : ''].filter(Boolean);
-    await i.editReply(panel({ title: 'DOOMSDAY', accent: r.ok ? COLOR.success : COLOR.warn, body: lines, ephemeral: true, footer: `${EM.system.eclipse} Powered by ECLIPSE` }) as any).catch(() => {});
-    return;
+  if (action !== 'go' && action !== 'typedm') return;
+  let reason = p.reason;
+  if (action === 'typedm') {
+    if (String(i.fields.getTextInputValue('word')).trim().toUpperCase() !== 'DOOMSDAY') return void i.reply(eph('That did not match. Nothing was changed.'));
+    const why = (() => { try { return String(i.fields.getTextInputValue('why') ?? '').trim(); } catch { return ''; } })(); if (why) reason = why.slice(0, 200);
   }
+  await i.deferUpdate().catch(() => {});
+  st.pending = undefined; save(d.store, i.guildId, st);
+  const r = p.kind === 'deactivate' ? await transition(d, i.guild, 0, 'manual', 'Recovered by an operator', i.user.id) : await transition(d, i.guild, p.level, 'manual', reason, i.user.id);
+  const now = stateOf(d.store, i.guildId);
+  const lines = [r.ok ? `${EM.system.check} Done. Now **${levelName(now.level as Level)}**.` : `${EM.system.warning} Finished with a problem. Check /doomsday history.`, r.changed.length ? `Changed ${r.changed.length} setting(s).` : '', r.kept.length ? `Kept ${r.kept.length} setting(s) an admin changed since.` : '', r.error ?? '', '-# Press Refresh on /dashboard to see the new state.'].filter(Boolean);
+  await i.editReply(panel({ title: 'DOOMSDAY', accent: r.ok ? COLOR.success : COLOR.warn, body: lines, ephemeral: true, footer: `${EM.system.eclipse} Powered by ECLIPSE` }) as any).catch(() => {});
 };
 
 export const jobs: Module['jobs'] = {};
