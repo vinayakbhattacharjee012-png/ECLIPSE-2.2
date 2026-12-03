@@ -287,6 +287,12 @@ d('suggestions', 'suggest', 'deny', 'Deny a suggestion', { o: 'id:i!,reason:s' }
 d('suggestions', 'suggest', 'consider', 'Mark a suggestion as under consideration', { o: 'id:i!,reason:s' });
 d('onboarding', 'onboard', 'setup', 'Post rules with an Accept button, starter roles and interest picker', { p: 'ManageRoles', risk: true, o: 'channel:c!,template:s,rules:s,starter_roles:s,interests:s', ax: axis({ template: ['community', 'gaming', 'study', 'creative'] }) });
 d('onboarding', 'onboard', 'status', 'Show onboarding settings and how many accepted', { p: 'ManageGuild', e: true });
+d('doomsday', 'doomsday', 'status', 'Current emergency level, threat score and active restrictions', { p: 'ManageGuild', e: true });
+d('doomsday', 'doomsday', 'activate', 'Raise to DEFCON or DOOMSDAY (confirmation required)', { p: 'ManageGuild', risk: true, o: 'level:s!,reason:s', ax: axis({ level: ['DEFCON', 'DOOMSDAY'] }) });
+d('doomsday', 'doomsday', 'deactivate', 'Begin a controlled recovery to normal', { p: 'ManageGuild', risk: true });
+d('doomsday', 'doomsday', 'level', 'Set NORMAL, ALERT, DEFCON or DOOMSDAY (confirmation required for changes)', { p: 'ManageGuild', risk: true, o: 'level:s!,reason:s', ax: axis({ level: ['NORMAL', 'ALERT', 'DEFCON', 'DOOMSDAY'] }) });
+d('doomsday', 'doomsday', 'history', 'Recent emergency events', { p: 'ManageGuild', e: true });
+d('doomsday', 'doomsday', 'settings', 'Thresholds, quiet period and operator rules', { p: 'ManageGuild', e: true });
 d('aimod', 'aimod', 'setup', 'Turn AI review on or off, pick the review channel and threshold', { p: 'ManageGuild', risk: true, o: 'review_channel:c!,threshold:i,on:b', ax: axis({ threshold: [60, 70, 80, 90, 95] }) });
 d('aimod', 'aimod', 'queue', 'Messages waiting for staff review', { p: 'ManageMessages', e: true });
 d('aimod', 'aimod', 'explain', 'AI explanation of a moderation case (suggestion only)', { p: 'ModerateMembers', e: true, cd: 10000, o: 'case:i!' });

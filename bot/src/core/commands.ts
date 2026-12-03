@@ -20,6 +20,7 @@ export const ROOT_DESC: Record<string, string> = {
   suggest: 'Suggestions with voting and staff review',
   onboard: 'Rules acceptance, starter roles and interests',
   aimod: 'AI moderation assistant: review queue, explanations, summaries',
+  doomsday: 'Emergency security mode: threat scoring, reversible restrictions and recovery',
   role: 'Add, remove or toggle roles on members',
   clear: 'Bulk-delete messages by user, bots, links and more',
   temprole: 'Give a role that is removed automatically later',
