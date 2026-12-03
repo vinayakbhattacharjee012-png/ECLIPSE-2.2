@@ -1,5 +1,5 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
-import { HELP_ACCENT, sig } from '../../ui/theme.ts';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits as P, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } from 'discord.js';
+import { COLOR } from '../../ui/theme.ts';
 import { ROOT_DESC } from '../../core/commands.ts';
 import { getEnv } from '../../core/env.ts';
 import { gate, refuse } from '../../core/guard.ts';
@@ -11,17 +11,21 @@ import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 export interface Cat { id: string; label: string; emoji: string; blurb: string; roots: string[] }
 /** Help categories (Home is implicit). A command group not listed here lands in "Utility" (a test checks that none is orphaned). */
 export const CATS: Cat[] = [
-  { id: 'mod', label: 'Moderation', emoji: '🔨', blurb: 'Bans, timeouts, warnings, cases, jail, roles & appeals', roots: ['mod', 'kick', 'ban', 'unban', 'timeout', 'clear', 'purge', 'warn', 'warnings', 'jail', 'unjail', 'role', 'appeal'] },
-  { id: 'automod', label: 'AutoMod', emoji: '🤖', blurb: 'Spam, link, invite & scam filters with strikes', roots: ['automod', 'antiscam', 'honeypot', 'firewall'] },
-  { id: 'sec', label: 'Anti-Nuke', emoji: '🛡️', blurb: 'Nuke, raid & bot protection, backups and access control', roots: ['dashboard', 'antinuke', 'antiraid', 'webhookguard', 'botguard', 'quarantine', 'unquarantine', 'backup', 'staff', 'trust', 'access'] },
-  { id: 'ver', label: 'Verification', emoji: '✅', blurb: 'Captcha gate, join gate & invite tracking', roots: ['verify', 'joingate', 'welcome', 'invites', 'invite-leaderboard', 'invitelog'] },
-  { id: 'tickets', label: 'Tickets', emoji: '🎫', blurb: 'Ticket panels, topic routing, claims & transcripts', roots: ['ticket'] },
-  { id: 'giveaway', label: 'Giveaways', emoji: '🎁', blurb: 'Giveaways with requirements, auto-draw & rerolls', roots: ['giveaway'] },
-  { id: 'ar', label: 'AutoResponder', emoji: '🔔', blurb: 'Keyword auto-replies, sticky messages & auto-slowmode', roots: ['autoresponder', 'sticky', 'autoslowmode'] },
-  { id: 'self', label: 'SelfRoles', emoji: '🏷️', blurb: 'Role buttons, select menus & reaction roles', roots: ['panel', 'reactionrole'] },
-  { id: 'fun', label: 'Fun & Music', emoji: '🎮', blurb: 'Music, games, economy, levels & profiles', roots: ['music', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', '8ball', 'rps'] },
-  { id: 'util', label: 'Utility', emoji: '✨', blurb: 'Command book, prefix, AFK, polls, logs & info', roots: ['commands', 'help', 'prefix', 'tag', 'announce', 'temprole', 'afk', 'poll', 'info', 'userinfo', 'botstats', 'ping', 'embed', 'starboard', 'logs', 'setup', 'eclipse'] },
+  { id: 'jail', label: 'Jail', emoji: EM.security.lock, blurb: 'Jail, quarantine and release members', roots: ['jail', 'unjail', 'quarantine', 'unquarantine'] },
+  { id: 'mod', label: 'Moderation', emoji: EM.moderation.gavel, blurb: 'Bans, kicks, timeouts, warnings, cases, roles and appeals', roots: ['mod', 'ban', 'kick', 'timeout', 'warn', 'warnings', 'clear', 'purge', 'role', 'temprole', 'appeal', 'manage', 'aimod'] },
+  { id: 'sec', label: 'Security', emoji: EM.security.shield, blurb: 'Anti-nuke, anti-raid, backups, staff ranks and access', roots: ['dashboard', 'antinuke', 'antiraid', 'webhookguard', 'botguard', 'backup', 'staff', 'trust', 'access', 'admin'] },
+  { id: 'automod', label: 'AutoMod', emoji: EM.security.battleShield, blurb: 'Spam, link, invite and scam filters with strikes', roots: ['automod', 'antiscam', 'honeypot'] },
+  { id: 'ver', label: 'Verification', emoji: EM.security.verifyShield, blurb: 'Verification gate, join gate and onboarding', roots: ['verify', 'joingate', 'onboard'] },
+  { id: 'tickets', label: 'Tickets', emoji: EM.community.ticket, blurb: 'Ticket panels, topics, claims and transcripts', roots: ['ticket'] },
+  { id: 'giveaway', label: 'Giveaways', emoji: EM.community.giveaway, blurb: 'Giveaways with requirements, bonus entries and rerolls', roots: ['giveaway'] },
+  { id: 'feedback', label: 'Feedback', emoji: EM.community.announce, blurb: 'Suggestions, polls and the starboard', roots: ['suggest', 'poll', 'starboard'] },
+  { id: 'automation', label: 'Automation', emoji: EM.community.ai, blurb: 'Auto replies, sticky messages, role panels, welcome cards and workflows', roots: ['autoresponder', 'sticky', 'autoslowmode', 'trigger', 'workflow', 'tag', 'announce', 'embed', 'remind', 'panel', 'reactionrole', 'welcome'] },
+  { id: 'logging', label: 'Logging', emoji: EM.information.logs, blurb: 'Log channels, invite tracking and leaderboards', roots: ['logs', 'invitelog', 'invites', 'invite-leaderboard'] },
+  { id: 'settings', label: 'Settings', emoji: EM.information.settings, blurb: 'Prefix, setup, cleanup and the command book', roots: ['prefix', 'eclipse', 'commands', 'cleanup-stale'] },
+  { id: 'util', label: 'Utilities', emoji: EM.information.compass, blurb: 'Info, AFK, music, games, economy, levels and more', roots: ['help', 'info', 'userinfo', 'botstats', 'ping', 'invite', 'afk', 'ai', 'music', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', '8ball', 'rps'] },
 ];
+/** How the directory groups the modules on the home page. */
+export const GROUPS: [string, string[]][] = [['Protection & moderation', ['jail', 'mod', 'sec', 'automod', 'ver']], ['Community', ['tickets', 'giveaway', 'feedback', 'automation']], ['Server tools', ['logging', 'settings', 'util']]];
 export const PER_PAGE = 6;
 const FALLBACK = CATS[CATS.length - 1];
 export const categoryOf = (root: string): Cat => CATS.find((c) => c.roots.includes(root)) ?? FALLBACK;
@@ -54,25 +58,31 @@ export function catPages(cat: Cat): string[] {
   }
   if (cur.trim()) pages.push(cur.trimEnd()); return pages.length ? pages : ['No commands here yet.'];
 }
-/** Eclipse Atlas: one embed plus category buttons ("Home" + every category). */
-export function helpView(who: string, id: string, page: number, prefix: string, links: { invite?: string; support?: string } = { invite: inviteUrl(), support: supportUrl() }) {
-  const cat = CATS.find((c) => c.id === id), e = new EmbedBuilder().setColor(HELP_ACCENT).setFooter({ text: sig(`Atlas · prefix ${prefix} · opened by ${who}`) }).setTimestamp();
-  let nav: ActionRowBuilder<ButtonBuilder> | undefined;
-  if (!cat) e.setTitle(`${EM.system.eclipse} Eclipse Atlas`).setDescription(`Welcome, **${who}**. Every command lives in one of these wings: tap a button to open it, or type \`${prefix}help <command>\` for a single command.\n\n` +
-    CATS.map((c) => `${c.emoji} **${c.label}** · \`${countOf(c)}\`\n-# ${c.blurb}`).join('\n'));
-  else {
+/** Command Directory: the home page groups every module with its command count; picking a module shows its commands. */
+export function helpView(_who: string, id: string, page: number, prefix: string, links: { invite?: string; support?: string } = { invite: inviteUrl(), support: supportUrl() }) {
+  const cat = CATS.find((c) => c.id === id);
+  const pick = new StringSelectMenuBuilder().setCustomId('help:pick').setPlaceholder('Choose a module').addOptions(
+    new StringSelectMenuOptionBuilder().setLabel('Home').setValue('home').setDescription('Back to the command directory').setEmoji(EM.information.spellbook).setDefault(!cat),
+    ...CATS.map((c) => new StringSelectMenuOptionBuilder().setLabel(c.label).setValue(c.id).setDescription(c.blurb.slice(0, 100)).setEmoji(c.emoji).setDefault(cat?.id === c.id)));
+  const link = [links.invite && new ButtonBuilder().setLabel('Invite').setStyle(ButtonStyle.Link).setURL(links.invite), links.support && new ButtonBuilder().setLabel('Support').setStyle(ButtonStyle.Link).setURL(links.support)].filter(Boolean) as ButtonBuilder[];
+  const controls: ActionRowBuilder<any>[] = [];
+  let title: string, badge: string, body: string[];
+  if (!cat) {
+    title = `${EM.information.spellbook} Command Directory`;
+    badge = `Choose a module to see its commands, usage and required permissions.\n-# Server prefix: \`${prefix}\` · ${catalog.bases.length} commands in the directory`;
+    body = GROUPS.map(([name, ids]) => `**${name}**\n${ids.map((x) => { const c = catById(x); return `${c.emoji} ${c.label} · ${countOf(c)}`; }).join('\n')}${name === 'Protection & moderation' ? '\nAnti-nuke · `/antinuke`\nAnti-raid · `/antiraid`' : ''}`);
+  } else {
     const pages = catPages(cat), p = Math.min(Math.max(0, page), pages.length - 1);
-    e.setTitle(`${cat.emoji} ${cat.label}`).setDescription(pages[p]).setFooter({ text: sig(`Atlas · prefix ${prefix}${pages.length > 1 ? ` · page ${p + 1}/${pages.length}` : ''}`) });
-    if (pages.length > 1) nav = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    title = `${cat.emoji} ${cat.label}`;
+    badge = `${cat.blurb}\n-# Server prefix: \`${prefix}\` · ${countOf(cat)} commands${pages.length > 1 ? ` · page ${p + 1}/${pages.length}` : ''}`;
+    body = [pages[p]];
+    if (pages.length > 1) controls.push(new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p - 1}`).setLabel('◀ Prev').setStyle(ButtonStyle.Secondary).setDisabled(p === 0),
-      new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p + 1}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages.length - 1));
+      new ButtonBuilder().setCustomId(`help:c:${cat.id}:${p + 1}`).setLabel('Next ▶').setStyle(ButtonStyle.Secondary).setDisabled(p >= pages.length - 1)));
   }
-  const btn = (cid: string, label: string, emoji: string, on: boolean) => new ButtonBuilder().setCustomId(cid).setLabel(label).setEmoji(emoji).setStyle(on ? ButtonStyle.Primary : ButtonStyle.Secondary);
-  const all = [btn('help:home', 'Home', '🏠', !cat), ...CATS.map((c) => btn(`help:c:${c.id}:0`, c.label, c.emoji, cat?.id === c.id))];
-  const rows: ActionRowBuilder<ButtonBuilder>[] = []; for (let i = 0; i < all.length; i += 4) rows.push(new ActionRowBuilder<ButtonBuilder>().addComponents(all.slice(i, i + 4)));
-  const link = [links.support && new ButtonBuilder().setLabel('Support').setStyle(ButtonStyle.Link).setURL(links.support), links.invite && new ButtonBuilder().setLabel('Invite Eclipse').setStyle(ButtonStyle.Link).setURL(links.invite)].filter(Boolean) as ButtonBuilder[];
-  const extra = [nav, link.length ? new ActionRowBuilder<ButtonBuilder>().addComponents(link) : undefined].filter(Boolean) as ActionRowBuilder<ButtonBuilder>[];
-  return { embeds: [e], components: [...rows, ...extra].slice(0, 5), flags: MessageFlags.Ephemeral as 64 };
+  controls.push(new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(pick));
+  if (link.length) controls.push(new ActionRowBuilder<ButtonBuilder>().addComponents(link));
+  return panel({ title, badge, body, controls, dividers: true, thumbnail: false, accent: COLOR.brand, ephemeral: true, footer: `${EM.system.eclipse} Powered by Eclipse` });
 }
 
 /** Every command group with all of its sub-commands, packed into pages of at most ~3300 characters. */
@@ -115,8 +125,9 @@ export const H: Record<string, Handler> = {
 export const component: Module['component'] = async (i, d) => {
   const why = gate(d, i, { feature: 'help.browse', module: 'help', ms: 400 }); if (why) return void refuse(i, why);
   const prefix = d.store.get<string>('cfg:prefix', i.guildId) ?? 'e.', parts = i.customId.split(':'), who = i.member?.displayName ?? i.user.username;
-  const show = (v: any) => i.update({ embeds: v.embeds, components: v.components });
+  const show = (v: any) => i.update(edit(v));
   if (parts[1] === 'all') return void i.update(edit(allView(Number(parts[2]) || 0)));
+  if (parts[1] === 'pick') return void show(helpView(who, i.values?.[0] ?? 'home', 0, prefix));
   if (parts[1] === 'home') return void show(helpView(who, 'home', 0, prefix));
   if (parts[1] === 'c') return void show(helpView(who, parts[2], Number(parts[3]) || 0, prefix));
   return void i.deferUpdate().catch(() => {});

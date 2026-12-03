@@ -36,25 +36,23 @@ test('embed builders: tone colour, uniform footer + timestamp, safe lengths, row
   assert.equal(f.length, 6); assert.ok(f.every((x) => x.inline)); assert.equal(f[4].value, '—'); assert.equal(f[5].name, '​');
 });
 
-test('help explorer: every command group sits in exactly one category', () => {
+test('help explorer: every command group sits in exactly one module', () => {
   const roots = [...new Set(catalog.bases.map((b) => b.root))], seen = CATS.flatMap(rootsIn);
   assert.deepEqual([...seen].sort(), [...roots].sort()); assert.equal(new Set(seen).size, seen.length);
-  assert.deepEqual(CATS.map((c) => c.label), ['Moderation', 'AutoMod', 'Anti-Nuke', 'Verification', 'Tickets', 'Giveaways', 'AutoResponder', 'SelfRoles', 'Fun & Music', 'Utility']);
-  assert.equal(categoryOf('antinuke').id, 'sec'); assert.equal(categoryOf('verify').id, 'ver'); assert.equal(categoryOf('does-not-exist').id, 'util'); assert.equal(categoryOf('autoresponder').id, 'ar');
+  assert.deepEqual(CATS.map((c) => c.label), ['Jail', 'Moderation', 'Security', 'AutoMod', 'Verification', 'Tickets', 'Giveaways', 'Feedback', 'Automation', 'Logging', 'Settings', 'Utilities']);
+  assert.equal(categoryOf('antinuke').id, 'sec'); assert.equal(categoryOf('verify').id, 'ver'); assert.equal(categoryOf('does-not-exist').id, 'util'); assert.equal(categoryOf('autoresponder').id, 'automation');
 });
-test('help explorer: embed + category button rows stay inside Discord limits', () => {
+test('help explorer: Command Directory card, module picker and links stay inside Discord limits', () => {
   const links = { invite: 'https://discord.com/x', support: 'https://discord.gg/y' };
   for (const id of ['home', ...CATS.map((c) => c.id)]) for (let p = 0; p < (id === 'home' ? 1 : catPages(catById(id)).length); p++) {
-    const v: any = helpView('Spidy', id, p, 'e.', links), e = v.embeds[0].toJSON();
-    assert.ok((e.description ?? '').length <= 4096, `${id} p${p} description`); assert.ok(v.components.length <= 5, `${id} rows`);
-    assert.ok(v.components.every((r: any) => r.components.length <= 5)); const ids = JSON.stringify(v.components.map((r: any) => r.toJSON())).match(/"custom_id":"([^"]+)"/g) ?? [];
-    assert.ok(ids.every((x) => x.length < 110));
+    const v: any = helpView('Spidy', id, p, 'e.', links);
+    assert.deepEqual(auditV2(v.components).problems, [], `${id} p${p}`); assert.ok(!mixesLegacy(v), `${id} is pure Components V2`);
   }
-  const home: any = helpView('Spidy', 'home', 0, 'v.', {}), j = JSON.stringify(home.components.map((r: any) => r.toJSON()));
-  assert.equal(home.embeds[0].toJSON().footer.text, `${EM.system.eclipse} Eclipse · Atlas · prefix v. · opened by Spidy`); assert.match(home.embeds[0].toJSON().description, /🛡️ \*\*Anti-Nuke\*\* · `\d+`/);
-  assert.equal((j.match(/"style":1/g) ?? []).length, 1, 'only Home is highlighted'); assert.doesNotMatch(j, /Invite Eclipse/);
-  assert.match(JSON.stringify(helpView('S', 'mod', 0, 'e.', links).components.map((r: any) => r.toJSON())), /Support/);
-  const mod: any = helpView('Spidy', 'mod', 0, 'e.', {}); assert.match(mod.embeds[0].toJSON().description, /\*\*\/mod\*\*/);
+  const home: any = helpView('Spidy', 'home', 0, 'v.', {}), j = JSON.stringify(home.components.map((c: any) => c.toJSON()));
+  for (const s of ['Command Directory', 'Server prefix: `v.`', 'Protection & moderation', 'Community', 'Server tools', 'Anti-nuke · `/antinuke`', 'Powered by Eclipse', '"custom_id":"help:pick"', '"placeholder":"Choose a module"']) assert.ok(j.includes(s), s);
+  assert.match(j, /Security · \d+/); assert.doesNotMatch(j, /"label":"Invite"/, 'no invite link without a client id');
+  assert.match(JSON.stringify(helpView('S', 'mod', 0, 'e.', links).components.map((c: any) => c.toJSON())), /"label":"Invite".*"label":"Support"|"label":"Support".*"label":"Invite"/);
+  const mod: any = helpView('Spidy', 'mod', 0, 'e.', {}); assert.match(JSON.stringify(mod.components.map((c: any) => c.toJSON())), /\*\*\/mod\*\*/);
 });
 test('invite link is derived from the public client id, never invented', () => {
   assert.match(inviteUrl({ clientId: '123456789012345678' }, undefined)!, /^https:\/\/discord\.com\/oauth2\/authorize\?client_id=123456789012345678&permissions=\d+&scope=bot%20applications\.commands$/);
