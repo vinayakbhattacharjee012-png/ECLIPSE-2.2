@@ -12,7 +12,8 @@ import { Store } from './storage/store.ts';
 import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
-import { autoDefer, direct, exec, findEntry, respond, resolveRun } from './core/dispatch.ts';
+import { EXPIRED, autoDefer, direct, exec, findEntry, friendlyError, respond, resolveRun, unanswerable } from './core/dispatch.ts';
+import { problemCard } from './ui/theme.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import { buildCommands } from './core/commands.ts';
 import { buildInviteUrl, registerCommands } from './core/register.ts';
@@ -745,12 +746,16 @@ class EclipseRuntime {
               flags: MessageFlags.Ephemeral,
             });
           }
-          return void (await mod?.component?.(i, deps));
+          if (!mod?.component) return void (await i.reply({ embeds: [problemCard(EXPIRED)!], flags: MessageFlags.Ephemeral }).catch(() => {}));
+          await mod.component(i, deps);
+          // a handler that answered nothing would leave Discord's "This interaction failed"; say what happened instead
+          if (!i.replied && !i.deferred) await i.reply({ embeds: [problemCard(EXPIRED)!], flags: MessageFlags.Ephemeral }).catch(() => {});
+          return;
         }
       } catch (e) {
         this.log('warn', `Interaction error: ${(e as Error).message}`);
-        if (i.isRepliable()) {
-          const p = { content: '⚠️ Something went wrong.', flags: MessageFlags.Ephemeral } as const;
+        if (i.isRepliable() && !unanswerable(e)) {
+          const p = { embeds: [problemCard(friendlyError(e))!], flags: MessageFlags.Ephemeral } as const;
           (i.deferred || i.replied ? i.followUp(p) : i.reply(p)).catch(() => {});
         }
       }

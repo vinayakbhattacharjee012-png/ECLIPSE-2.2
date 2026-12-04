@@ -27,7 +27,7 @@ test('Vault backup card: own wording, 3-column grid, both restore commands', asy
   assert.deepEqual(e.fields.map((f: any) => f.name), ['🎭 Roles', '🗂️ Channels', '🪝 Webhooks', '🕰️ Captured', '📦 File', '🏰 Server', '♻️ Bring it back']);
   assert.deepEqual(e.fields.slice(0, 2).map((f: any) => f.value), ['`61`', '`115`']); assert.ok(e.fields.slice(0, 6).every((f: any) => f.inline));
   assert.match(e.fields[6].value, /`v\.antinuke restore` or `\/antinuke restore`/);
-  assert.equal(e.footer.text, `${EM.system.eclipse} Eclipse · Vault · 2026-11-30 14:34 UTC`);
+  assert.equal(e.footer.text, 'Eclipse · Vault · 2026-11-30 14:34 UTC');
 });
 test('prefix commands take file options from the message attachments', async () => {
   const base = catalog.base('antinuke', 'restore')!, file = { url: 'https://cdn/x.json', name: 'x.json', size: 10 };

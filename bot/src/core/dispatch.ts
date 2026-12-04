@@ -1,4 +1,4 @@
-import { doneCard, problemCard } from '../ui/theme.ts';
+import { doneCard, eclipseEmbed, problemCard } from '../ui/theme.ts';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type Client, type Guild, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
 import { catalog } from '../registry/defs.ts';
 import { Catalog, type Base, type Entry } from '../registry/catalog.ts';
@@ -119,17 +119,36 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
   }
 }
 
+/** The confirmation prompt shown before a risky action. */
+const confirmCard = (text: string) => eclipseEmbed('warning', 'Please confirm', `${text}\n\n-# Only you can answer. This expires in 30 seconds.`);
+
+/** A short, safe explanation of an error for the person who clicked: no stack traces, no internal details. */
+export function friendlyError(e: any): string {
+  const code = e?.code, msg = String(e?.message ?? '');
+  if (code === 50013 || /missing permissions/i.test(msg)) return "⛔ I'm missing a Discord permission for that. Ask an admin to check my role and where it sits in the role list.";
+  if (code === 50001 || /missing access/i.test(msg)) return "⛔ I can't see that channel or item. Ask an admin to check my access to it.";
+  if (code === 10008) return '⚠️ That message no longer exists.';
+  if (code === 10003) return '⚠️ That channel no longer exists.';
+  if (code === 10011) return '⚠️ That role no longer exists.';
+  if (code === 10007 || code === 10013) return '⚠️ That member is no longer in the server.';
+  if (code === 429 || /rate.?limit/i.test(msg)) return '⏳ Discord is rate-limiting me. Try again in a few seconds.';
+  return '⚠️ Something went wrong on my side. Please try again; if it keeps happening, tell the server staff.';
+}
+/** Interactions that can no longer be answered: expired (10062) or already answered (40060). Replying would only throw again. */
+export const unanswerable = (e: any) => e?.code === 10062 || e?.code === 40060;
+export const EXPIRED = '⌛ This control has expired or is no longer active. Run the command again for a fresh one.';
+
 export async function confirmUI(i: any, text: string): Promise<boolean> {
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId('cf:ok').setLabel('Confirm').setStyle(ButtonStyle.Danger),
     new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));
-  const payload = { content: `⚠️ ${text}`, components: [row] };
+  const payload = { embeds: [confirmCard(text)], components: [row] };
   const msg = i.deferred || i.replied ? await i.editReply(payload) : (await i.reply({ ...payload, withResponse: true })).resource.message;
   try {
     const b = await msg.awaitMessageComponent({ filter: (x: any) => x.user.id === i.user.id && x.customId.startsWith('cf:'), time: 30_000 });
-    await b.update({ content: b.customId === 'cf:ok' ? '✅ Confirmed.' : '❌ Cancelled.', components: [] });
+    await b.update({ content: '', embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] });
     return b.customId === 'cf:ok';
-  } catch { await i.editReply({ content: '⌛ Confirmation timed out; nothing was done.', components: [] }).catch(() => {}); return false; }
+  } catch { await i.editReply({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 30 seconds, so nothing was done.')], components: [] }).catch(() => {}); return false; }
 }
 
 async function messageConfirmUI(message: any, actorId: string, text: string): Promise<boolean> {
@@ -138,7 +157,7 @@ async function messageConfirmUI(message: any, actorId: string, text: string): Pr
     new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
   );
   const prompt = await message.reply({
-    content: `⚠️ ${text}`,
+    embeds: [confirmCard(text)],
     components: [row],
     allowedMentions: { repliedUser: false },
   }).catch(() => null);
@@ -148,10 +167,10 @@ async function messageConfirmUI(message: any, actorId: string, text: string): Pr
       filter: (x: any) => x.user.id === actorId && x.customId.startsWith('cf:'),
       time: 30_000,
     });
-    await b.update({ content: b.customId === 'cf:ok' ? '✅ Confirmed.' : '❌ Cancelled.', components: [] });
+    await b.update({ embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] });
     return b.customId === 'cf:ok';
   } catch {
-    await prompt.edit({ content: '⌛ Confirmation timed out; nothing was done.', components: [] }).catch(() => {});
+    await prompt.edit({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 30 seconds, so nothing was done.')], components: [] }).catch(() => {});
     return false;
   }
 }

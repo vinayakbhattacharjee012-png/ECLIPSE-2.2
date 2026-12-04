@@ -1,5 +1,5 @@
 import { AttachmentBuilder, EmbedBuilder, PermissionFlagsBits as P, type Guild } from 'discord.js';
-import { COLOR, footerText, sig } from '../../ui/theme.ts';
+import { COLOR, footerText, sig, brandFooter } from '../../ui/theme.ts';
 import { audit } from '../../core/audit.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
@@ -70,7 +70,7 @@ export async function exportPayload(g: Guild, s: Snap, n: number, prefix = 'e.')
       .addFields({ name: '🎭 Roles', value: code(s.roles.length), inline: true }, { name: '🗂️ Channels', value: code(s.channels.length), inline: true }, { name: '🪝 Webhooks', value: code(hooks), inline: true },
         { name: '🕰️ Captured', value: `<t:${Math.floor(s.ts / 1000)}:f>`, inline: true }, { name: '📦 File', value: code(`backup #${n}`), inline: true }, { name: '🏰 Server', value: code(g.name.slice(0, 40)), inline: true },
         { name: '♻️ Bring it back', value: `${code(`${prefix}antinuke restore`)} or ${code('/antinuke restore')} with this file attached. Only missing items are recreated.` })
-      .setFooter({ text: sig(`Vault · ${new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ')} UTC`) }).setTimestamp(s.ts);
+      .setFooter(brandFooter(`Vault · ${new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ')} UTC`)).setTimestamp(s.ts);
     return { embeds: [e], files: [file] };
 }
 

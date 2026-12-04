@@ -1,6 +1,6 @@
 import { MessageFlags, type Guild, type Message } from 'discord.js';
 import type { Base, OptSpec } from '../../registry/catalog.ts';
-import { doneCard, problemCard, sig, stackedEmbed } from '../../ui/theme.ts';
+import { doneCard, problemCard, sig, stackedEmbed, brandFooter } from '../../ui/theme.ts';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
@@ -93,7 +93,7 @@ export function usageCard(p: string, b: Base, opt?: OptSpec) {
   const shape = (o: OptSpec) => (o.t === 'u' ? '@user' : o.t === 'r' ? '@role' : o.t === 'c' ? '#channel' : o.t === 'a' ? '(attach file)' : o.n);
   const sample = (o: OptSpec) => (o.t === 'u' ? 'userID' : o.t === 'r' ? 'roleID' : o.t === 'c' ? 'channelID' : o.t === 'i' || o.t === 'n' ? '1' : o.t === 'b' ? 'yes' : o.t === 'a' ? '(attach file)' : o.req ? `<${o.n}>` : `[${o.n}]`);
   const one = b.opts.map((o) => (o.req || o.t === 'u' ? shape(o) : `[${shape(o)}]`)).join(' '), two = b.opts.map(sample).join(' ');
-  return stackedEmbed('warn', '🔧 Needs a fix', hintFor(opt), [['📘 Usage', `\`${cmd}${one ? ' ' + one : ''}\``], ...(two && two !== one ? [['💡 Example', `\`${cmd} ${two}\``] as [string, string]] : [])]).setFooter({ text: sig('Guide') });
+  return stackedEmbed('warn', '🔧 Needs a fix', hintFor(opt), [['📘 Usage', `\`${cmd}${one ? ' ' + one : ''}\``], ...(two && two !== one ? [['💡 Example', `\`${cmd} ${two}\``] as [string, string]] : [])]).setFooter(brandFooter('Guide'));
 }
 
 function parseNumberOrDuration(optName: string, raw: string): number {

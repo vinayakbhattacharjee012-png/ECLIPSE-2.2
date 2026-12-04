@@ -2,7 +2,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, sig } from '../../ui/theme.ts';
+import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
 import { eph } from '../util.ts';
 
 export interface SuggestCfg { channel: string; anon: boolean; role?: string; next: number }
@@ -28,7 +28,7 @@ export function card(s: Suggestion, g: Pick<Guild, 'name'>) {
   const e = new EmbedBuilder().setColor(st.color).setTitle(`💡 Suggestion #${s.n}`).setDescription(s.text.slice(0, 2000))
     .addFields({ name: 'Status', value: st.label, inline: true }, { name: 'Votes', value: `👍 ${s.up.length} · 👎 ${s.down.length}${total ? ` · ${pct}% for` : ''}`, inline: true },
       { name: 'From', value: s.anon ? 'Anonymous' : `<@${s.uid}>`, inline: true })
-    .setFooter({ text: sig(`Suggestions · ${g.name}`.slice(0, 80)) }).setTimestamp(s.ts);
+    .setFooter(brandFooter(`Suggestions · ${g.name}`.slice(0, 80))).setTimestamp(s.ts);
   if (s.reason || s.by) e.addFields({ name: s.status === 'denied' ? 'Why' : 'Staff note', value: `${s.reason?.slice(0, 900) || '—'}${s.by ? `\n— <@${s.by}>` : ''}` });
   const open = s.status === 'open' || s.status === 'considering';
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -73,7 +73,7 @@ export const H: Record<string, Handler> = {
     const old = cfgOf(c.store, c.guild.id);
     c.store.set('cfg:suggest', c.guild.id, { channel: ch.id, anon: c.a.anonymous ?? old?.anon ?? true, role: c.a.reviewer?.id ?? old?.role, next: old?.next ?? 0 } satisfies SuggestCfg);
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('suggestions:new').setEmoji('💡').setLabel('Make a suggestion').setStyle(ButtonStyle.Primary));
-    if (c.a.post !== false) await ch.send({ embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('💡 Suggestions').setDescription('Have an idea for the server? Press the button, describe it, and everyone can vote.').setFooter({ text: sig('Suggestions') })], components: [row] }).catch(() => {});
+    if (c.a.post !== false) await ch.send({ embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('💡 Suggestions').setDescription('Have an idea for the server? Press the button, describe it, and everyone can vote.').setFooter(brandFooter('Suggestions'))], components: [row] }).catch(() => {});
     return `✅ Suggestions go to <#${ch.id}>. Anonymous posts ${c.a.anonymous === false ? 'off' : 'allowed'}.`;
   },
   async 'suggest.submit'(c) { return eph(await post(c, c.guild, c.actor.id, String(c.a.idea ?? ''), !!c.a.anonymous)); },

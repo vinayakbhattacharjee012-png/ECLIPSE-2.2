@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type GuildMember } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, RoleSelectMenuBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type GuildMember } from 'discord.js';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec, respond } from '../../core/dispatch.ts';
 import { refuse } from '../../core/guard.ts';
@@ -11,18 +11,20 @@ import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 /** Quick actions: button key → the existing moderation command it runs, and what the form asks for. */
 export const ACTIONS = {
-  timeout: { label: 'Timeout', emoji: '🔇', root: 'mod', name: 'timeout', style: ButtonStyle.Primary, ask: 'Minutes (default 10)' },
+  timeout: { label: 'Timeout', emoji: '🔇', root: 'mod', name: 'timeout', style: ButtonStyle.Primary, ask: 'Duration' },
   untimeout: { label: 'Untimeout', emoji: '🔊', root: 'mod', name: 'unmute', style: ButtonStyle.Secondary, ask: '' },
   warn: { label: 'Warn', emoji: '⚠️', root: 'mod', name: 'warn', style: ButtonStyle.Primary, ask: '' },
   kick: { label: 'Kick', emoji: '👢', root: 'mod', name: 'kick', style: ButtonStyle.Danger, ask: '' },
   ban: { label: 'Ban', emoji: '🔨', root: 'mod', name: 'ban', style: ButtonStyle.Danger, ask: '' },
-  addrole: { label: '+ Role', emoji: '', root: 'role', name: 'add', style: ButtonStyle.Secondary, ask: 'Role ID' },
-  removerole: { label: '− Role', emoji: '', root: 'role', name: 'remove', style: ButtonStyle.Secondary, ask: 'Role ID' },
+  addrole: { label: '+ Role', emoji: '', root: 'role', name: 'add', style: ButtonStyle.Secondary, ask: 'Role' },
+  removerole: { label: '− Role', emoji: '', root: 'role', name: 'remove', style: ButtonStyle.Secondary, ask: 'Role' },
 } as const;
 type Key = keyof typeof ACTIONS;
 const isKey = (k: string): k is Key => k in ACTIONS;
 
-/** The form's text → the arguments the chosen command expects. Pure, so it is unit-tested. */
+/** Timeout lengths offered in the form, in minutes. */
+export const DURATIONS: [number, string][] = [[1, '1 minute'], [5, '5 minutes'], [10, '10 minutes'], [60, '1 hour'], [360, '6 hours'], [1440, '1 day'], [10080, '1 week']];
+/** The form's values → the arguments the chosen command expects. Pure, so it is unit-tested. */
 export function argsFor(key: Key, value: string, reason: string): { reason?: string; minutes?: number; roleId?: string } {
   const out: { reason?: string; minutes?: number; roleId?: string } = { reason: reason.trim() || undefined };
   if (key === 'timeout') out.minutes = value.trim() ? Math.trunc(Number(value)) : 10;
@@ -65,7 +67,9 @@ export const component: Module['component'] = async (i, d) => {
   }
   if (kind === 'pick' && i.isUserSelectMenu()) return void (await i.update(edit(managePanel(d, i.guildId!, i.values[0]))));
   if (kind === 'act' && i.isButton() && isKey(key) && /^\d{15,22}$/.test(uid ?? '')) {
-    const a = ACTIONS[key], fields = [a.ask ? new LabelBuilder().setLabel(a.ask).setTextInputComponent(new TextInputBuilder().setCustomId('value').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(40)) : null,
+    // pickers instead of typing: a duration list for timeouts, Discord's role picker for role changes
+    const a = ACTIONS[key], fields = [key === 'timeout' ? new LabelBuilder().setLabel('Duration').setStringSelectMenuComponent(new StringSelectMenuBuilder().setCustomId('value').addOptions(DURATIONS.map(([m, l]) => ({ label: l, value: String(m), default: m === 10 }))))
+      : key === 'addrole' || key === 'removerole' ? new LabelBuilder().setLabel('Role').setRoleSelectMenuComponent(new RoleSelectMenuBuilder().setCustomId('role').setMinValues(1).setMaxValues(1)) : null,
       new LabelBuilder().setLabel('Reason (optional)').setTextInputComponent(new TextInputBuilder().setCustomId('reason').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300))].filter(Boolean) as LabelBuilder[];
     const m = new ModalBuilder().setCustomId(`manage:go:${key}:${uid}`).setTitle(`${a.emoji} ${a.label}`);
     for (const f of fields) m.addLabelComponents(f);
@@ -75,7 +79,11 @@ export const component: Module['component'] = async (i, d) => {
     const userId = uid;
     const base = catalog.base(ACTIONS[key].root, ACTIONS[key].name); if (!base) return void refuse(i, '⚠️ That action is not available.');
     const user = await i.client.users.fetch(userId).catch(() => null); if (!user) return void refuse(i, '⚠️ No user has that ID.');
-    const value = (() => { try { return i.fields.getTextInputValue('value') ?? ''; } catch { return ''; } })();
+    const value = (() => { try {
+      if (key === 'timeout') return i.fields.getStringSelectValues('value')[0] ?? '';
+      if (key === 'addrole' || key === 'removerole') return i.fields.getSelectedRoles('role')?.first()?.id ?? '';
+      return '';
+    } catch { return ''; } })(); // a form sent before an update has the old fields: fall back to the defaults
     const args = argsFor(key, value, i.fields.getTextInputValue('reason') ?? '');
     const named: Record<string, any> = { user, reason: args.reason };
     if (args.minutes !== undefined) named.minutes = args.minutes;

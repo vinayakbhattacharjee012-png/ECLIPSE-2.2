@@ -1,6 +1,6 @@
 import { EmbedBuilder, type Message } from 'discord.js';
 import type { Handler, Module } from '../../core/types.ts';
-import { COLOR, sig } from '../../ui/theme.ts';
+import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
 export interface Afk { reason: string; ts: number; hits: { by: string; text: string; url: string; ts: number }[] }
@@ -14,18 +14,18 @@ type Who = { id: string; name: string; avatar?: string | null };
 export const afkSetCard = (u: Who, reason: string, ts: number) => new EmbedBuilder().setColor(COLOR.brand).setTitle('🌙 Away from keyboard')
   .setDescription(`<@${u.id}> stepped away. I'll collect every mention and hand them over when they're back.`).setThumbnail(u.avatar ?? null)
   .addFields({ name: '💬 Reason', value: clean(reason) || 'AFK', inline: true }, { name: '🕰️ Since', value: `<t:${Math.floor(ts / 1000)}:R>`, inline: true }, { name: '📨 Mentions', value: '`0` so far', inline: true })
-  .setFooter({ text: sig('AFK · send any message to come back') });
+  .setFooter(brandFooter('AFK · send any message to come back'));
 /** 🌙 Someone pinged an AFK member. */
 export const afkPingCard = (u: Who, a: Afk, now = Date.now()) => new EmbedBuilder().setColor(COLOR.warn).setTitle(`🌙 ${clean(u.name)} is away`)
   .setDescription(`> ${clean(a.reason) || 'AFK'}`).setThumbnail(u.avatar ?? null)
   .addFields({ name: `${EM.community.afk} Away for`, value: `\`${away(now - a.ts)}\``, inline: true }, { name: '📨 Mentions waiting', value: `\`${a.hits.length}\``, inline: true })
-  .setFooter({ text: sig('AFK · they will see your message when they return') });
+  .setFooter(brandFooter('AFK · they will see your message when they return'));
 /** ☀️ Back: how long, and who pinged with jump links. */
 export const afkBackCard = (u: Who, a: Afk, now = Date.now()) => {
   const e = new EmbedBuilder().setColor(COLOR.success).setTitle(`☀️ Welcome back, ${clean(u.name)}!`).setThumbnail(u.avatar ?? null)
     .setDescription(`You were away for **${away(now - a.ts)}**${a.hits.length ? '. Here is what you missed:' : ' and nobody pinged you.'}`)
     .addFields({ name: '📨 Missed mentions', value: `\`${a.hits.length}\``, inline: true }, { name: '💬 You were', value: clean(a.reason) || 'AFK', inline: true })
-    .setFooter({ text: sig('AFK') });
+    .setFooter(brandFooter('AFK'));
   if (a.hits.length) e.addFields({ name: '🔔 Who pinged you', value: a.hits.slice(-8).reverse().map((h) => `<@${h.by}> <t:${Math.floor(h.ts / 1000)}:R> · ${clean(h.text) || '(no text)'} · [jump](${h.url})`).join('\n').slice(0, 1024) });
   return e;
 };

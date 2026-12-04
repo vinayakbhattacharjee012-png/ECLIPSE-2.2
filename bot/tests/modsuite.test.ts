@@ -13,7 +13,7 @@ test('"Needs a fix" card for a ban with no member: usage and example', async () 
   const e = usageCard('v.', b, r.opt).toJSON();
   assert.equal(e.title, '🔧 Needs a fix'); assert.equal(e.description, 'Mention a server member or pass their user ID.');
   assert.deepEqual(e.fields!.map((f) => [f.name, f.value]), [['📘 Usage', '`v.ban @user [reason]`'], ['💡 Example', '`v.ban userID [reason]`']]);
-  assert.equal(e.footer!.text, `${EM.system.eclipse} Eclipse · Guide`);
+  assert.equal(e.footer!.text, 'Eclipse · Guide');
 });
 test('refusals become cards; normal text stays text', () => {
   assert.equal(problemCard('⛔ Target is above my role hierarchy.')!.toJSON().title, `${EM_NO} Not permitted`);

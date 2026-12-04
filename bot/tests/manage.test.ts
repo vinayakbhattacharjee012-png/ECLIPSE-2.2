@@ -35,3 +35,14 @@ test('staff buttons: owner can add Extra Owners, Extra Owners cannot; bots and t
   assert.match(assignStaff(emptyStaff(), 0, '2', ['own'], [], o) as string, /Server Owner/);
   assert.deepEqual(Object.values(STAFF).map((s) => s.slot), ['1', '2']);
 });
+
+test('manage forms use pickers: a duration list for timeouts and Discord\'s role picker for roles', async () => {
+  const { component, DURATIONS } = await import('../src/modules/manage/index.ts');
+  const open = async (key: string) => { let modal: any = null; await component!({ customId: `manage:act:${key}:123456789012345678`, isButton: () => true, showModal: async (m: any) => { modal = m; } } as any, {} as any); return JSON.stringify(modal.toJSON()); };
+  const t = await open('timeout');
+  assert.match(t, /"custom_id":"value"/); assert.match(t, /"label":"10 minutes","value":"10","default":true/);
+  assert.equal(DURATIONS.at(-1)![0], 10080, 'longest choice is one week');
+  const r = await open('addrole');
+  assert.match(r, /"type":6/, 'role select'); assert.match(r, /"custom_id":"role"/); assert.doesNotMatch(r, /Role ID/, 'nobody types role IDs any more');
+  const w = await open('warn'); assert.doesNotMatch(w, /"custom_id":"value"/, 'warn only asks for a reason');
+});

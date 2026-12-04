@@ -5,7 +5,7 @@ import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { edit, panel as v2Panel } from '../ui/componentsV2.ts';
 import { builderComponent, builderHandler } from './rolebuilder.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
-import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig } from '../ui/theme.ts';
+import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig, brandFooter } from '../ui/theme.ts';
 import { armedBar, toggleStates } from './security/controlcenter.ts';
 import { staffTier, TIER_NAMES } from './staff/tiers.ts';
 import { activePoints, renderWarningsPanel, warnMax } from './warnings.ts';
@@ -64,13 +64,13 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
   if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`).setDescription(`${text}\n-# Say hi in chat, grab your roles and enjoy the server.`)
     .addFields({ name: `${EM.community.member} Member`, value: `\`${m.user.username}\``, inline: true }, { name: `${EM.community.giveaway} You are our`, value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
-    .setFooter({ text: sig('Welcome') });
+    .setFooter(brandFooter('Welcome'));
   else if (kind === 'leave') e.setColor(COLOR.danger).setTitle(`👋 Goodbye, ${m.user.username}`)
     .addFields({ name: '📅 Joined', value: ts(m.joinedTimestamp), inline: true }, { name: '👥 Members now', value: `\`${n}\``, inline: true })
-    .setFooter({ text: sig('Farewell') });
+    .setFooter(brandFooter('Farewell'));
   else e.setColor(BOOST_PINK).setTitle(`${EM.community.vip} New Server Boost!`)
     .addFields({ name: '🚀 Boosts', value: `\`${g.premiumSubscriptionCount ?? 0}\``, inline: true }, { name: '⭐ Boost level', value: `\`${g.premiumTier}\``, inline: true })
-    .setFooter({ text: sig('Boost') });
+    .setFooter(brandFooter('Boost'));
   return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
 }
 

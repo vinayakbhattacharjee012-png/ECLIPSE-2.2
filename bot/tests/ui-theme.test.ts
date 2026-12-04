@@ -119,7 +119,8 @@ import { stackedEmbed } from '../src/ui/theme.ts';
 test('stacked card wraps plain values in code, keeps mentions', () => {
   const e = stackedEmbed('danger', 'T', 'd', [['A', 'plain'], ['B', '<@1>'], ['C', 5]]).toJSON();
   assert.deepEqual(e.fields!.map((f) => f.value), ['`plain`', '<@1>', '`5`']);
-  assert.equal(e.footer!.text, `${EM.system.eclipse} Eclipse · Card`);
+  assert.equal(e.footer!.text, 'Eclipse · Card', 'footers are plain text: custom emoji never render there');
+  assert.match(String(e.footer!.icon_url), /^https:\/\/cdn\.discordapp\.com\/emojis\/\d+\.png$/, 'the Eclipse mark is the footer icon');
 });
 
 import { accessGranted } from '../src/modules/access/grants.ts';

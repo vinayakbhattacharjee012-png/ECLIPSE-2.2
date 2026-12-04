@@ -3,7 +3,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlag
 import { audit } from '../../core/audit.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, sig } from '../../ui/theme.ts';
+import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
 import { roleIdsIn } from '../reactionrole/index.ts';
 import { eph } from '../util.ts';
 
@@ -23,7 +23,7 @@ export function usable(g: Pick<Guild, 'roles' | 'members'>, ids: string[]): Role
 }
 const rulesCard = (cfg: OnboardCfg, g: Guild) => ({
   embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle(`👋 Welcome to ${g.name}`.slice(0, 256)).setDescription(`**Server rules**\n${cfg.rules}`.slice(0, 4000))
-    .addFields({ name: 'How to join in', value: `Read the rules, then press **I accept**.${cfg.interests.length ? ' You can then pick what you are interested in.' : ''}` }).setFooter({ text: sig('Onboarding') })],
+    .addFields({ name: 'How to join in', value: `Read the rules, then press **I accept**.${cfg.interests.length ? ' You can then pick what you are interested in.' : ''}` }).setFooter(brandFooter('Onboarding'))],
   components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('onboarding:accept').setEmoji('✅').setLabel('I accept the rules').setStyle(ButtonStyle.Success),
     ...(cfg.interests.length ? [new ButtonBuilder().setCustomId('onboarding:pick').setEmoji('🎯').setLabel('Pick interests').setStyle(ButtonStyle.Secondary)] : []))],
 });

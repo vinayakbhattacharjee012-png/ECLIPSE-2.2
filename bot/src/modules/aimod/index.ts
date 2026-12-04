@@ -7,7 +7,7 @@ import { aiConfigured, AI_SETUP_NOTICE } from '../../core/env.ts';
 import { refuse } from '../../core/guard.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { catalog } from '../../registry/defs.ts';
-import { COLOR, sig } from '../../ui/theme.ts';
+import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
 import { callAI } from '../ai.ts';
 import { eph } from '../util.ts';
 
@@ -50,7 +50,7 @@ export function reviewCard(it: Item) {
     .setDescription(`> ${it.excerpt.replace(/\n/g, '\n> ')}`.slice(0, 1500))
     .addFields({ name: 'Author', value: `<@${it.uid}>`, inline: true }, { name: 'Message', value: `https://discord.com/channels/${it.gid}/${it.ch}/${it.msg}`, inline: true },
       { name: 'Why the AI flagged it', value: it.reason || '—' })
-    .setFooter({ text: sig(done ? `AI Review · ${it.status} by staff` : 'AI Review · suggestion only, staff decide') }).setTimestamp(it.ts);
+    .setFooter(brandFooter(done ? `AI Review · ${it.status} by staff` : 'AI Review · suggestion only, staff decide')).setTimestamp(it.ts);
   if (done) e.addFields({ name: 'Outcome', value: `${it.outcome ?? it.status}${it.by ? ` — <@${it.by}>` : ''}` });
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents((Object.keys(ACTS) as Act[]).map((a) =>
     new ButtonBuilder().setCustomId(`aimod:act:${it.id}:${a}`).setLabel(ACTS[a]).setStyle(a === 'dismiss' ? ButtonStyle.Secondary : a === 'delete' ? ButtonStyle.Primary : ButtonStyle.Danger).setDisabled(done)));
