@@ -9,7 +9,8 @@ export const BOOST_PINK = 0xf47fff;
 /** Soft violet accent of the help explorer embed. */
 export const HELP_ACCENT = 0xa78bfa;
 export type Tone = keyof typeof COLOR;
-export const BADGE = { armed: 'ARMED', off: 'OFF', quarantined: 'QUARANTINED', lockdown: 'LOCKDOWN', protected: 'PROTECTED', alert: 'ALERT' } as const;
+/** Status badges: 🟢 active, 🟡 warning, 🔴 critical, ⚪ disabled. */
+export const BADGE = { armed: '🟢 ARMED', off: '⚪ OFF', quarantined: '🟡 QUARANTINED', lockdown: '🔴 LOCKDOWN', protected: '🟢 PROTECTED', alert: '🟡 ALERT' } as const;
 export const BRAND = 'Eclipse Security', VERSION = 'v2.0';
 export const footerText = () => `${BRAND} • ${VERSION}`;
 

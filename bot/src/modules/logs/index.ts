@@ -20,7 +20,7 @@ import type { Store } from '../../storage/store.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { botNeeds } from '../util.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
-import { COLOR } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
 
 export const LOG_CATEGORIES: { key: LogCategory; label: string; channelName: string; desc: string; accent: number }[] = [
   { key: 'moderation', label: 'Moderation', channelName: 'mod-logs', desc: 'Bans, kicks, timeouts, warns, jails & purges', accent: 0xef4444 },
@@ -31,6 +31,10 @@ export const LOG_CATEGORIES: { key: LogCategory; label: string; channelName: str
 ];
 
 const CAT_MAP = Object.fromEntries(LOG_CATEGORIES.map((c) => [c.key, c])) as Record<LogCategory, (typeof LOG_CATEGORIES)[number]>;
+const CAT_ICON: Record<LogCategory, string> = { moderation: EM.moderation.gavel, messages: EM.information.logs, members: EM.community.member, server: EM.information.settings, security: EM.security.shield };
+/** Severity shown on every log, taken from the colour the caller chose for the event. No colour means a routine event. */
+export const severityOf = (accent?: number) => accent === COLOR.danger ? { dot: '🔴', name: 'Critical' } : accent === COLOR.warn ? { dot: '🟡', name: 'Warning' }
+  : accent === COLOR.success ? { dot: '🟢', name: 'Resolved' } : { dot: '🔵', name: 'Info' };
 
 export function defaultLogsCfg(): LogsConfig {
   return {
@@ -100,14 +104,15 @@ export async function emitLog(
   if (!chId) return false;
   const ch: any = guild.channels.cache.get(chId) ?? deps.client.channels.cache.get(chId);
   if (!ch?.isSendable?.()) return false;
-  const meta = CAT_MAP[category];
+  const meta = CAT_MAP[category], sev = severityOf(accent), now = Math.floor(Date.now() / 1000);
   const payload = panel({
     title,
-    badge: `${meta.label} Logs`,
+    badge: `-# ${CAT_ICON[category]} ${meta.label} Logs · ${sev.dot} ${sev.name}`,
     accent: accent ?? meta.accent,
     icon: category === 'security' ? 'radar' : 'shield',
     thumbnail: false,
-    body: [rows([...fields, ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])],
+    body: [rows([...fields, ['When', `<t:${now}:f> · <t:${now}:R>`]])],
+    footer: sig(`${meta.label} Logs`),
   });
   await ch.send({ ...payload, allowedMentions: { parse: [] } }).catch(() => {});
   return true;

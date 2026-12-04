@@ -12,11 +12,15 @@ import type { Appeal } from '../appeals/index.ts';
 import { armedBar, armedCount, toggleRows, toggleStates, TOGGLES } from './controlcenter.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 import { COLOR } from '../../ui/theme.ts';
-import { doomsdayView } from '../doomsday/index.ts';
+import { doomsdayView, stateOf as doomState } from '../doomsday/index.ts';
+import { levelName } from '../doomsday/engine.ts';
+import { categoryForAudit, resolveLogChannelId, type AuditRec } from '../../core/audit.ts';
+import { cfgOf as ticketCfg, ratingStats, type Rating, type Ticket } from '../tickets/config.ts';
+import { LOG_CATEGORIES, logsCfg } from '../logs/index.ts';
 
-export const TABS = { overview: 'Control Center', antinuke: 'Anti-Nuke', antiraid: 'Anti-Raid', staff: 'Trust & Staff', verification: 'Verification', automod: 'Auto-Mod', appeals: 'Appeals', backups: 'Backups', giveaways: 'Giveaways', doomsday: 'Doomsday' } as const;
+export const TABS = { overview: 'Control Center', antinuke: 'Anti-Nuke', antiraid: 'Anti-Raid', staff: 'Trust & Staff', verification: 'Verification', automod: 'Auto-Mod', appeals: 'Appeals', backups: 'Backups', giveaways: 'Giveaways', doomsday: 'Doomsday', tickets: 'Tickets', logging: 'Logging', stats: 'Statistics' } as const;
 export type Tab = keyof typeof TABS;
-const TAB_EMOJI: Record<Tab, string> = { overview: '🎛️', antinuke: '☢️', antiraid: '🌊', staff: '👑', verification: '✅', automod: '🤖', appeals: '⚖️', backups: '💾', giveaways: '🎉', doomsday: '🚨' };
+const TAB_EMOJI: Record<Tab, string> = { overview: '🎛️', antinuke: '☢️', antiraid: '🌊', staff: '👑', verification: '✅', automod: '🤖', appeals: '⚖️', backups: '💾', giveaways: '🎉', doomsday: '🚨', tickets: '🎫', logging: '📜', stats: '📊' };
 export const isTab = (t: string): t is Tab => t in TABS;
 const btn = (id: string, l: string, s = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(l).setStyle(s);
 const mention = (a: string[], p = '@') => (a.length ? a.slice(0, 6).map((x) => `<${p}${x}>`).join(' ') + (a.length > 6 ? ` +${a.length - 6}` : '') : '—');
@@ -29,14 +33,27 @@ export function render(tab: Tab, d: Pick<Deps, 'store'>, g: Guild, tier: Tier, n
   const badge = locked ? STATUS.lock : (tab === 'antiraid' ? r.on : s.on) ? STATUS.on : STATUS.off;
   const am = amCfg(d.store, g.id), amOn = Object.entries(am.rules).filter(([, x]) => x.on), vs = d.store.get<Record<string, number>>('vstat', g.id) ?? { pass: 0, fail: 0, kicked: 0 }, waiting = d.store.entries('vjoin', `${g.id}:`).length;
   const aps = d.store.entries<Appeal>('appeals', `${g.id}:`).map(([, x]) => x), openAps = aps.filter((x) => x.status === 'open'), last = s.incidents[s.incidents.length - 1];
-  const dv = tab === 'doomsday' ? doomsdayView(d.store, g, now) : null;
+  const dv = tab === 'doomsday' ? doomsdayView(d.store, g, now) : null, alertCh = resolveLogChannelId(d.store, g.id, 'security');
+  const tk = ticketCfg(d.store, g.id), openTk = d.store.entries<Ticket>('ticket').filter(([, x]) => x.gid === g.id), rated = ratingStats(d.store.entries<Rating>('ticketRate', `${g.id}:`).map(([, x]) => x).filter((x) => x.score > 0));
+  const lc = logsCfg(d.store, g.id), day = (d.store.get<AuditRec[]>('audit', g.id) ?? []).filter((x) => now - x.ts < 86_400_000);
   const body: Record<Tab, string[]> = {
     doomsday: dv?.body ?? [],
+    tickets: [rows([['Ticket types', String(Object.keys(tk.types).length)], ['Open now', String(openTk.length)], ['Open per member', String(tk.maxOpen)], ['Log channel', tk.log ? `<#${tk.log}>` : '—'], ['Transcripts', tk.transcripts ? `<#${tk.transcripts}>` : tk.log ? 'log channel' : '—'], ['Inactivity reminder', tk.remindHours ? `after ${tk.remindHours}h` : 'off'], ['Ratings', rated.n ? `${rated.avg}/5 from ${rated.n}` : 'none yet']]),
+      Object.values(tk.types).slice(0, 8).map((t) => `> ${t.emoji ?? '🎫'} **${t.label}** · ${t.roles.length ? t.roles.map((r) => `<@&${r}>`).join(' ') : 'no handler role'}`).join('\n') || '> No ticket types yet. Use `/ticket builder` or `/ticket quicksetup`.',
+      'Set up with `/ticket builder`, post the panel with `/ticket panel`, ratings with `/ticket stats`.'],
+    logging: [rows([['Mode', lc.mode === 'segregated' ? '🟢 one channel per category' : lc.mode === 'single' ? '🟡 one channel for everything' : '⚪ off'], ['Ignore bots', lc.ignoreBots ? 'yes' : 'no'], ['Ignored channels', String(lc.ignoredChannels?.length ?? 0)]]),
+      LOG_CATEGORIES.map((c) => { const id = lc.mode === 'single' ? lc.singleChannel : lc.channels[c.key]; return `> ${lc.enabled[c.key] === false ? '⚪' : '🟢'} **${c.label}** → ${id ? `<#${id}>` : 'not set'}`; }).join('\n'),
+      'Change with `/logs panel` or `/logs set`.'],
+    stats: [rows([['Members', (g as any).memberCount?.toLocaleString?.() ?? '—'], ['Channels', String((g as any).channels?.cache?.size ?? '—')], ['Roles', String((g as any).roles?.cache?.size ?? '—')], ['Boosts', `${(g as any).premiumSubscriptionCount ?? 0} · tier ${(g as any).premiumTier ?? 0}`], ['Created', (g as any).createdTimestamp ? `<t:${Math.floor((g as any).createdTimestamp / 1000)}:D>` : '—']]),
+      `**Last 24 hours** · ${day.length} logged action(s)\n${rows([['Moderation', String(day.filter((x) => categoryForAudit(x.feature, x.phase) === 'moderation').length)], ['Security', String(day.filter((x) => categoryForAudit(x.feature, x.phase) === 'security').length)], ['Refused (no permission)', String(day.filter((x) => x.phase === 'deny').length)]])}`,
+      '-# From the bot\'s own records: the last 100 audited actions per server.'],
     automod: [rows([['Rules on', `${amOn.length}/${Object.keys(am.rules).length}`], ['Timeout', `${am.timeoutMin} min`], ['Notices', am.notify ? 'on' : 'off'], ['Escalation', `timeout ${am.esc.timeout} · kick ${am.esc.kick} · ban ${am.esc.ban}`], ['Exempt', `${am.exemptChannels.length} channels · ${am.exemptRoles.length} roles`], ['Allowed domains', am.allow.slice(0, 5).join(', ') || '—'], ['Blocked words', String(am.words.length)]]),
       Object.entries(am.rules).map(([k, x]) => `> ${x.on ? '🟢' : '⚫'} **${k}** — limit ${x.limit} → ${x.action}`).join('\n'), 'Edit with `/automod rule`, `/automod config` and `/automod exempt`.'],
     appeals: [rows([['Open', String(openAps.length)], ['Approved', String(aps.filter((x) => x.status === 'approved').length)], ['Denied', String(aps.filter((x) => x.status === 'denied').length)], ['Review channel', d.store.get<any>('cfg:appeals', g.id)?.channel ? `<#${d.store.get<any>('cfg:appeals', g.id).channel}>` : '—']]),
       openAps.slice(0, 6).map((x) => `> 🟡 **#${x.n}** ${x.type} — <@${x.userId}> <t:${Math.floor(x.ts / 1000)}:R>`).join('\n') || '> No open appeals.'],
-    overview: [`**${armedBar(states)}** · ${armedCount(states)} of ${TOGGLES.length} protections on`, rows([['Anti-Nuke', s.on ? STATUS.on : STATUS.off], ['Anti-Raid', r.active ? STATUS.lock : r.on ? STATUS.on : STATUS.off], ['Verification', v ? `${STATUS.on} (${v.mode})` : STATUS.off], ['Auto-backup', b.hours ? `every ${b.hours}h · ${snaps.length} snapshots` : `${STATUS.off} · ${snaps.length} snapshots`], ['Staff', `${st['1'].u.length + st['1'].r.length} Extra Owners · ${st['2'].u.length + st['2'].r.length} Trusted Mods · ${st['3'].u.length + st['3'].r.length} Extra Mods`], ['Giveaways', `${gws.length} active`], ['Incidents (24h)', hits]])],
+    overview: [`**${armedBar(states)}** · ${armedCount(states)} of ${TOGGLES.length} protections on`, rows([['Anti-Nuke', s.on ? STATUS.on : STATUS.off], ['Anti-Raid', r.active ? STATUS.lock : r.on ? STATUS.on : STATUS.off], ['Verification', v ? `${STATUS.on} (${v.mode})` : STATUS.off], ['Auto-backup', b.hours ? `every ${b.hours}h · ${snaps.length} snapshots` : `${STATUS.off} · ${snaps.length} snapshots`], ['Staff', `${st['1'].u.length + st['1'].r.length} Extra Owners · ${st['2'].u.length + st['2'].r.length} Trusted Mods · ${st['3'].u.length + st['3'].r.length} Extra Mods`], ['Giveaways', `${gws.length} active`], ['Incidents (24h)', hits], ['DOOMSDAY', levelName(doomState(d.store, g.id).level as any)]]),
+      `**Alerts** · ${alertCh ? `<#${alertCh}>` : 'not set · use `/logs set category:security`'}\n**Trusted operators** · ${s.trusted.length} user(s)/role(s) · manage with \`/antinuke whitelist\``,
+      `**Recent security events**\n${s.incidents.slice(-3).reverse().map((x) => `> <t:${Math.floor(x.ts / 1000)}:R> **${GUARDS[x.guard]?.label ?? x.guard}** · <@${x.by}>${x.note ? ` · ${x.note.slice(0, 80)}` : ''}`).join('\n') || '> None recorded.'}`],
     antinuke: [rows([['Status', s.on ? '🟢 ARMED' : '⚪ PAUSED'], ['Punishment', s.punish], ['Limits', `${Object.keys(GUARDS).length} guards`], ['Recovery', s.recovery ? 'on' : 'off'], ['Beast Mode', s.beast ? 'on' : 'off']]),
       s.on ? `🟢 **Aegis is guarding ${(g.name ?? 'this server').slice(0, 60)}.** Every destructive action is checked against your limits.` : `⚪ **Aegis is idle on ${(g.name ?? 'this server').slice(0, 60)}.** Switch it on below to start guarding.`,
       `**🧭 Watching for**\n◆ Channel, category & role wipes or mass edits\n◆ Mass bans, kicks, unbans & member prunes\n◆ Webhook floods, @everyone abuse & rogue bots\n◆ Emoji, sticker, permission & vanity tampering`,
