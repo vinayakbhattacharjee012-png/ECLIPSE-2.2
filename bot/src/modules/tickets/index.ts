@@ -1,4 +1,4 @@
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, FileUploadBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type TextChannel } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, FileUploadBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type TextChannel } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import { gate, refuse } from '../../core/guard.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
@@ -41,7 +41,10 @@ export function ticketCard(t: Ticket, ty: TicketType | undefined) {
     ...(ty?.welcome ? [ty.welcome.slice(0, 500)] : []),
   ];
   return panel({ dividers: true, title: `🎫 Ticket #${pad(t.number)} · ${ty?.label ?? t.type}`, badge: `${PRIORITY_ICON[t.priority]} ${t.priority} priority`, accent: PRIORITY_COLOR[t.priority], icon: 'shield', body,
-    controls: [row(btn('tickets:claim', t.claimed ? 'Unclaim' : 'Claim', ButtonStyle.Success), btn('tickets:close', 'Close', ButtonStyle.Danger))], footer: `Opened <t:${Math.floor(t.created / 1000)}:R>` });
+    controls: [row(btn('tickets:claim', t.claimed ? 'Unclaim' : 'Claim', ButtonStyle.Success), btn('tickets:tr', 'Transcript'), btn('tickets:close', 'Close', ButtonStyle.Danger)),
+      row(new UserSelectMenuBuilder().setCustomId('tickets:add').setPlaceholder('Add a member to this ticket (staff)').setMinValues(1).setMaxValues(1)),
+      row(new UserSelectMenuBuilder().setCustomId('tickets:rm').setPlaceholder('Remove a member from this ticket (staff)').setMinValues(1).setMaxValues(1))],
+    footer: `${EM.system.eclipse} Eclipse · Support · opened <t:${Math.floor(t.created / 1000)}:R>` });
 }
 
 async function refreshCard(guild: Guild, ch: TextChannel, t: Ticket, cfg: TicketCfg) {
@@ -280,6 +283,23 @@ export const component: Module['component'] = async (i, d) => {
     return void i.update(edit(ticketCard(t, cfg.types[t.type])));
   }
   if (kind === 'close') { if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can close this ticket.'); return void i.showModal(closeModal(cfg.closeReason)); }
+  if (kind === 'tr') { // transcript for staff or the opener, sent privately
+    if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can get the transcript.');
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    return void i.editReply({ content: `📄 Transcript of ticket **#${pad(t.number)}** so far.`, files: await buildTranscript(i.channel, headerOf(t, cfg), cfg.transcriptFormat) });
+  }
+  if (kind === 'add' || kind === 'rm') {
+    if (!staff) return void refuse(i, '⛔ Only ticket staff can change who is in this ticket.');
+    const uid = i.values?.[0], m = uid ? await i.guild.members.fetch(uid).catch(() => null) : null; if (!m) return void refuse(i, '⚠️ That member is not in the server.');
+    if (m.user.bot) return void refuse(i, '⚠️ Bots can\'t be added or removed here.');
+    if (kind === 'rm') {
+      if (uid === t.owner) return void refuse(i, '⛔ The person who opened the ticket stays in it.');
+      if (isStaff([...m.roles.cache.keys()], cfg.types[t.type], m.permissions.has(P.ManageMessages))) return void refuse(i, '⛔ That person is staff for this ticket.');
+      await i.channel.permissionOverwrites.delete(uid);
+    } else await i.channel.permissionOverwrites.edit(uid, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true });
+    audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, targetId: uid, feature: `ticket.${kind === 'add' ? 'adduser' : 'removeuser'}`, phase: 'ok', detail: `#${t.number}` });
+    return void i.reply({ content: kind === 'add' ? `➕ <@${uid}> was added to this ticket by <@${i.user.id}>.` : `➖ <@${uid}> was removed from this ticket by <@${i.user.id}>.`, allowedMentions: { users: kind === 'add' ? [uid] : [] } });
+  }
   if (kind === 'closem' && i.isModalSubmit()) {
     if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can close this ticket.');
     await i.reply({ content: `${EM.security.lock} Closing this ticket…`, flags: MessageFlags.Ephemeral }); await closeTicket(d, i.guild, i.channel, i.user.id, i.fields.getTextInputValue('reason').trim());

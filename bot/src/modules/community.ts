@@ -53,12 +53,18 @@ export const H: Record<string, Handler> = {
     const w = gcfg<any>(c.store, c.guild.id, 'welcome', {}); w[String(c.a.kind)] = { ch: c.a.channel.id, msg: String(c.a.message ?? defaults[String(c.a.kind)]).slice(0, 500) };
     setGcfg(c.store, c.guild.id, 'welcome', w); return `✅ ${c.a.kind} card configured.`;
   },
-  async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { ...welcomeCard(c.actor, String(c.a.kind), w.msg), allowedMentions: { parse: [] } } : 'Not configured. Use `/welcome set`.'; },
+  async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { ...welcomeCard(c.actor, String(c.a.kind), w.msg, welcomeLinks(c.store, c.guild)), allowedMentions: { parse: [] } } : 'Not configured. Use `/welcome set`.'; },
 };
 const defaults: Record<string, string> = { welcome: 'Hey {user}, welcome to **{server}**! Grab your roles, read the rules and say hi. 💬', leave: '**{username}** has left **{server}**. We hope to see you again!', boost: `Thank you {user} for boosting **{server}**! ${EM.community.vip}` };
 export const ordinal = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 /** Welcome / goodbye / boost card. {user} is a mention, {username} the plain name, {server} and {count} as before. Welcomes ping the new member. */
-export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
+/** Where the welcome card's buttons point: the rules channel and a published role board, only if they exist. */
+export function welcomeLinks(store: any, g: { id: string; rulesChannelId?: string | null }) {
+  const rules = store.get('cfg:onboard', g.id)?.channel ?? g.rulesChannelId ?? undefined;
+  const roles = (store.entries('rboard', `${g.id}:`) as [string, any][]).map(([, b]) => b.ch).find(Boolean);
+  return { rules, roles } as { rules?: string; roles?: string };
+}
+export function welcomeCard(m: GuildMember, kind: string, tpl: string, links: { rules?: string; roles?: string } = {}) {
   const g = m.guild, n = g.memberCount, ts = (x?: number | null) => (x ? `<t:${Math.floor(x / 1000)}:R>` : 'unknown');
   const text = tpl.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username).replaceAll('{server}', g.name).replaceAll('{count}', String(n)).slice(0, 1500);
   const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
@@ -71,7 +77,10 @@ export function welcomeCard(m: GuildMember, kind: string, tpl: string) {
   else e.setColor(BOOST_PINK).setTitle(`${EM.community.vip} New Server Boost!`)
     .addFields({ name: '🚀 Boosts', value: `\`${g.premiumSubscriptionCount ?? 0}\``, inline: true }, { name: '⭐ Boost level', value: `\`${g.premiumTier}\``, inline: true })
     .setFooter(brandFooter('Boost'));
-  return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
+  const url = (ch: string) => `https://discord.com/channels/${g.id}/${ch}`;
+  const nav = kind === 'welcome' ? [links.rules && new ButtonBuilder().setLabel('Read the rules').setEmoji('📜').setStyle(ButtonStyle.Link).setURL(url(links.rules)),
+    links.roles && new ButtonBuilder().setLabel('Get roles').setEmoji('🎭').setStyle(ButtonStyle.Link).setURL(url(links.roles))].filter(Boolean) as ButtonBuilder[] : [];
+  return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] }, ...(nav.length ? { components: [new ActionRowBuilder<ButtonBuilder>().addComponents(nav)] } : {}) };
 }
 
 export interface RolePanel { gid: string; roles: string[]; exclusive?: boolean; max?: number; hours?: number; emojis?: Record<string, string> }
@@ -189,7 +198,7 @@ export const jobs: Module['jobs'] = {
 };
 
 export const hook: Module['hook'] = (d) => {
-  const sendCard = (m: GuildMember, kind: string) => { const w = gcfg<any>(d.store, m.guild.id, 'welcome', {})[kind]; const ch: any = w && m.guild.channels.cache.get(w.ch); if (ch?.isSendable()) void ch.send(welcomeCard(m, kind, w.msg)).catch(() => {}); };
+  const sendCard = (m: GuildMember, kind: string) => { const w = gcfg<any>(d.store, m.guild.id, 'welcome', {})[kind]; const ch: any = w && m.guild.channels.cache.get(w.ch); if (ch?.isSendable()) void ch.send(welcomeCard(m, kind, w.msg, welcomeLinks(d.store, m.guild))).catch(() => {}); };
   d.client.on('guildMemberAdd', (m) => sendCard(m, 'welcome'));
   d.client.on('guildMemberRemove', (m) => sendCard(m as GuildMember, 'leave'));
   d.client.on('guildMemberUpdate', (o, n) => { if (!o.premiumSince && n.premiumSince) sendCard(n, 'boost'); });

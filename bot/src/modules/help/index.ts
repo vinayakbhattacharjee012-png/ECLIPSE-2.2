@@ -1,4 +1,6 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits as P, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits as P, PermissionsBitField, StringSelectMenuBuilder, StringSelectMenuOptionBuilder } from 'discord.js';
+import type { Base } from '../../registry/catalog.ts';
+import { TIER_NAMES } from '../staff/tiers.ts';
 import { COLOR } from '../../ui/theme.ts';
 import { ROOT_DESC } from '../../core/commands.ts';
 import { getEnv } from '../../core/env.ts';
@@ -85,6 +87,23 @@ export function helpView(_who: string, id: string, page: number, prefix: string,
   return panel({ title, badge, body, controls, dividers: true, thumbnail: false, accent: COLOR.brand, ephemeral: true, footer: `${EM.system.eclipse} Powered by Eclipse` });
 }
 
+/** Who can run a command: its Discord permission, staff rank, or everyone. Read from the registry, never typed by hand. */
+const PERM_NAME: Record<string, string> = { ManageGuild: 'Manage Server', ModerateMembers: 'Timeout Members', ManageRoles: 'Manage Roles', ManageMessages: 'Manage Messages', ManageChannels: 'Manage Channels', BanMembers: 'Ban Members', KickMembers: 'Kick Members', Administrator: 'Administrator' };
+export function needsOf(b: Pick<Base, 'perms' | 'tier' | 'grant'>): string {
+  if (b.tier !== undefined) return `staff rank ${TIER_NAMES[b.tier]}${b.tier > 0 ? ' or higher' : ''}`;
+  const perms = b.perms ? new PermissionsBitField(b.perms).toArray().map((x) => PERM_NAME[x] ?? x.replace(/([a-z])([A-Z])/g, '$1 $2')) : [];
+  if (!perms.length) return 'everyone';
+  return `${perms.join(', ')}${b.grant !== undefined ? ` (or staff rank ${TIER_NAMES[b.grant]}+)` : ''}`;
+}
+/** A filled-in example from the command's real options: required ones only, using allowed values where the registry lists them. */
+const SAMPLE_BY_NAME: Record<string, string> = { reason: 'spamming', prize: 'Discord Nitro', duration: '1d', title: 'Roles', message: 'Hello!', idea: 'Add a memes channel', word: 'badword', label: 'Support', id: 'support', question: 'Pizza or pasta?' };
+const SAMPLE_BY_TYPE: Record<string, string> = { u: '@member', r: '@role', c: '#channel', i: '10', b: 'true', a: '(attach a file)', s: 'text' };
+export function exampleOf(b: Pick<Base, 'root' | 'name' | 'opts' | 'axes'>, prefix: string): string {
+  const head = b.root === b.name ? `${prefix}${b.root}` : `${prefix}${b.root} ${b.name}`;
+  const args = b.opts.filter((o) => o.req).map((o) => { const ax = b.axes.find(([n]) => n === o.n)?.[1]?.[0]; return ax !== undefined ? String(ax) : SAMPLE_BY_NAME[o.n] ?? SAMPLE_BY_TYPE[o.t] ?? o.n; });
+  return [head, ...args].join(' ');
+}
+
 /** Every command group with all of its sub-commands, packed into pages of at most ~3300 characters. */
 export function allPages(): string[] {
   const roots = [...new Set(catalog.bases.map((b) => b.root))].sort((a, b) => CATS.findIndex((c) => c.id === categoryOf(a).id) - CATS.findIndex((c) => c.id === categoryOf(b).id) || a.localeCompare(b));
@@ -116,7 +135,7 @@ export const H: Record<string, Handler> = {
     if (!matches.length) return `No command group found for \`${query}\`. Run \`${prefix}help\` to browse every command.`;
     const lines = matches.slice(0, 15).map((b) => {
       const head = b.root === b.name ? `${prefix}${b.root}` : `${prefix}${b.root} ${b.name}`, args = b.opts.map((o) => (o.req ? `<${o.n}>` : `[${o.n}]`)).join(' ');
-      return `> \`${head}${args ? ` ${args}` : ''}\` — ${b.desc}`;
+      return `> \`${head}${args ? ` ${args}` : ''}\` — ${b.desc}\n> -# Needs ${needsOf(b)} · e.g. \`${exampleOf(b, prefix)}\``;
     });
     return panel({ title: `Command Help · ${r}`, badge: `${categoryOf(r).emoji} ${categoryOf(r).label} · ${matches.length} command(s)`, accent: THEME.brand, icon: 'shield', ephemeral: true, body: [lines.join('\n')], footer: `Replace ${prefix} with / for slash commands.` });
   },
