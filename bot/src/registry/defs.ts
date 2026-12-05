@@ -334,6 +334,7 @@ d('autoresponder', 'autoresponder', 'remove', 'Delete an auto responder', { p: '
 d('autoresponder', 'autoresponder', 'toggle', 'Turn an auto responder on or off', { p: 'ManageGuild', g: 2, o: 'id:i!' });
 d('autoresponder', 'autoresponder', 'list', 'List auto responders', { p: 'ManageGuild', g: 2, e: true });
 d('autoresponder', 'autoresponder', 'clear', 'Delete every auto responder', { p: 'ManageGuild', g: 1, risk: true });
+d('snipe', 'snipe', 'snipe', 'Show deleted messages in this channel, or manage snipe: stats, clear, on, off', { p: 'ManageMessages', e: true, o: 'action:s,amount:i,user:u,keep:i', ax: axis({ action: ['show', 'stats', 'clear', 'on', 'off'], amount: range(1, 10), keep: [5, 10, 25, 50, 100, 200] }) });
 d('sticky', 'sticky', 'set', 'Keep a message at the bottom of a channel', { p: 'ManageMessages', g: 2, risk: true, o: 'message:s!,channel:c,title:s' });
 d('sticky', 'sticky', 'remove', 'Remove the sticky message from a channel', { p: 'ManageMessages', g: 2, o: 'channel:c' });
 d('sticky', 'sticky', 'list', 'List sticky messages', { p: 'ManageMessages', g: 2, e: true });

@@ -28,6 +28,7 @@ export const ROOT_DESC: Record<string, string> = {
   announce: 'Schedule one-off or repeating announcements',
   autoresponder: 'Keyword auto-replies with placeholders',
   sticky: 'Sticky messages that stay at the bottom',
+  snipe: 'Show deleted messages (opt-in, kept per channel)',
   autoslowmode: 'Automatic slowmode during chat spikes',
   reactionrole: 'Role buttons on embeds',
   'cleanup-stale': 'Prune stale giveaways, tickets and old data',

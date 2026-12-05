@@ -45,13 +45,14 @@ const L: Record<string, () => Promise<Module>> = {
   cleanup: () => import('../modules/cleanup/index.ts'),
   panels: () => import('../modules/panels/index.ts'),
   core: () => import('../modules/core.ts'),
+  snipe: () => import('../modules/snipe/index.ts'),
 };
 
 const cache: Record<string, Module> = {};
 
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
-export const HOOK_MODULES = ['automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets', 'aimod', 'giveaways', 'doomsday'];
+export const HOOK_MODULES = ['snipe', 'automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets', 'aimod', 'giveaways', 'doomsday'];
 
 export const loadModule = async (name: string): Promise<Module> => {
   if (cache[name]) return cache[name];
