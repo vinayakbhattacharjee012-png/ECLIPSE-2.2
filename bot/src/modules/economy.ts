@@ -5,6 +5,8 @@ import { audit } from '../core/audit.ts';
 import { card, eph, levelOf, pick, rnd, saveWallet, wallet, type Wallet } from './util.ts';
 import { randomUUID } from 'node:crypto';
 import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
+import { board as xpBoard, progress, rankOf, recordXp, renderRankCard, type Source } from './xpboard.ts';
+import { AttachmentBuilder } from 'discord.js';
 
 const coin = (n: number) => `🪙 ${n.toLocaleString()}`;
 const need = (w: Wallet, n: number) => (!Number.isInteger(n) || n < 1 ? 'Amount must be a positive whole number.' : w.coins < n ? `You only have ${coin(w.coins)}.` : null);
@@ -87,7 +89,10 @@ export const H: Record<string, Handler> = {
   },
   async equip(c) { const w = wallet(c.store, c.guild.id, c.actor.id), name = String(c.a.name); if (!(w.items[name] > 0)) return 'You do not own that.'; w.equipped = name; saveWallet(c.store, c.guild.id, c.actor.id, w); return `✅ Equipped **${name}**.`; },
   // levels
-  async rank(c) { const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id), L = levelOf(w.xp), nxt = 50 * (L + 1) ** 2; return { embeds: [card(`${u.username} · Level ${L}`, `XP **${w.xp}** / ${nxt}\n${'▰'.repeat(Math.floor(((w.xp - 50 * L * L) / (nxt - 50 * L * L)) * 10))}${'▱'.repeat(10 - Math.floor(((w.xp - 50 * L * L) / (nxt - 50 * L * L)) * 10))}`)] }; },
+  async rank(c) {
+    const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id), buf = await renderRankCard({ user: u, xp: w.xp, rank: rankOf(c.store, c.guild.id, u.id), color: w.color });
+    return { content: `🏆 ${u.username} · level ${progress(w.xp).level}`, files: [new AttachmentBuilder(buf, { name: 'rank.png' })] };
+  },
   async rewardadd(c) {
     const r = c.a.role, e = checkRole(c.guild, c.actor, r) ?? (isDangerous(r) ? 'Role has dangerous permissions.' : null); if (e) return `⛔ ${e}`;
     const m = c.store.get<any>('rewards', c.guild.id) ?? {}; m[c.a.level] = r.id; c.store.set('rewards', c.guild.id, m); return `✅ Level ${c.a.level} → ${r}.`;
@@ -113,7 +118,35 @@ const board = (c: Parameters<Handler>[0], f: 'coins' | 'xp') => {
   const rows = c.store.entries<Wallet>('wallet', `${c.guild.id}:`).map(([k, w]) => [k.split(':')[1], w[f]] as const).sort((a, b) => b[1] - a[1]).slice(0, 10);
   return { embeds: [card(f === 'coins' ? '🏆 Richest' : '🏆 XP leaders', rows.map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString()}`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
 };
-H['level.top'] = async (c) => board(c, 'xp');
+// Current week/month use the split totals kept since this update; 'all' is the lifetime total on each wallet.
+H['level.top'] = async (c) => {
+  const p = String(c.a.period ?? 'all'), src = String(c.a.source ?? 'all') as Source | 'all';
+  if (p === 'all' && src !== 'all') return 'Text and voice splits are kept per week and per month. Use `period:week` or `period:month`.';
+  const rows: [string, number][] = p === 'all'
+    ? c.store.entries<Wallet>('wallet', `${c.guild.id}:`).map(([k, w]) => [k.split(':')[1], w.xp] as [string, number]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
+    : xpBoard(c.store, c.guild.id, p as 'week' | 'month', src);
+  const title = `🏆 XP leaders · ${p === 'all' ? 'all time' : `this ${p}`}${src === 'all' ? '' : ` · ${src} XP`}`;
+  return { embeds: [card(title, rows.slice(0, 10).map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString('en-US')} XP`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
+};
+H['level.config'] = async (c) => {
+  const old = levelCfg(c.store, c.guild.id), next: Partial<LevelCfg> = {};
+  if (c.a.min !== undefined) next.min = Number(c.a.min);
+  if (c.a.max !== undefined) next.max = Number(c.a.max);
+  if (c.a.cooldown !== undefined) next.cooldownSec = Number(c.a.cooldown);
+  if (c.a.voice !== undefined) next.voice = Number(c.a.voice);
+  if (c.a.message !== undefined) next.msg = String(c.a.message).slice(0, 500);
+  if (c.a.channel !== undefined) next.channel = c.a.channel.id;
+  if (c.a.announce !== undefined) next.announce = !!c.a.announce;
+  const merged = { ...old, ...next };
+  if (merged.min > merged.max) return '⛔ The minimum XP cannot be more than the maximum.';
+  c.store.set('cfg:levels', c.guild.id, merged);
+  return eph(`✅ Level-up settings saved: ${merged.min}–${merged.max} XP per message, ${merged.cooldownSec}s cooldown, ${merged.voice} XP per voice minute, announcements ${merged.announce ? `${merged.channel ? `in <#${merged.channel}>` : 'in the chat where the level-up happened'}` : 'off'}.`);
+};
+H['level.rewards'] = async (c) => {
+  const m = c.store.get<Record<string, string>>('rewards', c.guild.id) ?? {};
+  const rows = Object.entries(m).map(([lv, r]) => [Number(lv), r] as const).sort((a, b) => a[0] - b[0]);
+  return { embeds: [card('🎖️ Level rewards', rows.map(([lv, r]) => `**Level ${lv}** → <@&${r}>`).join('\n') || 'No rewards yet. Add one with `level rewardadd`.')], allowedMentions: { parse: [] } };
+};
 
 export const component: Module['component'] = async (i, deps) => {
   const [, kind, id] = i.customId.split(':'), st = deps.store;
@@ -127,13 +160,14 @@ export const component: Module['component'] = async (i, deps) => {
   await i.update({ content: `✅ Trade complete: **${t.it}** for ${coin(t.price)}.`, components: [] });
 };
 
-export interface LevelCfg { min: number; max: number; voice: number; cooldownSec: number; msg: string }
-export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: `${EM.community.giveaway} {user} reached **level {level}**!` };
+export interface LevelCfg { min: number; max: number; voice: number; cooldownSec: number; msg: string; announce: boolean; channel?: string }
+export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: `${EM.community.giveaway} {user} reached **level {level}**!`, announce: true };
 export const levelCfg = (s: Deps['store'], gid: string): LevelCfg => ({ ...LEVEL_DEFAULTS, ...(s.get<Partial<LevelCfg>>('cfg:levels', gid) ?? {}) });
 
 /** Add XP; on level-up give every reward role passed on the way and announce it (if a channel is given). */
-export async function grantXp(d: Pick<Deps, 'store'>, guild: Message['guild'] & {}, member: any, amount: number, channel?: any) {
-  const w = wallet(d.store, guild.id, member.id), before = levelOf(w.xp); w.xp += Math.max(0, Math.round(amount)); saveWallet(d.store, guild.id, member.id, w);
+export async function grantXp(d: Pick<Deps, 'store'>, guild: Message['guild'] & {}, member: any, amount: number, channel?: any, src: Source = 'text') {
+  const gain = Math.max(0, Math.round(amount)), w = wallet(d.store, guild.id, member.id), before = levelOf(w.xp); w.xp += gain; saveWallet(d.store, guild.id, member.id, w);
+  recordXp(d.store, guild.id, member.id, gain, src);
   const L = levelOf(w.xp); if (L <= before) return L;
   audit(d.store, (guild as any).client ?? null, { guildId: guild.id, userId: member.id, feature: 'xp.levelup', phase: 'ok', detail: `level ${before} → ${L} (${w.xp} XP)` });
   const rewards = d.store.get<Record<string, string>>('rewards', guild.id) ?? {}, me = guild.members.me!, got: string[] = [];
@@ -141,9 +175,10 @@ export async function grantXp(d: Pick<Deps, 'store'>, guild: Message['guild'] & 
     const role = rewards[lv] && guild.roles.cache.get(rewards[lv]);
     if (role && !isDangerous(role) && me.roles.highest.position > role.position && !member.roles.cache.has(role.id)) { await member.roles.add(role, `level ${lv} reward`).catch(() => {}); got.push(role.name); }
   }
-  if (channel && 'send' in channel) {
-    const t = levelCfg(d.store, guild.id).msg.replace(/\{user\}/gi, `<@${member.id}>`).replace(/\{level\}/gi, String(L)).replace(/\{server\}/gi, guild.name).slice(0, 1800);
-    void channel.send({ content: `${t}${got.length ? ` Reward: ${got.join(', ')}` : ''}`, allowedMentions: { users: [member.id] } }).catch(() => {});
+  const cfg = levelCfg(d.store, guild.id), target: any = cfg.channel ? guild.channels.cache.get(cfg.channel) : channel;
+  if (cfg.announce && target?.isSendable?.()) {
+    const t = cfg.msg.replace(/\{user\}/gi, `<@${member.id}>`).replace(/\{level\}/gi, String(L)).replace(/\{server\}/gi, guild.name).slice(0, 1800);
+    void target.send({ content: `${t}${got.length ? ` Reward: ${got.join(', ')}` : ''}`, allowedMentions: { users: [member.id] } }).catch(() => {});
   }
   return L;
 }
@@ -160,7 +195,7 @@ export const hook: Module['hook'] = (d) => {
   d.client.on('voiceStateUpdate', async (o, n) => {
     const mem = n.member ?? o.member; if (!mem || mem.user.bot) return;
     const k = `${n.guild.id}:${mem.id}`, prev = voice.get(k), now = Date.now(), cfg = levelCfg(d.store, n.guild.id);
-    if (prev && prev.ch !== n.guild.afkChannelId && cfg.voice > 0) { const mins = Math.min(600, Math.floor((now - prev.t) / 60_000)); if (mins > 0) await grantXp(d, n.guild, mem, mins * cfg.voice); }
+    if (prev && prev.ch !== n.guild.afkChannelId && cfg.voice > 0) { const mins = Math.min(600, Math.floor((now - prev.t) / 60_000)); if (mins > 0) await grantXp(d, n.guild, mem, mins * cfg.voice, undefined, 'voice'); }
     if (n.channelId && !n.selfDeaf && !n.serverDeaf) voice.set(k, { t: now, ch: n.channelId }); else voice.delete(k);
     if (voice.size > 20_000) voice.delete(voice.keys().next().value!);
   });

@@ -1,14 +1,8 @@
 // Welcome banner: a generated image (avatar, name, server, member count) posted when someone joins.
-import { resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { AttachmentBuilder, type GuildMember, type User } from 'discord.js';
-import { createCanvas, GlobalFonts, loadImage, type SKRSContext2D } from '@napi-rs/canvas';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { avatarOf, fit } from '../../ui/card.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
-
-const FONTS = resolve(dirname(fileURLToPath(import.meta.url)), '../../../assets/fonts');
-GlobalFonts.registerFromPath(resolve(FONTS, 'Orbitron-ExtraBold.ttf'), 'Orbitron');
-GlobalFonts.registerFromPath(resolve(FONTS, 'Inter-Regular.ttf'), 'Inter');
-GlobalFonts.registerFromPath(resolve(FONTS, 'Rajdhani-Bold.ttf'), 'Rajdhani');
 
 /** Colours come from the ECLIPSE palette. Each template is a background gradient plus one accent. */
 export const TEMPLATES = {
@@ -23,13 +17,6 @@ export type Template = keyof typeof TEMPLATES;
 export interface BannerCfg { on: boolean; channel?: string; template: Template; message: string }
 export const DEFAULT_MESSAGE = 'Glad to have you here. Read the rules and say hi!';
 const cfgOf = (s: Deps['store'], gid: string): BannerCfg => ({ on: false, template: 'midnight', message: DEFAULT_MESSAGE, ...(s.get<BannerCfg>('cfg:banner', gid) ?? {}) });
-
-/** Shrinks a font until the text fits the width, so long server names never spill out of the banner. */
-function fit(ctx: SKRSContext2D, text: string, weight: string, size: number, family: string, maxW: number) {
-  let px = size;
-  do { ctx.font = `${weight} ${px}px "${family}"`; px -= 2; } while (ctx.measureText(text).width > maxW && px > 18);
-  return text;
-}
 
 export async function renderBanner(o: { template: Template; server: string; user: string; count: number; message: string; avatar?: Buffer | null }): Promise<Buffer> {
   const W = 1024, H = 420, t = TEMPLATES[o.template] ?? TEMPLATES.midnight, c = createCanvas(W, H), x = c.getContext('2d');
@@ -53,9 +40,6 @@ export async function renderBanner(o: { template: Template; server: string; user
   return c.encode('png');
 }
 
-async function avatarOf(u: User): Promise<Buffer | null> {
-  try { const r = await fetch(u.displayAvatarURL({ extension: 'png', size: 256 }), { signal: AbortSignal.timeout(5000) }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; } catch { return null; }
-}
 const fill = (text: string, u: User, server: string, count: number) => text.replace(/\{user\}/gi, `<@${u.id}>`).replace(/\{server\}/gi, server).replace(/\{count\}/gi, String(count)).slice(0, 500);
 
 export const H: Record<string, Handler> = {
