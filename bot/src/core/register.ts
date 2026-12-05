@@ -38,6 +38,11 @@ export async function registerCommands(ctx?: RegisterContext) {
     await new REST().setToken(e.token).put(route, { body: cmds });
   } catch (err: any) {
     const msg = String(err?.message ?? err ?? '');
+    if (/401|unauthorized/i.test(msg)) {
+      throw new Error(
+        'Discord API returned 401 Unauthorized. Please check that your DISCORD_TOKEN is correct and valid in Discord Developer Portal → Bot → Token.',
+      );
+    }
     if (err?.code === 50001 || /missing access/i.test(msg)) {
       if (e.devGuildId) {
         throw new Error(

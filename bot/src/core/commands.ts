@@ -74,7 +74,7 @@ export const ROOT_DESC: Record<string, string> = {
   ban: 'Ban a member',
   timeout: 'Timeout a member',
   purge: 'Bulk delete messages',
-  '8ball': 'Magic 8-ball',
+  eightball: 'Magic 8-ball',
   cointoss: 'Coin toss (optionally call it)',
   rps: 'Rock paper scissors',
   userinfo: 'User information',
@@ -103,16 +103,16 @@ export function buildCommands() {
     const direct = bs.length === 1 && bs[0].name === root;
     const perms = new Set(bs.map((b) => b.perms));
     out.push({
-      name: root,
+      name: root.toLowerCase(),
       description: (direct ? bs[0].desc : rootDesc).slice(0, 100),
       contexts: [0],
       integration_types: [0],
       // Only hide the whole command when every subcommand needs the same permission; dispatch re-checks per entry.
-      default_member_permissions: perms.size === 1 && bs[0].perms ? String(bs[0].perms) : null,
-      options: direct ? opts(bs[0]) : bs.map((b) => ({ type: T.Subcommand, name: b.name, description: b.desc.slice(0, 100), options: opts(b) })),
+      ...(perms.size === 1 && bs[0].perms ? { default_member_permissions: String(bs[0].perms) } : {}),
+      options: direct ? opts(bs[0]) : bs.map((b) => ({ type: T.Subcommand, name: b.name.toLowerCase(), description: b.desc.slice(0, 100), options: opts(b) })),
     });
   }
   for (const b of catalog.bases) if (b.ctx)
-    out.push({ name: b.ctx.label, type: b.ctx.type === 'user' ? ApplicationCommandType.User : ApplicationCommandType.Message, contexts: [0], integration_types: [0] });
+    out.push({ name: b.ctx.label.toLowerCase(), type: b.ctx.type === 'user' ? ApplicationCommandType.User : ApplicationCommandType.Message, contexts: [0], integration_types: [0] });
   return out;
 }

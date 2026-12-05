@@ -1,0 +1,332 @@
+{
+  "project": {
+    "name": "ECLIPSE 2.2",
+    "type": "Discord bot ecosystem and web dashboard",
+    "brand_statement": "Beyond Ordinary. Built for Control.",
+    "goal": "Redesign the complete ECLIPSE dashboard and all feature panels into one cohesive, premium, production-ready interface while preserving the existing working system."
+  },
+  "role": "Act as a senior product designer, UI/UX architect, and frontend engineer. First inspect the existing project and understand its current structure before changing anything. Do not assume files, routes, components, APIs, or database schemas that have not been verified.",
+  "non_negotiable_rules": [
+    "Inspect the existing repository and identify the current framework, routes, components, styles, API integrations, authentication flow, and data models before implementation.",
+    "Preserve all working functionality and existing integrations.",
+    "Do not rewrite the backend or replace the database.",
+    "Do not remove, rename, or break existing routes, API contracts, authentication, permissions, bot commands, or feature behavior.",
+    "Do not create fake analytics, fake server data, fake activity, or pretend integrations. Use existing live data where available; otherwise show a clear empty, unavailable, or setup state.",
+    "Do not expose secrets, tokens, environment variables, private keys, or sensitive server configuration in the client.",
+    "Do not add duplicate features that already exist. Improve and unify the existing implementation.",
+    "Make changes in small, coherent stages and validate the application after each major stage.",
+    "Prioritize excellent visual design, usability, consistency, accessibility, and responsive behavior."
+  ],
+  "current_infrastructure_to_preserve": {
+    "discord_bot_hosting": "Google Cloud Run",
+    "database": "Supabase",
+    "dashboard_creation_and_ai_workflow": "Google AI Studio",
+    "dashboard_status": "Published with a custom domain",
+    "architecture_note": "Treat these as the current stack. Verify actual repository configuration before making technical changes. Do not migrate providers or duplicate infrastructure as part of this UI redesign."
+  },
+  "design_system": {
+    "direction": "Premium dark command-center aesthetic; minimal, sharp, controlled, modern, and polished.",
+    "colors": {
+      "app_background": "#080808",
+      "sidebar_background": "#0B0B0D",
+      "surface": "#101010",
+      "surface_elevated": "#151515",
+      "surface_hover": "#1B1B1B",
+      "border": "#292929",
+      "primary_accent": "#8B5CF6",
+      "secondary_accent": "#A78BFA",
+      "primary_text": "#F5F5F5",
+      "secondary_text": "#A1A1AA",
+      "muted_text": "#71717A",
+      "success": "Use a restrained accessible green",
+      "warning": "Use a restrained accessible amber",
+      "danger": "Use a restrained accessible red"
+    },
+    "visual_rules": [
+      "Use near-black surfaces with subtle tonal separation rather than large bright gradients.",
+      "Use violet selectively for active navigation, primary actions, focus states, and meaningful highlights.",
+      "Avoid excessive purple borders, glowing outlines, neon effects, and decorative gradients.",
+      "Use consistent spacing, alignment, corner radii, border weights, and typography.",
+      "Use clear hierarchy: page title, short description, section heading, controls, supporting information.",
+      "Use compact but comfortable cards; avoid oversized empty panels and unnecessary whitespace.",
+      "Use subtle transitions and hover states without slowing down interactions.",
+      "Ensure text and controls have accessible contrast."
+    ],
+    "typography": {
+      "style": "Modern, highly readable sans-serif",
+      "rules": [
+        "Use a clear scale for page titles, section headings, labels, body text, and helper text.",
+        "Avoid excessively large headings inside compact settings panels.",
+        "Use consistent font weights and line heights."
+      ]
+    },
+    "icons_and_custom_emojis": {
+      "style": "Premium metallic-violet custom emoji and icon family",
+      "rules": [
+        "Use custom emojis only where they improve recognition or brand identity.",
+        "Keep icon dimensions, visual weight, lighting, perspective, and violet-metallic treatment consistent.",
+        "Do not mix unrelated emoji styles in the same navigation or panel.",
+        "Use accessible text labels alongside important icons.",
+        "If custom emoji assets are unavailable, use the existing icon library consistently; do not use random emoji as substitutes."
+      ],
+      "suggested_categories": [
+        "Brand and navigation",
+        "Dashboard and analytics",
+        "Moderation",
+        "Security and anti-nuke",
+        "Anti-raid",
+        "Verification",
+        "Roles and permissions",
+        "Tickets and giveaways",
+        "Logging and activity",
+        "System status and settings"
+      ]
+    }
+  },
+  "global_layout": {
+    "structure": [
+      "Persistent left sidebar for primary navigation and feature categories",
+      "Top bar for current server, server switching, breadcrumbs or page context, notifications if supported, and account controls",
+      "Main content area with consistent page width and responsive padding",
+      "Optional contextual action area for page-specific primary actions"
+    ],
+    "sidebar_requirements": [
+      "Organize navigation into clear groups.",
+      "Show active route with a restrained violet indicator and readable active label.",
+      "Use consistent icon or custom emoji sizing.",
+      "Support collapsed navigation on suitable desktop widths.",
+      "On mobile, use a compact drawer or navigation pattern that does not cover essential controls permanently.",
+      "Do not create duplicate navigation entries."
+    ],
+    "topbar_requirements": [
+      "Keep server identity and current context clear.",
+      "Avoid overcrowding the top bar.",
+      "Use existing account and server-switching functionality.",
+      "Make mobile controls reachable and prevent horizontal overflow."
+    ]
+  },
+  "dashboard_home": {
+    "purpose": "A useful command center that quickly communicates the selected server's real status and provides access to common tasks.",
+    "sections": [
+      "Server overview with server identity and connection or configuration status where available",
+      "Key metrics using only real data already available from the system",
+      "Recent activity or moderation events when supported by existing data",
+      "Feature status overview with clear enabled, disabled, incomplete, or unavailable states",
+      "Quick actions that link to existing working features",
+      "Setup guidance for features that are not yet configured"
+    ],
+    "behavior": [
+      "Cards must link to the relevant existing pages where appropriate.",
+      "Loading, empty, error, and permission-denied states must be designed.",
+      "Do not invent metric values or activity entries."
+    ]
+  },
+  "feature_panels": {
+    "shared_panel_template": {
+      "required_elements": [
+        "Panel title and concise explanation",
+        "Clear enabled or disabled status when supported",
+        "Primary action or save action",
+        "Settings grouped into understandable sections",
+        "Inline descriptions for non-obvious options",
+        "Validation and error feedback",
+        "Loading, empty, success, and failure states",
+        "Confirmation for destructive or high-impact actions",
+        "Responsive layout for desktop, tablet, and mobile"
+      ],
+      "interaction_rules": [
+        "Use switches for simple on/off settings.",
+        "Use selects for mutually exclusive choices.",
+        "Use text inputs or text areas for appropriate text configuration.",
+        "Use clear save and cancel behavior consistent with the existing application.",
+        "Show unsaved changes when applicable.",
+        "Never imply a setting was saved unless the existing API confirms success.",
+        "Keep dangerous actions visually distinct and require confirmation."
+      ]
+    },
+    "panels_to_audit_and_redesign": [
+      {
+        "name": "Moderation",
+        "focus": "A clean moderation command center for existing moderation settings, actions, and records. Preserve the current permission checks and command behavior."
+      },
+      {
+        "name": "Anti-Nuke",
+        "focus": "A high-clarity security configuration panel. Organize existing protection settings, trusted access, thresholds, and response configuration without inventing unsupported controls."
+      },
+      {
+        "name": "Access Control",
+        "focus": "Make roles, permissions, trusted users, and access boundaries easy to understand. Preserve the actual authorization model."
+      },
+      {
+        "name": "Anti-Raid",
+        "focus": "Present existing raid-protection options and status in a structured, understandable layout. Do not add unimplemented detection claims."
+      },
+      {
+        "name": "Verification",
+        "focus": "A guided setup and configuration experience using the existing verification system and supported options."
+      },
+      {
+        "name": "Logging",
+        "focus": "Organize existing log categories, destinations, and status. Make configuration state easy to scan."
+      },
+      {
+        "name": "Welcome",
+        "focus": "Present existing welcome configuration, message customization, and channel settings with a clear preview if supported."
+      },
+      {
+        "name": "Self Roles and Role Management",
+        "focus": "Make role groups, role assignment options, and existing role controls clear and mobile-friendly."
+      },
+      {
+        "name": "Tickets",
+        "focus": "Organize existing ticket configuration, categories, staff access, and panel appearance."
+      },
+      {
+        "name": "Giveaways",
+        "focus": "Provide a polished interface for existing giveaway configuration and management."
+      },
+      {
+        "name": "AutoMod",
+        "focus": "Organize existing filters, rules, actions, and exclusions without implying unsupported detection capabilities."
+      },
+      {
+        "name": "Analytics",
+        "focus": "Visualize only metrics that the current system actually collects. Clearly label unavailable data."
+      },
+      {
+        "name": "Settings",
+        "focus": "Group existing server and dashboard preferences logically, with clear descriptions and save behavior."
+      }
+    ]
+  },
+  "component_library": {
+    "create_or_refine_reusable_components": [
+      "PageHeader",
+      "SectionHeader",
+      "SidebarNavigation",
+      "Topbar",
+      "MetricCard",
+      "StatusBadge",
+      "SettingsCard",
+      "SettingRow",
+      "ToggleControl",
+      "SelectControl",
+      "TextField",
+      "PrimaryButton",
+      "SecondaryButton",
+      "DangerButton",
+      "EmptyState",
+      "LoadingState",
+      "ErrorState",
+      "ConfirmationDialog",
+      "Toast or inline feedback component",
+      "ResponsiveDrawer"
+    ],
+    "rules": [
+      "Reuse existing components where appropriate.",
+      "Avoid creating multiple components that serve the same purpose.",
+      "Keep component APIs consistent.",
+      "Use the project's existing styling and component conventions where possible."
+    ]
+  },
+  "responsive_requirements": {
+    "desktop": [
+      "Use the full sidebar and a balanced content grid.",
+      "Keep content readable on wide screens; avoid stretching forms across excessive width."
+    ],
+    "tablet": [
+      "Reduce grid columns and spacing appropriately.",
+      "Keep navigation and form controls usable."
+    ],
+    "mobile": [
+      "No horizontal page overflow.",
+      "Use a mobile navigation drawer or existing mobile navigation pattern.",
+      "Stack cards and settings sections cleanly.",
+      "Make buttons and controls easy to tap.",
+      "Keep important actions visible and avoid tiny text.",
+      "Ensure dialogs fit the viewport and can be dismissed accessibly.",
+      "Do not simply shrink the desktop layout; adapt the hierarchy for mobile."
+    ]
+  },
+  "accessibility_and_quality": [
+    "Use semantic page structure and accessible labels.",
+    "Support keyboard navigation and visible focus states.",
+    "Do not communicate status using color alone.",
+    "Respect reduced-motion preferences where supported.",
+    "Use appropriate loading indicators and prevent accidental repeated submissions.",
+    "Provide useful error messages without exposing internal details.",
+    "Check contrast, spacing, alignment, and responsive behavior."
+  ],
+  "implementation_workflow": [
+    {
+      "phase": 1,
+      "name": "Repository audit",
+      "tasks": [
+        "Inspect the full project structure.",
+        "Identify framework, entry points, routes, layouts, shared components, styles, and asset conventions.",
+        "Trace dashboard data flow and existing API calls.",
+        "Identify Supabase usage, authentication, permissions, and server selection behavior.",
+        "List every existing feature panel and its current implementation status.",
+        "Produce a concise audit before making broad changes."
+      ]
+    },
+    {
+      "phase": 2,
+      "name": "Design foundation",
+      "tasks": [
+        "Establish design tokens for color, typography, spacing, radii, shadows, and responsive breakpoints.",
+        "Refine global navigation, top bar, page shell, buttons, cards, forms, and status indicators.",
+        "Create or improve reusable components without duplicating existing ones."
+      ]
+    },
+    {
+      "phase": 3,
+      "name": "Dashboard command center",
+      "tasks": [
+        "Redesign the dashboard home using real available data.",
+        "Implement polished loading, empty, error, and permission states.",
+        "Verify quick actions navigate to existing routes."
+      ]
+    },
+    {
+      "phase": 4,
+      "name": "Feature panel redesign",
+      "tasks": [
+        "Apply the shared panel template to every existing feature panel.",
+        "Prioritize Anti-Nuke, Access Control, and Moderation as quality benchmarks.",
+        "Preserve each panel's actual settings, API calls, and permission requirements.",
+        "Do not leave panels as static mockups."
+      ]
+    },
+    {
+      "phase": 5,
+      "name": "Responsive and interaction pass",
+      "tasks": [
+        "Test desktop, tablet, and mobile layouts.",
+        "Test forms, toggles, selects, save states, dialogs, navigation, and error handling.",
+        "Fix overflow, spacing, alignment, and touch-target issues."
+      ]
+    },
+    {
+      "phase": 6,
+      "name": "Validation",
+      "tasks": [
+        "Run the existing build, type checks, linting, and tests where available.",
+        "Fix regressions introduced by the redesign.",
+        "Verify authentication, server switching, permissions, and existing dashboard functionality.",
+        "Summarize files changed, features improved, tests run, and any remaining limitations."
+      ]
+    }
+  ],
+  "acceptance_criteria": [
+    "The dashboard looks like one cohesive premium ECLIPSE product.",
+    "All existing feature panels follow a consistent visual system.",
+    "The interface is polished on desktop, tablet, and mobile.",
+    "Custom emoji and icon usage is consistent and purposeful.",
+    "All existing working functionality remains operational.",
+    "No fake data, dead controls, placeholder save actions, or misleading status indicators are introduced.",
+    "The current Google Cloud Run, Supabase, and published dashboard setup remains intact.",
+    "The build and available checks pass, or any pre-existing failures are clearly documented."
+  ],
+  "final_instruction": "Do not stop after producing a design proposal or static mockup. After the repository audit, implement the redesign in the existing project in carefully validated phases. If a feature cannot be safely changed because its implementation or data contract is unclear, preserve it and report exactly what needs clarification rather than guessing."
+}

@@ -10,6 +10,7 @@ import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import type { Deps } from './core/types.ts';
 import { registerCommands } from './core/register.ts';
 import { moduleOff, scopedClient } from './core/scope.ts';
+import { initPresenceManager } from './core/presence.ts';
 import { flushPendingWrites, initDb, isDbConnected } from '../../src/lib/db.js';
 import { DAILY_RESET_MS, getLastDailyRamReset, resetDailyRam } from './modules/cleanup/index.ts';
 
@@ -84,13 +85,7 @@ healthServer.on('error', (err: NodeJS.ErrnoException) => {
 });
 healthServer.listen(PORT, '0.0.0.0', () => console.log(`[health] Listening on http://0.0.0.0:${PORT} (/ and /health)`));
 
-const syncPresence = () => {
-  const n = client.guilds.cache.size;
-  client.user?.setPresence({
-    status: 'online',
-    activities: [{ name: `${n.toLocaleString()} ${n === 1 ? 'server' : 'servers'} · /help`, type: ActivityType.Watching }],
-  });
-};
+initPresenceManager(client);
 
 const shutdown = async (signal: string, exitCode = 0) => {
   if (shuttingDown) return;
@@ -123,19 +118,16 @@ const reconnectGateway = async (reason: string) => {
 
 client.once('clientReady', async () => {
   unhealthyChecks = 0;
-  syncPresence();
   if (process.env.AUTO_REGISTER_COMMANDS === '1') console.log(await registerCommands().catch((e) => `command registration failed: ${e.message}`));
   for (const m of HOOK_MODULES) (await loadModule(m)).hook?.({ ...deps, client: scopedClient(client, m, deps.store) });
   startScheduler(deps);
   console.log(`Eclipse ready as ${client.user!.tag} · ${catalog.size.toLocaleString()} indexed entries · ${catalog.bases.length} handlers`);
 });
 
-client.on('guildCreate', syncPresence);
-client.on('guildDelete', syncPresence);
 client.on('error', (err) => console.error('[gateway] client error:', err.message));
 client.on('shardError', (err, id) => console.error(`[gateway] shard #${id} error:`, err.message));
 client.on('shardReconnecting', (id) => console.warn(`[gateway] shard #${id} reconnecting...`));
-client.on('shardResume', (id, replayed) => { unhealthyChecks = 0; syncPresence(); console.log(`[gateway] shard #${id} resumed (${replayed} replayed).`); });
+client.on('shardResume', (id, replayed) => { unhealthyChecks = 0; console.log(`[gateway] shard #${id} resumed (${replayed} replayed).`); });
 client.on('shardDisconnect', (event, id) => {
   console.warn(`[gateway] shard #${id} disconnected (code ${event.code}).`);
   if (!shuttingDown && !FATAL_CLOSE_CODES.has(event.code)) void reconnectGateway(`shardDisconnect ${event.code}`);
@@ -173,8 +165,19 @@ client.on('interactionCreate', async (i) => {
     }
     if (i.isChatInputCommand() || i.isContextMenuCommand()) {
       if (!i.inCachedGuild()) return void i.reply({ content: 'Use this in a server.', flags: MessageFlags.Ephemeral });
-      let base = i.isChatInputCommand() ? catalog.base(i.commandName, i.options.getSubcommand(false) ?? i.commandName) : catalog.bases.find((b) => b.ctx?.label === i.commandName);
-      if (!base) return void i.reply({ content: 'Unknown command (re-run `npm run deploy`).', flags: MessageFlags.Ephemeral });
+      const sub = i.isChatInputCommand() ? i.options.getSubcommand(false) : null;
+      let base = i.isChatInputCommand() 
+        ? (catalog.base(i.commandName, sub ?? i.commandName) || catalog.search(i.commandName, 1)[0]?.base) 
+        : catalog.bases.find((b) => b.ctx?.label === i.commandName);
+      
+      if (!base) {
+        const matches = catalog.search(i.commandName, 1);
+        if (matches.length > 0) {
+          base = matches[0].base;
+        } else {
+          return void i.reply({ content: `⚠️ Command \`/${i.commandName}\` is syncing or unrecognized. Use \`/eclipse search\` to find available commands instantly.`, flags: MessageFlags.Ephemeral });
+        }
+      }
       const a: Record<string, any> = {};
       if (i.isChatInputCommand()) for (const s of base.opts) {
         const o = i.options.get(s.n); if (!o) continue;
@@ -198,7 +201,8 @@ client.on('interactionCreate', async (i) => {
       if (i.guildId && moduleOff(deps.store, i.guildId, m)) return void i.reply({ content: `⛔ Module \`${m}\` is disabled on this server.`, flags: MessageFlags.Ephemeral });
       return void (await mod?.component?.(i, deps));
     }
-  } catch (e) {
+  } catch (e: any) {
+    if (e?.code === 10062 || /unknown interaction/i.test(e?.message)) return;
     console.error('[interaction]', e);
     if (i.isRepliable()) { const p = { content: '⚠️ Something went wrong.', flags: MessageFlags.Ephemeral } as const; (i.deferred || i.replied ? i.followUp(p) : i.reply(p)).catch(() => {}); }
   }

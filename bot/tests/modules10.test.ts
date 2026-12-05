@@ -90,7 +90,7 @@ test('cleanup: drops expired dashboard sessions and audit entries older than 30 
 });
 test('store reports its backend and size for /botstats', () => {
   const m = new Store(null); assert.equal(m.backend, 'memory'); m.set('a', 'b', { x: 1 }); assert.deepEqual(m.names(), ['a']); assert.equal(m.approxBytes(), Buffer.byteLength('{"a":{"b":{"x":1}}}'));
-  assert.equal(new Store(join(mkdtempSync(join(tmpdir(), 'ec-')), 'e.json')).backend, 'local');
+  assert.equal(new Store(join(mkdtempSync(join(tmpdir(), 'ec-')), 'e.json')).backend, 'sqlite');
 });
 
 const guildFor = (client: any, store: Store) => ({ id: 'g1', ownerId: 'owner', client, members: { me: { permissions: { has: () => true }, roles: { highest: { position: 9 } } }, fetch: async () => null }, channels: { cache: new Map() } });
