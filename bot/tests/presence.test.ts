@@ -43,3 +43,15 @@ test('updatePresence sets Discord status and playing activity safely', () => {
   updatePresence(fakeClient, true);
   assert.ok(setPresenceCalled);
 });
+
+// the live bot's status line (presenceLine), using real member counts only
+import { presenceLine } from '../src/core/presence.ts';
+test('the live status shows the real member total and server count', () => {
+  const c = (gs: { memberCount: number }[]): any => ({ guilds: { cache: new Map(gs.map((g, i) => [String(i), g])) } });
+  assert.equal(presenceLine(c([{ memberCount: 400 }, { memberCount: 1500 }])), 'Protecting with 1.9k+ members • 2 servers');
+  assert.equal(presenceLine(c([{ memberCount: 12 }])), 'Protecting with 12 members • 1 server');
+});
+test('when member counts are not loaded, nothing is made up', () => {
+  const c = (gs: { memberCount: number }[]): any => ({ guilds: { cache: new Map(gs.map((g, i) => [String(i), g])) } });
+  assert.equal(presenceLine(c([{ memberCount: 0 }, { memberCount: 0 }])), 'Protecting with 2 servers');
+});

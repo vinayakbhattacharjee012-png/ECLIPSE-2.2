@@ -17,6 +17,7 @@ import { problemCard } from './ui/theme.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import { buildCommands } from './core/commands.ts';
 import { buildInviteUrl, registerCommands } from './core/register.ts';
+import { presenceLine } from './core/presence.ts';
 import { moduleOff, scopedClient } from './core/scope.ts';
 import type { AuditRec } from './core/audit.ts';
 import type { Deps } from './core/types.ts';
@@ -517,15 +518,9 @@ class EclipseRuntime {
   }
 
   private syncPresence(client: Client) {
-    const count = client.guilds.cache.size;
     client.user?.setPresence({
       status: 'online',
-      activities: [
-        {
-          name: `${count.toLocaleString()} ${count === 1 ? 'server' : 'servers'} · /help`,
-          type: ActivityType.Watching,
-        },
-      ],
+      activities: [{ name: presenceLine(client), type: ActivityType.Playing }],
     });
   }
 
