@@ -12,7 +12,7 @@ import { Store } from './storage/store.ts';
 import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
-import { EXPIRED, autoDefer, direct, exec, findEntry, friendlyError, respond, resolveRun, unanswerable } from './core/dispatch.ts';
+import { STALE, autoDefer, direct, exec, findEntry, friendlyError, respond, resolveRun, unanswerable } from './core/dispatch.ts';
 import { problemCard } from './ui/theme.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import { buildCommands } from './core/commands.ts';
@@ -738,7 +738,7 @@ class EclipseRuntime {
         }
         if (i.isMessageComponent() || i.isModalSubmit()) {
           const m = i.customId.split(':')[0];
-          if (m === 'cf') return;
+          if (m === 'cf') return void (await i.deferUpdate().catch(() => {})); // late confirm click: ack quietly, the collector already answered
           const mod = await loadModule(m).catch(() => null);
           if (i.guildId && moduleOff(deps.store, i.guildId, m)) {
             return void i.reply({
@@ -746,10 +746,10 @@ class EclipseRuntime {
               flags: MessageFlags.Ephemeral,
             });
           }
-          if (!mod?.component) return void (await i.reply({ embeds: [problemCard(EXPIRED)!], flags: MessageFlags.Ephemeral }).catch(() => {}));
+          if (!mod?.component) return void (await i.reply({ embeds: [problemCard(STALE)!], flags: MessageFlags.Ephemeral }).catch(() => {}));
           await mod.component(i, deps);
-          // a handler that answered nothing would leave Discord's "This interaction failed"; say what happened instead
-          if (!i.replied && !i.deferred) await i.reply({ embeds: [problemCard(EXPIRED)!], flags: MessageFlags.Ephemeral }).catch(() => {});
+          // a handler that finished without answering is not an expired control: acknowledge silently so Discord shows no error
+          if (!i.replied && !i.deferred) await i.deferUpdate().catch(() => {});
           return;
         }
       } catch (e) {

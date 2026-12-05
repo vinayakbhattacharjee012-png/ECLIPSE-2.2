@@ -136,7 +136,7 @@ export function friendlyError(e: any): string {
 }
 /** Interactions that can no longer be answered: expired (10062) or already answered (40060). Replying would only throw again. */
 export const unanswerable = (e: any) => e?.code === 10062 || e?.code === 40060;
-export const EXPIRED = '⌛ This control has expired or is no longer active. Run the command again for a fresh one.';
+export const STALE = '⚠️ This panel was made before the last update. Run its command again to get a fresh one.';
 
 export async function confirmUI(i: any, text: string): Promise<boolean> {
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
@@ -145,10 +145,10 @@ export async function confirmUI(i: any, text: string): Promise<boolean> {
   const payload = { embeds: [confirmCard(text)], components: [row] };
   const msg = i.deferred || i.replied ? await i.editReply(payload) : (await i.reply({ ...payload, withResponse: true })).resource.message;
   try {
-    const b = await msg.awaitMessageComponent({ filter: (x: any) => x.user.id === i.user.id && x.customId.startsWith('cf:'), time: 30_000 });
+    const b = await msg.awaitMessageComponent({ filter: (x: any) => x.user.id === i.user.id && x.customId.startsWith('cf:'), time: 300_000 });
     await b.update({ content: '', embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] });
     return b.customId === 'cf:ok';
-  } catch { await i.editReply({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 30 seconds, so nothing was done.')], components: [] }).catch(() => {}); return false; }
+  } catch { await i.editReply({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 5 minutes, so nothing was done.')], components: [] }).catch(() => {}); return false; }
 }
 
 async function messageConfirmUI(message: any, actorId: string, text: string): Promise<boolean> {
@@ -165,12 +165,12 @@ async function messageConfirmUI(message: any, actorId: string, text: string): Pr
   try {
     const b = await prompt.awaitMessageComponent({
       filter: (x: any) => x.user.id === actorId && x.customId.startsWith('cf:'),
-      time: 30_000,
+      time: 300_000,
     });
     await b.update({ embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] });
     return b.customId === 'cf:ok';
   } catch {
-    await prompt.edit({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 30 seconds, so nothing was done.')], components: [] }).catch(() => {});
+    await prompt.edit({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 5 minutes, so nothing was done.')], components: [] }).catch(() => {});
     return false;
   }
 }

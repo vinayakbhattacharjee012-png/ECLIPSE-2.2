@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { EXPIRED, confirmUI, friendlyError, unanswerable } from '../src/core/dispatch.ts';
+import { STALE, confirmUI, friendlyError, unanswerable } from '../src/core/dispatch.ts';
 import { BRAND_ICON, COLOR, KINDS, brandFooter, doneCard, eclipseEmbed, problemCard } from '../src/ui/theme.ts';
 
 test('the ten standard embed types: colour, icon title and branded plain-text footer', () => {
@@ -18,7 +18,7 @@ test('refusal, cooldown, problem, expired and success cards', () => {
   assert.match(problemCard('⛔ No')!.toJSON().title!, /Not permitted$/); assert.equal(problemCard('⛔ No')!.toJSON().color, COLOR.danger);
   assert.match(problemCard('⏳ Wait')!.toJSON().title!, /Cooling down$/);
   assert.match(problemCard('⚠️ Fix')!.toJSON().title!, /Needs a fix$/);
-  const exp = problemCard(EXPIRED)!.toJSON(); assert.match(exp.title!, /Expired$/); assert.match(exp.description!, /Run the command again/);
+  const exp = problemCard(STALE)!.toJSON(); assert.match(exp.title!, /Needs a fix$/); assert.match(exp.description!, /Run its command again/);
   assert.equal(problemCard('hello'), null);
   assert.match(doneCard('✅ Saved')!.toJSON().title!, /Done$/); assert.equal(doneCard('🗑️ Gone')!.toJSON().title, '🗑️ Removed');
 });
