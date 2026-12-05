@@ -29,6 +29,7 @@ export const ROOT_DESC: Record<string, string> = {
   autoresponder: 'Keyword auto-replies with placeholders',
   sticky: 'Sticky messages that stay at the bottom',
   snipe: 'Show deleted messages (opt-in, kept per channel)',
+  banner: 'Generated welcome images for new members',
   autoslowmode: 'Automatic slowmode during chat spikes',
   reactionrole: 'Role buttons on embeds',
   'cleanup-stale': 'Prune stale giveaways, tickets and old data',
