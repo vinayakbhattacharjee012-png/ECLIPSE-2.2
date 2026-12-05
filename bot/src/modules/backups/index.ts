@@ -7,18 +7,22 @@ import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
 import { staffTier } from '../staff/tiers.ts';
 import { CATEGORY, diff, serialize, summarize, type ChSnap, type Snap } from './snapshot.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
+import * as centre from './centre.ts';
+import { checksum, newCode, type SnapMeta } from './centre.ts';
 
 /** dm: owners/extra owners who get every auto-backup file in their DMs (Xenon-style). */
 export interface BackupCfg { hours: number; keep: number; jobId?: string; dm?: string[] }
 export const cfgOf = (s: Deps['store'], gid: string): BackupCfg => ({ hours: 0, keep: 10, ...(s.get<BackupCfg>('cfg:backup', gid) ?? {}) });
 export const listSnaps = (s: Deps['store'], gid: string) => s.entries<Snap>('snap', `${gid}:`).map(([k, v]) => ({ id: Number(k.split(':')[1]), snap: v })).sort((a, b) => b.id - a.id);
 
-export function takeSnapshot(d: Pick<Deps, 'store'>, g: Guild, auto = false): number {
-  const n = d.store.upd<{ n: number }>('snapCtr', g.id, () => ({ n: 0 }), (v) => { v.n++; }).n;
-  d.store.set('snap', `${g.id}:${n}`, serialize(g as any));
-  const keep = cfgOf(d.store, g.id).keep; for (const old of listSnaps(d.store, g.id).slice(keep)) d.store.del('snap', `${g.id}:${old.id}`);
-  void auto; return n;
+export function takeSnapshot(d: Pick<Deps, 'store'>, g: Guild, auto = false, by?: string): number {
+  const n = d.store.upd<{ n: number }>('snapCtr', g.id, () => ({ n: 0 }), (v) => { v.n++; }).n, s = serialize(g as any);
+  d.store.set('snap', `${g.id}:${n}`, s);
+  d.store.set('snapMeta', `${g.id}:${n}`, { code: newCode(), sum: checksum(s), auto, ...(by ? { by } : {}) } satisfies SnapMeta);
+  const keep = cfgOf(d.store, g.id).keep; for (const old of listSnaps(d.store, g.id).slice(keep)) dropSnap(d.store, g.id, old.id);
+  return n;
 }
+export const dropSnap = (s: Deps['store'], gid: string, n: number) => { s.del('snap', `${gid}:${n}`); s.del('snapMeta', `${gid}:${n}`); };
 export function arm(d: Pick<Deps, 'store'>, gid: string) {
   const c = cfgOf(d.store, gid); if (c.jobId) d.store.del('jobs', c.jobId);
   c.jobId = c.hours > 0 ? schedule(d as Deps, { at: Date.now() + c.hours * 3600_000, kind: 'autobackup', module: 'backups', guildId: gid, data: {} }) : undefined; d.store.set('cfg:backup', gid, c);
@@ -75,9 +79,9 @@ export async function exportPayload(g: Guild, s: Snap, n: number, prefix = 'e.')
 }
 
 export const H: Record<string, Handler> = {
-  async 'backup.create'(c) { const n = takeSnapshot(c, c.guild); const s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!; return `💾 Snapshot **#${n}**: ${s.roles.length} roles, ${s.channels.length} channels.`; },
+  async 'backup.create'(c) { const n = takeSnapshot(c, c.guild, false, c.actor.id); audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'backup.create', phase: 'ok', detail: `#${n}` }); const m = centre.metaOf(c.store, c.guild.id, n)!; const s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!; return `💾 Backup **#${n}**: ${s.roles.length} roles, ${s.channels.length} channels · ${centre.fmtBytes(centre.sizeOf(s))} · SHA-256 \`${m.sum.slice(0, 12)}…\`. Its restore code is in \`/backup info id:${n}\`.`; },
   async 'backup.export'(c) {
-    const n = takeSnapshot(c, c.guild); return exportPayload(c.guild, c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!, n, prefixOf(c.store, c.guild.id));
+    const n = takeSnapshot(c, c.guild, false, c.actor.id); return exportPayload(c.guild, c.store.get<Snap>('snap', `${c.guild.id}:${n}`)!, n, prefixOf(c.store, c.guild.id));
   },
   async 'backup.dm'(c) {
     const cfg = cfgOf(c.store, c.guild.id), on = !!c.a.enabled, me = c.actor.id;
@@ -87,7 +91,11 @@ export const H: Record<string, Handler> = {
   },
   async 'antinuke.backup'(c) { return H['backup.export'](c); },
   async 'antinuke.restore'(c) { return H['backup.import'](c); },
-  async 'backup.panel'(c) { const { render } = await import('../security/dashboard.ts'); return render('backups', c, c.guild, staffTier(c.store, c.guild, c.actor)); },
+  async 'backup.panel'(c) { return centre.centreView(c, c.guild); },
+  async 'backup.reload'(c) { return centre.centreView(c, c.guild); },
+  async 'backup.history'(c) { return centre.historyView(c, c.guild); },
+  async 'backup.info'(c) { return centre.detailView(c, c.guild, idOf(c)) ?? 'No such backup.'; },
+  async 'backup.validate'(c) { const n = idOf(c), s = c.store.get<Snap>('snap', `${c.guild.id}:${n}`); if (!s) return 'No such backup.'; const v = centre.validate(s, centre.metaOf(c.store, c.guild.id, n)); return `${v.ok ? '✅' : '⛔'} Backup #${n}: ${v.text}`; },
   async 'backup.import'(c) {
     const f = c.a.file; if (!f || !String(f.name).toLowerCase().endsWith('.json')) return 'Attach an Eclipse backup `.json` file.';
     if (f.size > 3_000_000) return 'File too large (max 3 MB).';
@@ -110,7 +118,7 @@ export const H: Record<string, Handler> = {
     const r = await restoreMissing(c.guild, s, c.progress); return `✅ Restore finished: **${r.roles}** roles, **${r.channels}** channels created${r.failed ? `, ${r.failed} failed (check my permissions/hierarchy)` : ''}.`;
   },
   async 'backup.auto'(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.hours = Math.min(720, Math.max(0, Number(c.a.hours))); c.store.set('cfg:backup', c.guild.id, cfg); arm(c, c.guild.id); return cfg.hours ? `⏱️ Auto-backup every **${cfg.hours}h** (keeping ${cfg.keep}).` : `${EM.community.afk} Auto-backup turned off.`; },
-  async 'backup.delete'(c) { c.store.del('snap', `${c.guild.id}:${idOf(c)}`); return '🗑️ Deleted.'; },
+  async 'backup.delete'(c) { if (!c.store.get('snap', `${c.guild.id}:${idOf(c)}`)) return 'No such backup.'; dropSnap(c.store, c.guild.id, idOf(c)); audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'backup.delete', phase: 'ok', detail: `#${idOf(c)}` }); return `🗑️ Backup #${idOf(c)} deleted.`; },
 };
 
 /** Send the snapshot file to every subscribed owner / extra owner. Anyone who lost that rank is dropped from the list. */
@@ -132,3 +140,5 @@ export const jobs: Module['jobs'] = {
     await dmBackup(d, g, n);
   },
 };
+
+export const component: Module['component'] = (i, d) => centre.component(i, d);

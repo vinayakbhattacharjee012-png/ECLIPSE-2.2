@@ -106,7 +106,11 @@ d('backups', 'backup', 'create', 'Snapshot roles, channels, overwrites, settings
 d('backups', 'backup', 'export', 'Snapshot now and send it as a downloadable .json file', { t: 1, risk: true, cd: 30000 });
 d('backups', 'antinuke', 'backup', 'Snapshot now and send it as a downloadable .json file', { t: 1, risk: true, cd: 30000 });
 d('backups', 'antinuke', 'restore', 'Restore missing roles/channels from a backup .json file (owner only)', { t: 0, risk: true, cd: 60000, o: 'file:a!' });
-d('backups', 'backup', 'panel', 'Interactive backup panel: back up, export, auto-backup, DMs', { t: 1, e: true });
+d('backups', 'backup', 'panel', 'Backup Centre: stats, list, details, validate, restore, delete, history', { t: 1, e: true });
+d('backups', 'backup', 'info', 'Details of one backup: size, checksum, what a restore would add', { t: 1, e: true, o: 'id:i!' });
+d('backups', 'backup', 'validate', 'Check a backup\u2019s structure and SHA-256 checksum', { t: 1, e: true, o: 'id:i!' });
+d('backups', 'backup', 'history', 'Recent backup activity (create, restore, delete, settings)', { t: 1, e: true });
+d('backups', 'backup', 'reload', 'Refresh the Backup Centre', { t: 1, e: true });
 d('backups', 'backup', 'import', 'Restore missing roles/channels from a backup .json file (owner only)', { t: 0, risk: true, cd: 60000, o: 'file:a!' });
 d('backups', 'backup', 'list', 'List snapshots', { t: 1, e: true });
 d('backups', 'backup', 'diff', 'Preview what a restore would add', { t: 1, o: 'id:i!' });
