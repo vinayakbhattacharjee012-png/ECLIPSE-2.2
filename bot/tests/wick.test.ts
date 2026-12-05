@@ -4,12 +4,19 @@ import { GUARDS, freshSec, tripped } from '../src/modules/security/engine.ts';
 import { channelClone, roleClone, strike } from '../src/modules/security/index.ts';
 import { Store } from '../src/storage/store.ts';
 
-test('Beast Mode: first destructive action trips for everyone below Extra Owner', () => {
+test('Beast Mode: first destructive action trips for everyone below command staff', () => {
   const c = { ...freshSec(), beast: true };
-  assert.equal(tripped('channelDelete', 1, 3 as any, c), true); assert.equal(tripped('roleCreate', 1, 2 as any, c), true, 'trusted mods get no leniency');
-  assert.equal(tripped('channelDelete', 9, 1 as any, c), false, 'extra owners stay exempt'); assert.equal(tripped('channelDelete', 1, 3 as any, freshSec()), false, 'normal mode keeps the threshold');
+  assert.equal(tripped('channelDelete', 1, 4 as any, c), true);
+  assert.equal(tripped('roleCreate', 1, 4 as any, c), true, 'trusted mods get no leniency');
+  assert.equal(tripped('channelDelete', 9, 1 as any, c), false, 'extra owners stay exempt');
+  assert.equal(tripped('channelDelete', 1, 4 as any, freshSec()), false, 'normal mode keeps the threshold');
 });
-test('new guards exist with Wick-like defaults', () => { assert.equal(GUARDS.prune.limit, 0); assert.ok(GUARDS.everyone); });
+
+test('new guards exist with Wick-like defaults', () => {
+  assert.equal(GUARDS.prune.limit, 0);
+  assert.ok(GUARDS.everyone);
+});
+
 test('recovery recreates a channel and a role the way they were', () => {
   const ow = new Map([['r1', { id: 'r1', type: 0, allow: { bitfield: 1024n }, deny: { bitfield: 2048n } }]]);
   const ch = channelClone({ name: 'rules', type: 0, parentId: 'cat', topic: 'read me', nsfw: false, rateLimitPerUser: 5, rawPosition: 3, permissionOverwrites: { cache: ow } });
@@ -17,6 +24,7 @@ test('recovery recreates a channel and a role the way they were', () => {
   assert.deepEqual(ch.permissionOverwrites, [{ id: 'r1', type: 0, allow: 1024n, deny: 2048n }]);
   assert.deepEqual(roleClone({ name: 'Admin', color: 5, hoist: true, mentionable: false, permissions: { bitfield: 8n }, rawPosition: 9 }), { name: 'Admin', color: 5, hoist: true, mentionable: false, permissions: 8n, position: 9, reason: 'anti-nuke recovery' });
 });
+
 test('strike: recovery runs at once, bans are undone and the attacker contained when the guard trips', async () => {
   const s = new Store(null), log: string[] = [];
   s.set('cfg:security', 'g', { ...freshSec(), on: true, recovery: true, punish: 'kick' });

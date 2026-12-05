@@ -1,0 +1,483 @@
+ECLIPSE 2.2 — TWO MASTER PROMPTS
+=================================
+
+PROMPT 1 — COMPLETE BOT & DASHBOARD UI REVOLUTION
+-------------------------------------------------
+
+Act as a world-class SaaS product designer, senior frontend engineer and Discord bot dashboard architect.
+
+Your mission is to completely redesign the ENTIRE ECLIPSE 2.2 ecosystem UI.
+
+This is not a homepage refresh. This is a complete redesign of every dashboard page, every management panel, every settings screen, every modal, every form, every interaction and every component.
+
+IMPORTANT: First inspect the existing codebase and identify ALL existing features. Preserve their functionality. Improve their presentation and usability without deleting, duplicating or replacing working functionality.
+
+1. DESIGN IDENTITY
+
+Brand: ECLIPSE 2.2
+
+Visual direction:
+- Premium dark interface.
+- Deep charcoal and midnight backgrounds.
+- Signature eclipse purple and violet accents.
+- Subtle gradients and sophisticated glass effects.
+- Beautiful typography and spacing.
+- Clean cards with carefully controlled borders.
+- Smooth transitions and micro-interactions.
+- Professional charts and data visualizations.
+- Fully responsive mobile and desktop layouts.
+
+Avoid:
+- Generic AI-generated dashboard appearance.
+- Excessive gradients.
+- Overcrowded interfaces.
+- Unnecessary animations.
+- Repetitive cards.
+- Oversized headings.
+- Inconsistent spacing.
+
+2. GLOBAL NAVIGATION
+
+Create a premium collapsible sidebar.
+
+Organize all existing functionality into these categories:
+
+OVERVIEW
+- Dashboard Home
+- Server Overview
+- Analytics
+- Activity Feed
+
+MODERATION
+- Moderation Dashboard
+- Auto Moderation
+- Warning System
+- Ban Management
+- Kick Management
+- Timeout Management
+- Message Management
+- Moderation History
+- Moderation Settings
+
+SECURITY
+- Anti-Nuke
+- Anti-Raid
+- Anti-Spam
+- Anti-Phishing
+- Anti-Link
+- Anti-Bot
+- Anti-Alt
+- Permission Protection
+- Security Logs
+- Emergency Lockdown
+
+COMMUNITY
+- Welcome System
+- Goodbye System
+- Reaction Roles
+- Auto Roles
+- Leveling System
+- XP Management
+- Starboard
+- Suggestions
+- Giveaways
+- Polls
+
+AUTOMATION
+- Custom Commands
+- Scheduled Messages
+- Auto Responses
+- Triggers
+- Automations
+- Embed Builder
+- Announcement Manager
+
+MANAGEMENT
+- Ticket System
+- Logging System
+- Server Configuration
+- Role Management
+- Channel Management
+- Permission Manager
+- Ignore Lists
+
+BOT CUSTOMIZATION
+- Rich Presence Manager
+- Custom Embeds
+- Bot Profile
+- Welcome Branding
+
+SYSTEM
+- Integrations
+- Database Status
+- Bot Health
+- Audit History
+- Configuration
+- Documentation
+
+Only include modules that exist or are explicitly implemented. Never display fake or non-functional modules.
+
+3. DASHBOARD HOME
+
+Create a spectacular overview featuring:
+- Total members.
+- Total servers.
+- Commands executed.
+- Moderation actions.
+- Active tickets.
+- Security incidents.
+- Bot uptime.
+- Bot connection status.
+
+Include:
+- Interactive analytics charts.
+- Recent moderation activity.
+- Latest security alerts.
+- Server activity overview.
+- Quick action buttons.
+- System health overview.
+- Recent configuration changes.
+
+All data must come from real backend sources.
+
+4. EVERY MODULE REDESIGN
+
+Every existing module must receive:
+- Dedicated page design.
+- Professional header.
+- Description and status.
+- Clean configuration cards.
+- Organized settings.
+- Toggle switches.
+- Dropdowns.
+- Input fields.
+- Save and reset actions.
+- Confirmation dialogs.
+- Loading states.
+- Empty states.
+- Success and error notifications.
+- Mobile-friendly layouts.
+
+Each module should have a consistent design language while retaining its own useful controls.
+
+5. ADVANCED SECURITY PANELS
+
+Give Anti-Nuke, Anti-Raid, Anti-Spam and other security modules especially premium treatment.
+
+Include:
+- Protection status.
+- Feature configuration.
+- Trusted roles and users.
+- Detection settings.
+- Action configuration.
+- Security event history.
+- Alert configuration.
+- Emergency protection controls.
+
+Use clear visual indicators for enabled, disabled, warning and critical states.
+
+6. TICKET MANAGEMENT
+
+Build a complete ticket management interface:
+- Ticket statistics.
+- Open and closed tickets.
+- Ticket categories.
+- Support team configuration.
+- Ticket transcripts.
+- Claim settings.
+- Closing configuration.
+- Ticket logs.
+- Panel customization.
+
+Do not create duplicate ticket systems if one already exists.
+
+7. LOGGING CENTRE
+
+Create a unified logging interface:
+- Moderation logs.
+- Member logs.
+- Message logs.
+- Role logs.
+- Channel logs.
+- Voice logs.
+- Security logs.
+- Ticket logs.
+- System logs.
+
+Provide filtering, search, timestamps, pagination and export options where supported.
+
+8. RICH PRESENCE MANAGER
+
+Include the dynamic presence manager:
+- Activity type.
+- Custom activity text.
+- Dynamic member placeholders.
+- Dynamic server placeholders.
+- Automatic member tracking.
+- Automatic server tracking.
+- Live preview.
+- Update history.
+
+9. GLOBAL COMPONENT SYSTEM
+
+Create reusable components:
+- Sidebar.
+- Navigation.
+- Topbar.
+- Server selector.
+- Search.
+- Notification centre.
+- Profile menu.
+- Statistics cards.
+- Analytics charts.
+- Tables.
+- Settings cards.
+- Toggle switches.
+- Dropdown menus.
+- Modal dialogs.
+- Confirmation dialogs.
+- Toast notifications.
+- Empty states.
+- Loading skeletons.
+- Error boundaries.
+
+Maintain consistent components across the entire dashboard.
+
+10. ADVANCED USER EXPERIENCE
+
+Implement:
+- Global search.
+- Keyboard navigation.
+- Breadcrumb navigation.
+- Unsaved changes warnings.
+- Instant configuration feedback.
+- Responsive tables.
+- Advanced filtering.
+- Pagination.
+- Contextual tooltips.
+- Accessible controls.
+- Dark theme consistency.
+- Smooth page transitions.
+
+11. TECHNICAL REQUIREMENTS
+
+Existing infrastructure:
+- Frontend: existing deployed dashboard.
+- Backend: Google Cloud Run.
+- Database: Supabase.
+- Discord integration: existing Discord bot client.
+
+Rules:
+- Inspect the complete existing project first.
+- Preserve all existing APIs and backend functionality.
+- Preserve database schemas unless a genuine migration is necessary.
+- Do not create duplicate features.
+- Do not create duplicate API endpoints.
+- Do not create duplicate event listeners.
+- Do not break existing authentication.
+- Do not expose secrets or bot tokens.
+- Implement proper loading, error and permission handling.
+- Maintain existing deployment compatibility.
+- Optimize performance and mobile responsiveness.
+
+12. QUALITY ASSURANCE
+
+Before completion:
+1. Inspect every existing dashboard route.
+2. Redesign every existing page.
+3. Test every navigation item.
+4. Test all settings and forms.
+5. Verify save and reset operations.
+6. Verify API integrations.
+7. Check mobile responsiveness.
+8. Check desktop responsiveness.
+9. Check authentication and permissions.
+10. Identify and fix broken interactions.
+11. Verify there are no duplicated features.
+12. Confirm that existing functionality remains intact.
+
+FINAL OBJECTIVE
+
+Transform ECLIPSE 2.2 into a premium, professional Discord bot management platform.
+
+The result should feel like a high-end commercial SaaS product, not a basic Discord bot dashboard.
+
+Do not stop after redesigning the homepage.
+
+Redesign the ENTIRE application.
+
+Deliver working code, not screenshots, mockups or static prototypes.
+
+Preserve existing functionality while making the entire ECLIPSE experience visually exceptional.
+
+
+PROMPT 2 — COMPLETE FRONTEND-ONLY REDESIGN
+------------------------------------------
+
+# ECLIPSE 2.2 — COMPLETE FRONTEND REDESIGN
+
+Act as an elite SaaS UI/UX designer and senior frontend developer.
+
+Completely redesign the frontend of ECLIPSE 2.2 into a premium, futuristic Discord bot management platform.
+
+STRICT SCOPE: FRONTEND ONLY.
+
+Do not modify:
+- Discord bot backend
+- Google Cloud Run services
+- Supabase database schema
+- Existing API implementations
+- Discord Gateway event handlers
+- Authentication infrastructure
+- Existing business logic
+
+You may connect to existing APIs, but do not rewrite them.
+
+DESIGN SYSTEM
+
+Brand: ECLIPSE 2.2
+
+Style:
+- Premium midnight-purple theme.
+- Deep black and charcoal surfaces.
+- Violet and electric-purple highlights.
+- Subtle glassmorphism.
+- Elegant gradients.
+- Modern typography.
+- Professional iconography.
+- Smooth transitions.
+- Carefully designed spacing.
+- Consistent component styling.
+
+COMPLETE PAGE REDESIGN
+
+Redesign every existing frontend route, including:
+
+1. Dashboard overview
+2. Server management
+3. Analytics
+4. Activity feed
+5. Moderation
+6. Auto moderation
+7. Warning management
+8. Ban and kick management
+9. Anti-Nuke
+10. Anti-Raid
+11. Anti-Spam
+12. Anti-Phishing
+13. Security logs
+14. Welcome and goodbye
+15. Reaction roles
+16. Auto roles
+17. Leveling and XP
+18. Giveaways
+19. Suggestions
+20. Polls
+21. Ticket management
+22. Logging configuration
+23. Custom commands
+24. Automation
+25. Embed builder
+26. Rich Presence Manager
+27. Bot customization
+28. Integrations
+29. System health
+30. Configuration and settings
+
+Preserve the actual existing module inventory. Do not create fake pages.
+
+GLOBAL LAYOUT
+
+Create:
+- Collapsible responsive sidebar.
+- Premium top navigation.
+- Global search.
+- Server selector.
+- Notification centre.
+- User profile menu.
+- Breadcrumbs.
+- Consistent page headers.
+- Reusable cards and components.
+
+DASHBOARD HOME
+
+Create:
+- Live bot status.
+- Member statistics.
+- Server statistics.
+- Command usage.
+- Moderation statistics.
+- Security overview.
+- Analytics charts.
+- Recent activity.
+- Quick actions.
+- System health.
+
+MODULE DESIGN
+
+Every module must have:
+- Dedicated interface.
+- Organized configuration sections.
+- Beautiful toggles and dropdowns.
+- Search and filters where appropriate.
+- Clear save/reset controls.
+- Confirmation dialogs.
+- Loading states.
+- Empty states.
+- Error handling.
+- Success notifications.
+
+RESPONSIVENESS
+
+Desktop:
+- Full sidebar.
+- Multi-column layouts.
+- Advanced analytics.
+
+Mobile:
+- Collapsible navigation.
+- Touch-friendly controls.
+- Responsive cards.
+- Optimized tables.
+- No horizontal overflow.
+
+FRONTEND ENGINEERING
+
+- Inspect the existing frontend architecture first.
+- Reuse existing components where appropriate.
+- Create a unified design system.
+- Use reusable React components.
+- Maintain existing API contracts.
+- Connect controls to existing backend endpoints.
+- Never use fake statistics as live data.
+- Add proper loading and error states.
+- Optimize rendering and bundle size.
+- Maintain accessibility.
+
+QUALITY CONTROL
+
+Test every page, route, modal, button, form, dropdown and toggle.
+
+Do not leave placeholder buttons.
+
+Do not redesign only the homepage.
+
+Do not remove existing features.
+
+Deliver a complete, responsive and production-quality frontend.
+
+FINAL GOAL: ECLIPSE should look and feel like a premium commercial SaaS platform.
+
+
+USAGE NOTE
+----------
+
+Prompt 1 is the broader complete bot-and-dashboard UI revolution brief.
+Prompt 2 is specifically frontend-only and explicitly protects the existing backend.
+
+Choose the prompt that matches the scope of the work. Do not run both as separate implementation jobs on the same codebase at the same time; they overlap substantially.
+
+VISUAL REFERENCE
+----------------
+
+Use the separately provided ECLIPSE dashboard concept image as the visual reference when submitting either prompt to your coding agent.

@@ -22,7 +22,7 @@ d('moderation', 'mod', 'softban', 'Ban+unban to purge recent messages', { g: 2, 
 d('moderation', 'mod', 'kick', 'Kick a member', { g: 2, p: 'KickMembers', risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
 d('moderation', 'mod', 'timeout', 'Timeout a member', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,minutes:i,reason:s', ax: axis({ minutes: MIN, reason: REASONS }) });
 d('moderation', 'mod', 'unmute', 'Remove a timeout', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
-d('moderation', 'mod', 'warn', 'Warn a member (logged as a case)', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s,severity:i', ax: axis({ reason: REASONS, severity: SEVERITY }), ctx: { type: 'user', label: 'Eclipse: Warn' } });
+d('moderation', 'mod', 'warn', 'Warn a member (logged as a case)', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s,severity:i', ax: axis({ reason: REASONS, severity: SEVERITY }), ctx: { type: 'user', label: 'Eclipse Warn' } });
 d('moderation', 'mod', 'cases', 'List cases for a user', { g: 3, p: 'ModerateMembers', o: 'user:u!' });
 d('moderation', 'mod', 'case', 'Show one case', { g: 3, p: 'ModerateMembers', o: 'id:i!' });
 d('moderation', 'mod', 'purge', 'Bulk delete recent messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i!,filter:s,user:u', ax: axis({ amount: range(1, 100), filter: ['all', 'bots', 'humans', 'links', 'attachments', 'embeds'] }) });
@@ -54,7 +54,7 @@ d('automod', 'automod', 'wordremove', 'Remove a profanity word', { p: 'ManageGui
 
 // ── community (Carl/Dyno) ────────────────────────────────────────────────────
 d('community', 'info', 'server', 'Server information');
-d('community', 'info', 'user', 'User information', { o: 'user:u', ctx: { type: 'user', label: 'Eclipse: Inspect' } });
+d('community', 'info', 'user', 'User information', { o: 'user:u', ctx: { type: 'user', label: 'Eclipse Inspect' } });
 d('community', 'info', 'role', 'Role information', { o: 'role:r!' });
 d('community', 'info', 'avatar', 'Show an avatar', { o: 'user:u' });
 d('community', 'poll', 'poll', 'Create a button poll', { cd: 5000, o: 'question:s!,options:s!,minutes:i', ax: axis({ minutes: [5, 15, 30, 60, 180, 720, 1440] }) });
@@ -193,7 +193,7 @@ for (const [n, desc, o] of [['play', 'Queue a track', 'query:s!'], ['queue', 'Sh
 // ── AI / triggers / reminders / workflows (Edith, Kryton, Luna) ─────────────
 d('ai', 'ai', 'chat', 'Chat with the configured AI', { cd: 8000, o: 'prompt:s!,persona:s', ax: axis({ persona: ['assistant', 'concise', 'teacher', 'critic', 'planner'] }) });
 d('ai', 'ai', 'code', 'Code help', { cd: 8000, o: 'prompt:s!,lang:s', ax: axis({ lang: ['typescript', 'javascript', 'python', 'rust', 'go', 'java', 'c', 'cpp', 'sql', 'bash'] }) });
-d('ai', 'ai', 'summarize', 'Summarise recent channel messages', { cd: 15000, p: 'ReadMessageHistory', o: 'count:i', ax: axis({ count: [10, 25, 50, 100] }), ctx: { type: 'message', label: 'Eclipse: Summarize' } });
+d('ai', 'ai', 'summarize', 'Summarise recent channel messages', { cd: 15000, p: 'ReadMessageHistory', o: 'count:i', ax: axis({ count: [10, 25, 50, 100] }), ctx: { type: 'message', label: 'Eclipse Summarize' } });
 d('ai', 'ai', 'research', 'Research a topic (model knowledge only; no web search wired)', { cd: 15000, o: 'topic:s!,depth:s', ax: axis({ depth: ['brief', 'standard', 'deep'] }) });
 d('ai', 'trigger', 'add', 'Add keyword/regex auto-responder', { p: 'ManageGuild', o: 'pattern:s!,response:s!,regex:b' });
 d('ai', 'trigger', 'list', 'List triggers', { p: 'ManageGuild' });

@@ -9,6 +9,8 @@ import { loadModule } from './modules.ts';
 import type { Deps, HCtx, Reply } from './types.ts';
 import { recordAction } from '../../../src/lib/db.js';
 
+import { recordCommandExecution, selfHealCheck } from './healer.ts';
+
 export interface ExecCtx { guild: Guild; actor: GuildMember; channel: GuildTextBasedChannel | null; interaction?: any; message?: any; confirmed?: boolean; depth?: number }
 type RunOpts = { user?: string; role?: string; channel?: string; text?: string; number?: number; flag?: boolean };
 
@@ -47,6 +49,7 @@ export async function resolveRun(guild: Guild, b: Base, vars: Entry['vars'], o: 
 
 /** The single path every feature runs through: toggle → perms → cooldown → audit(intent) → handler → audit/action_log(result). */
 export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<string, any>): Promise<Reply> {
+  const startTime = performance.now();
   const { guild, actor } = x, gid = guild.id, uid = actor.id, key = entry.handlerKey;
   const source = x.interaction ? (x.interaction.isContextMenuCommand?.() ? 'context' : 'slash') : x.message ? 'prefix' : 'run';
   const channelId = x.channel?.id ?? undefined;
@@ -86,6 +89,8 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
     const H = (await loadModule(entry.module)).H, h = H[entry.base.root + '.' + entry.base.name] ?? H[entry.base.name];
     if (!h) return `⚠️ No handler for \`${key}\`.`;
     const r = await h(c);
+    const latency = Math.round(performance.now() - startTime);
+    recordCommandExecution(key, latency, true);
     if (entry.base.risk) {
       audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'ok', detail: typeof r === 'string' ? r.slice(0, 240) : undefined, channelId, actorTag, targetId, source, metadata: safeMeta });
     } else {
@@ -106,6 +111,9 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
     }
     return r;
   } catch (e: any) {
+    const latency = Math.round(performance.now() - startTime);
+    recordCommandExecution(key, latency, false, e?.message);
+    await selfHealCheck(deps, key, e);
     console.error(`[${key}]`, e);
     const rawMsg = String(e?.message ?? e ?? 'Unknown error');
     audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'fail', detail: rawMsg, channelId, actorTag, targetId, source, metadata: safeMeta });

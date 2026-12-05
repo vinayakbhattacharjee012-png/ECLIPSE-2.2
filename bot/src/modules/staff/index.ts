@@ -6,7 +6,8 @@ import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { canAssign, staffCfg, staffTier, TIER_NAMES, type Slot, type StaffCfg, type Tier } from './tiers.ts';
 import { COLOR } from '../../ui/theme.ts';
 
-const SLOTS: Slot[] = ['1', '2', '3'], list = (c: StaffCfg, s: Slot) => [...c[s].u.map((u) => `<@${u}>`), ...c[s].r.map((r) => `<@&${r}>`)].join(' ') || '—';
+const SLOTS: Slot[] = ['1', '2', '3'];
+const list = (c: StaffCfg, s: Slot) => [...c[s].u.map((u) => `<@${u}>`), ...c[s].r.map((r) => `<@&${r}>`)].join(' ') || '—';
 
 /** Pure membership edit. Returns an error string or the new config. Owner/bots/@everyone are never stored. */
 export function assign(cfg: StaffCfg, actor: Tier, slot: Slot, users: string[], roles: string[], o: { ownerId: string; everyoneId: string; botIds?: string[] }): StaffCfg | string {
@@ -21,6 +22,7 @@ export function assign(cfg: StaffCfg, actor: Tier, slot: Slot, users: string[], 
 }
 
 const sel = (d: Deps, mid: string, gid: string): Slot => (d.store.get<Slot>('staffui', `${gid}:${mid}`) ?? '2');
+
 function render(g: Guild, cfg: StaffCfg, slot: Slot, tier: Tier) {
   const tierSel = new StringSelectMenuBuilder().setCustomId('staff:tier').setPlaceholder('Tier to edit').addOptions(SLOTS.map((s) => ({ label: TIER_NAMES[Number(s)], value: s, default: s === slot })));
   const users = new UserSelectMenuBuilder().setCustomId('staff:users').setPlaceholder(`Members in ${TIER_NAMES[Number(slot)]}`).setMinValues(0).setMaxValues(25).setDefaultUsers(cfg[slot].u);
@@ -31,7 +33,6 @@ function render(g: Guild, cfg: StaffCfg, slot: Slot, tier: Tier) {
     controls: [tierSel, users, roleSel].map((c) => new ActionRowBuilder<any>().addComponents(c)), footer: 'Changes are audit-logged' });
 }
 
-
 export const H: Record<string, Handler> = {
   async 'staff.panel'(c) { const t = staffTier(c.store, c.guild, c.actor); return render(c.guild, staffCfg(c.store, c.guild.id), '2', t); },
   async 'trust.trust'(c) {
@@ -41,6 +42,7 @@ export const H: Record<string, Handler> = {
     return apply(c, slot, key === 'u' ? list : cfg[slot].u, key === 'r' ? list : cfg[slot].r, c.a.user ? [c.a.user] : []);
   },
 };
+
 function apply(c: HCtx, slot: Slot, users: string[], roles: string[], objs: any[]) {
   const r = assign(staffCfg(c.store, c.guild.id), staffTier(c.store, c.guild, c.actor), slot, users, roles, { ownerId: c.guild.ownerId, everyoneId: c.guild.id, botIds: objs.filter((u) => u.bot).map((u) => u.id) });
   if (typeof r === 'string') return `⛔ ${r}`;

@@ -24,7 +24,7 @@ export const CATS: Cat[] = [
   { id: 'automation', label: 'Automation', emoji: EM.community.ai, blurb: 'Auto replies, sticky messages, role panels, welcome cards and workflows', roots: ['autoresponder', 'sticky', 'autoslowmode', 'trigger', 'workflow', 'tag', 'announce', 'embed', 'remind', 'panel', 'reactionrole', 'welcome'] },
   { id: 'logging', label: 'Logging', emoji: EM.information.logs, blurb: 'Log channels, invite tracking and leaderboards', roots: ['logs', 'invitelog', 'invites', 'invite-leaderboard'] },
   { id: 'settings', label: 'Settings', emoji: EM.information.settings, blurb: 'Prefix, setup, cleanup and the command book', roots: ['prefix', 'eclipse', 'commands', 'cleanup-stale'] },
-  { id: 'util', label: 'Utilities', emoji: EM.information.compass, blurb: 'Info, AFK, music, games, economy, levels and more', roots: ['help', 'info', 'userinfo', 'botstats', 'ping', 'invite', 'afk', 'ai', 'music', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', '8ball', 'rps'] },
+  { id: 'util', label: 'Utilities', emoji: EM.information.compass, blurb: 'Info, AFK, music, games, economy, levels and more', roots: ['help', 'info', 'userinfo', 'botstats', 'ping', 'invite', 'afk', 'ai', 'music', 'game', 'akinator', 'economy', 'shop', 'level', 'profile', 'cointoss', 'eightball', 'rps'] },
 ];
 /** How the directory groups the modules on the home page. */
 export const GROUPS: [string, string[]][] = [['Protection & moderation', ['jail', 'mod', 'sec', 'automod', 'ver']], ['Community', ['tickets', 'giveaway', 'feedback', 'automation']], ['Server tools', ['logging', 'settings', 'util']]];
