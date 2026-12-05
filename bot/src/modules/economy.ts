@@ -1,6 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Message } from 'discord.js';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
+import { audit } from '../core/audit.ts';
 import { card, eph, levelOf, pick, rnd, saveWallet, wallet, type Wallet } from './util.ts';
 import { randomUUID } from 'node:crypto';
 import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
@@ -134,6 +135,7 @@ export const levelCfg = (s: Deps['store'], gid: string): LevelCfg => ({ ...LEVEL
 export async function grantXp(d: Pick<Deps, 'store'>, guild: Message['guild'] & {}, member: any, amount: number, channel?: any) {
   const w = wallet(d.store, guild.id, member.id), before = levelOf(w.xp); w.xp += Math.max(0, Math.round(amount)); saveWallet(d.store, guild.id, member.id, w);
   const L = levelOf(w.xp); if (L <= before) return L;
+  audit(d.store, (guild as any).client ?? null, { guildId: guild.id, userId: member.id, feature: 'xp.levelup', phase: 'ok', detail: `level ${before} → ${L} (${w.xp} XP)` });
   const rewards = d.store.get<Record<string, string>>('rewards', guild.id) ?? {}, me = guild.members.me!, got: string[] = [];
   for (let lv = before + 1; lv <= L; lv++) {
     const role = rewards[lv] && guild.roles.cache.get(rewards[lv]);
