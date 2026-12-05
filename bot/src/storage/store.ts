@@ -20,6 +20,10 @@ export class Store {
   private pushing: Promise<void> | null = null;
   private pending = false;
   private initialMtime = 0;
+  // Remote saves merge instead of overwriting: only keys changed here are written, and only if nobody saved since we last read.
+  private touched = new Set<string>(); // "collection\0key" changed since the last remote save
+  private removed = new Set<string>();
+  private full = false; // upload the whole local copy once (first sync from an empty or older remote)
 
   constructor(file: string | null) {
     this.dbFile = file ? file.replace(/\.json$/, '.db') : null;
@@ -82,10 +86,12 @@ export class Store {
       const hasRemote = data?.payload && typeof data.payload === 'object';
       if (hasRemote && !(localAt > remoteAt + 1000)) {
         this.d = toMaps(data.payload as Snapshot);
+        this.touched.clear(); this.removed.clear();
         this.writeLocal();
         console.log(`[store] Loaded ${this.d.size} collections from Supabase.`);
       } else if (this.d.size) {
         console.log(`[store] ${hasRemote ? 'SQLite database is newer than Supabase' : 'Supabase is empty'}: uploading ${this.d.size} local collections.`);
+        this.full = true;
         await this.flushAsync();
       }
     } catch (e) {
@@ -101,6 +107,7 @@ export class Store {
   get<T = any>(c: string, k: string): T | undefined { return this.col(c).get(k); }
   set<T>(c: string, k: string, v: T) {
     this.col(c).set(k, v);
+    this.touched.add(`${c}\0${k}`); this.removed.delete(`${c}\0${k}`);
     this.dirty();
     if (this.remote && isDbConnected()) {
       if (c.startsWith('cfg:')) void upsertGuildConfig(k, c.slice(4), v);
@@ -113,6 +120,7 @@ export class Store {
   }
   del(c: string, k: string) {
     this.col(c).delete(k);
+    this.touched.delete(`${c}\0${k}`); this.removed.add(`${c}\0${k}`);
     this.dirty();
     if (this.db) {
       const stmt = this.db.prepare('DELETE FROM eclipse_store_kv WHERE collection = ? AND key = ?');
@@ -156,26 +164,58 @@ export class Store {
   flush() {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (!this.dbFile) return;
-    if (this.remote) void this.flushAsync(); else this.writeLocal();
+    if (this.remote) void this.flushAsync(); else { this.writeLocal(); this.touched.clear(); this.removed.clear(); }
+  }
+
+  /** Merge-and-save: re-read the remote row, apply only our own changes, and write back only if nobody saved in between. */
+  private async pushRemote(): Promise<void> {
+    const sent = [...this.touched], gone = [...this.removed], whole = this.full;
+    this.touched.clear(); this.removed.clear();
+    try {
+      for (let attempt = 0; ; attempt++) {
+        const { data, error } = await this.remote.from(TABLE).select('payload, updated_at').eq('store_key', KEY).maybeSingle();
+        if (error) throw error;
+        const baseAt: string = data?.updated_at ?? '';
+        const base: Snapshot = whole || !data?.payload || typeof data.payload !== 'object' ? {} : structuredClone(data.payload as Snapshot);
+        const merged: Snapshot = whole ? this.snapshot() : base;
+        if (!whole) {
+          for (const id of sent) { const [c, k] = id.split('\0'); (merged[c] ??= {})[k] = this.d.get(c)?.get(k); }
+          for (const id of gone) { const [c, k] = id.split('\0'); if (merged[c]) delete merged[c][k]; }
+        }
+        const stamp = new Date().toISOString();
+        const write = baseAt
+          ? this.remote.from(TABLE).update({ payload: merged, updated_at: stamp }).eq('store_key', KEY).eq('updated_at', baseAt).select('store_key')
+          : this.remote.from(TABLE).insert({ store_key: KEY, payload: merged, updated_at: stamp }).select('store_key');
+        const res = await write;
+        if (res.error && res.error.code !== '23505') throw res.error;
+        if (!res.error && (res.data?.length ?? 1) > 0) {
+          this.full = false;
+          // adopt other instances' values for keys we did not change, so this copy stays current
+          for (const [c, m] of Object.entries(merged)) for (const [k, v] of Object.entries(m ?? {})) {
+            const id = `${c}\0${k}`; if (!this.touched.has(id) && !this.removed.has(id)) this.col(c).set(k, v);
+          }
+          return;
+        }
+        if (attempt >= 4) throw new Error('remote changed too often while saving');
+      }
+    } catch (e) {
+      for (const id of sent) if (!this.removed.has(id)) this.touched.add(id);
+      for (const id of gone) if (!this.touched.has(id)) this.removed.add(id);
+      if (whole) this.full = true;
+      throw e;
+    }
   }
 
   async flushAsync(): Promise<void> {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (!this.dbFile) return;
-    if (!this.remote) { this.writeLocal(); return; }
+    if (!this.remote) { this.writeLocal(); this.touched.clear(); this.removed.clear(); return; }
     if (this.pushing) { this.pending = true; return this.pushing; }
     this.pushing = (async () => {
       try {
         do {
           this.pending = false;
-          const { error } = await this.remote.from(TABLE).upsert({ store_key: KEY, payload: this.snapshot(), updated_at: new Date().toISOString() }, { onConflict: 'store_key' });
-          if (error) {
-            if (error.code === '42P01' || /Could not find the table|does not exist|relation .* does not exist/i.test(error.message)) {
-              console.warn(`[store] ⚠️ Supabase table '${TABLE}' not found. Falling back to SQLite.`);
-              this.remote = null;
-            }
-            throw error;
-          }
+          await this.pushRemote();
         } while (this.pending);
         if (this.retry) { clearTimeout(this.retry); this.retry = undefined; }
       } catch (e) {

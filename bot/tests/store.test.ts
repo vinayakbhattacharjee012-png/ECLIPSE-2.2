@@ -11,7 +11,9 @@ const fake = (row: Row | null, opts: { failRead?: boolean; failWrite?: boolean }
   const calls: any[] = [];
   const client = { from: (t: string) => ({
     select: () => ({ eq: (_c: string, k: string) => ({ maybeSingle: async () => { calls.push(['select', t, k]); return opts.failRead ? { data: null, error: new Error('read boom') } : { data: row, error: null }; } }) }),
-    upsert: async (v: any, o: any) => { calls.push(['upsert', t, v.store_key, o]); if (opts.failWrite) return { error: new Error('write boom') }; row = { payload: v.payload, updated_at: v.updated_at }; return { error: null }; },
+    // saves are compare-and-swap: update only if updated_at is still the one we read; insert when there is no row yet
+    update: (v: any) => ({ eq: () => ({ eq: (_c: string, at: string) => ({ select: async () => { calls.push(['write', t, 'update', at]); if (opts.failWrite) return { data: null, error: new Error('write boom') }; if (!row || row.updated_at !== at) return { data: [], error: null }; row = { payload: v.payload, updated_at: v.updated_at }; return { data: [{}], error: null }; } }) }) }),
+    insert: (v: any) => ({ select: async () => { calls.push(['write', t, 'insert']); if (opts.failWrite) return { data: null, error: new Error('write boom') }; if (row) return { data: null, error: { code: '23505' } }; row = { payload: v.payload, updated_at: v.updated_at }; return { data: [{}], error: null }; } }),
   }) };
   return { client, calls, row: () => row };
 };
@@ -35,8 +37,8 @@ test('memory-only stores never touch Supabase', async () => { set('x'); const s 
 test('loads from Supabase into a synchronous cache, then upserts debounced writes with the required call shape', async () => {
   set('x'); const f = dir(), db = fake({ payload: { c: { a: 1 } }, updated_at: '2999-01-01T00:00:00Z' }), s = new T(f, db.client); await s.load();
   assert.equal(s.get('c', 'a'), 1); assert.deepEqual(s.entries('c'), [['a', 1]]);
-  s.set('c', 'b', 2); s.set('c', 'c', 3); s.del('c', 'a'); assert.equal(db.calls.filter((c) => c[0] === 'upsert').length, 0);
-  await s.flushAsync(); const ups = db.calls.filter((c) => c[0] === 'upsert'); assert.equal(ups.length, 1); assert.deepEqual(ups[0].slice(1, 4), ['eclipse_store', 'global_state', { onConflict: 'store_key' }]);
+  s.set('c', 'b', 2); s.set('c', 'c', 3); s.del('c', 'a'); assert.equal(db.calls.filter((c) => c[0] === 'write').length, 0);
+  await s.flushAsync(); const ups = db.calls.filter((c) => c[0] === 'write'); assert.equal(ups.length, 1, 'one write per flush'); assert.equal(ups[0][2], 'update');
   assert.deepEqual(db.row()!.payload, { c: { b: 2, c: 3 } });
 });
 test('first run: Supabase empty + local SQLite present => local data is uploaded (migration)', async () => {
