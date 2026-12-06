@@ -49,6 +49,7 @@ const L: Record<string, () => Promise<Module>> = {
   sentinel: () => import('../modules/sentinel/index.ts'),
   modreport: () => import('../modules/modreport/index.ts'),
   repeat: () => import('../modules/repeat/index.ts'),
+  casework: () => import('../modules/casework/index.ts'),
   suspicious: () => import('../modules/suspicious/index.ts'),
   engage: () => import('../modules/engage/index.ts'),
   polls: () => import('../modules/polls/index.ts'),

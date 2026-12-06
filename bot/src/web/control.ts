@@ -5,6 +5,9 @@ import { summarize, PERIODS } from '../modules/modreport/index.ts';
 import { funnel, needsVerify, type Prog } from '../modules/onboarding/index.ts';
 import { DEFAULT_MIN, type SusCfg, type SusRec } from '../modules/suspicious/index.ts';
 import type { Case } from '../modules/util.ts';
+import { PermissionFlagsBits } from 'discord.js';
+import { audit } from '../core/audit.ts';
+import { addEvidence, addNote, assign, extraOf, setStatus, STATUSES } from '../modules/casework/index.ts';
 
 type D = { store: any; client?: any };
 type G = { id: string; members: { cache: Map<string, any> } };
@@ -92,21 +95,22 @@ export function eventsView(d: D, g: G) {
 }
 
 const PAGE = 15;
-export function casesList(d: D, g: G, q: { search?: string; type?: string; mod?: string; page?: number }) {
+export function casesList(d: D, g: G, q: { search?: string; type?: string; mod?: string; status?: string; page?: number }) {
   const all = rows<Case>(d, 'cases', g.id).sort((a, b) => b.n - a.n), now = Date.now(), s = (q.search ?? '').trim().toLowerCase().slice(0, 60);
-  const hit = all.filter((c) => (!q.type || c.type === q.type) && (!q.mod || c.modId === q.mod) && (!s || String(c.n) === s || c.userId === s || (c.reason ?? '').toLowerCase().includes(s) || (nameOf(g, c.userId) ?? '').toLowerCase().includes(s)));
+  const hit = all.filter((c) => (!q.status || extraOf(d.store, g.id, c.n).status === q.status) && (!q.type || c.type === q.type) && (!q.mod || c.modId === q.mod) && (!s || String(c.n) === s || c.userId === s || (c.reason ?? '').toLowerCase().includes(s) || (nameOf(g, c.userId) ?? '').toLowerCase().includes(s)));
   const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, Math.round(Number(q.page)) || 1)), count = (f: (c: Case) => string) => { const m: Record<string, number> = {}; for (const c of all) m[f(c)] = (m[f(c)] ?? 0) + 1; return Object.entries(m); };
   const appeals = rows<any>(d, 'appeals', g.id);
   return {
     total: hit.length, page, pages, types: count((c) => c.type).map(([k]) => k), mods: count((c) => c.modId).map(([k]) => ({ id: k, name: nameOf(g, k) })),
-    stats: { all: all.length, last7d: all.filter((c) => now - c.ts < 7 * DAYMS).length, byType: count((c) => c.type), openAppeals: appeals.filter((a) => a.status === 'open').length },
-    items: hit.slice((page - 1) * PAGE, page * PAGE).map((c) => ({ n: c.n, type: c.type, userId: c.userId, user: nameOf(g, c.userId), modId: c.modId, mod: nameOf(g, c.modId), reason: c.reason, ts: c.ts })),
+    stats: { all: all.length, byStatus: STATUSES.map((st) => [st, all.filter((c) => extraOf(d.store, g.id, c.n).status === st).length] as [string, number]), last7d: all.filter((c) => now - c.ts < 7 * DAYMS).length, byType: count((c) => c.type), openAppeals: appeals.filter((a) => a.status === 'open').length },
+    items: hit.slice((page - 1) * PAGE, page * PAGE).map((c) => ({ ...(({ status, assignee }) => ({ status, assignee, assigneeName: assignee ? nameOf(g, assignee) : null }))(extraOf(d.store, g.id, c.n)), n: c.n, type: c.type, userId: c.userId, user: nameOf(g, c.userId), modId: c.modId, mod: nameOf(g, c.modId), reason: c.reason, ts: c.ts })),
   };
 }
 export function caseDetail(d: D, g: G, n: number) {
   const c = d.store.get('cases', `${g.id}:${n}`) as Case | undefined; if (!c) return { ok: false, error: 'No such case.' };
   const mine = rows<Case>(d, 'cases', g.id).filter((x) => x.userId === c.userId).sort((a, b) => a.ts - b.ts), appeals = rows<any>(d, 'appeals', g.id).filter((a) => a.userId === c.userId).sort((a, b) => a.ts - b.ts);
-  return { case: { ...c, user: nameOf(g, c.userId), mod: nameOf(g, c.modId) }, history: mine.map((x) => ({ n: x.n, type: x.type, reason: x.reason, ts: x.ts, modId: x.modId })), previous: mine.filter((x) => x.n < c.n).length,
+  const x = extraOf(d.store, g.id, n), nm = (u?: string) => (u ? nameOf(g, u) ?? u : null);
+  return { case: { ...c, user: nameOf(g, c.userId), mod: nameOf(g, c.modId) }, extra: { status: x.status, assignee: x.assignee ?? null, assigneeName: nm(x.assignee), notes: x.notes.map((t) => ({ ...t, name: nm(t.by) })), evidence: x.evidence.map((t) => ({ ...t, name: nm(t.by) })), log: x.log.map((l) => ({ ...l, name: nm(l.by), fromName: l.what === 'assigned' || l.what === 'unassigned' ? nm(l.from) : l.from, toName: l.what === 'assigned' ? nm(l.to) : l.to })), resolved: x.resolved ?? null }, history: mine.map((x) => ({ n: x.n, type: x.type, reason: x.reason, ts: x.ts, modId: x.modId })), previous: mine.filter((x) => x.n < c.n).length,
     appeals: appeals.map((a) => ({ n: a.n, type: a.type, status: a.status, ts: a.ts, reason: String(a.reason ?? '').slice(0, 400), by: a.by ?? null, note: a.note ?? null })) };
 }
 /** Per-moderator activity. Deliberately unranked (sorted by name): volume alone says nothing about quality. */
@@ -114,5 +118,20 @@ export function staffStats(d: D, g: G) {
   const m: Record<string, { cases: number; last: number; types: Record<string, number> }> = {};
   for (const c of rows<Case>(d, 'cases', g.id)) { const x = (m[c.modId] ??= { cases: 0, last: 0, types: {} }); x.cases += 1; x.last = Math.max(x.last, c.ts); x.types[c.type] = (x.types[c.type] ?? 0) + 1; }
   const now = Date.now(), days: Record<string, number> = {}; for (const c of rows<Case>(d, 'cases', g.id)) if (now - c.ts < 14 * DAYMS) { const k = new Date(c.ts).toISOString().slice(5, 10); days[k] = (days[k] ?? 0) + 1; }
-  return { staff: Object.entries(m).map(([id, v]) => ({ id, name: nameOf(g, id), ...v })).sort((a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id))), trend: Object.entries(days).sort() };
+  const ex = d.store.entries('casex', `${g.id}:`).map(([, v]: [string, any]) => v), cs = rows<Case>(d, 'cases', g.id), res = ex.filter((x: any) => x.resolved), pend: Record<string, number> = {}; for (const x of ex) if (x.assignee && x.status !== 'resolved') pend[x.assignee] = (pend[x.assignee] ?? 0) + 1;
+  const times = d.store.entries('casex', `${g.id}:`).filter(([, v]: [string, any]) => v.resolved).map(([k, v]: [string, any]) => v.resolved - (d.store.get('cases', k)?.ts ?? v.resolved)).filter((t: number) => t >= 0);
+  return { resolved: res.length, escalated: ex.filter((x: any) => x.status === 'escalated').length, avgResolutionHours: times.length ? Math.round(times.reduce((a: number, b: number) => a + b, 0) / times.length / 360000) / 10 : null, unassignedOpen: cs.filter((c) => { const x = extraOf(d.store, g.id, c.n); return !x.assignee && x.status !== 'resolved'; }).length,
+    staff: Object.entries(m).map(([id, v]) => ({ id, name: nameOf(g, id), pending: pend[id] ?? 0, ...v })).sort((a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id))), trend: Object.entries(days).sort() };
+}
+
+/** Dashboard writes use the same rules as /casework. The caller is a verified Manage Server member of this guild. */
+export function caseAction(d: D, g: G, actor: string, n: number, kind: string, b: any) {
+  let e: string | null;
+  if (kind === 'status') e = setStatus(d.store, g.id, n, actor, String(b.status ?? ''));
+  else if (kind === 'assign') { const to = b.staff ? String(b.staff) : null, m = to ? g.members.cache.get(to) : null; e = to && !(m as any)?.permissions?.has?.(PermissionFlagsBits.ModerateMembers) ? 'Only members who can moderate can be assigned.' : assign(d.store, g.id, n, actor, to); }
+  else if (kind === 'note') e = addNote(d.store, g.id, n, actor, String(b.text ?? ''));
+  else if (kind === 'evidence') e = addEvidence(d.store, g.id, n, actor, String(b.url ?? ''), String(b.description ?? ''));
+  else e = 'Unknown action.';
+  if (!e) audit(d.store, d.client, { guildId: g.id, userId: actor, feature: `casework.${kind}`, phase: 'ok', detail: `#${n} (dashboard)` });
+  return e ? { ok: false, error: e } : { ok: true };
 }

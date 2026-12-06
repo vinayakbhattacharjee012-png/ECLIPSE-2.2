@@ -24,6 +24,11 @@ d('moderation', 'mod', 'timeout', 'Timeout a member', { g: 3, p: 'ModerateMember
 d('moderation', 'mod', 'unmute', 'Remove a timeout', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
 d('moderation', 'mod', 'warn', 'Warn a member (logged as a case)', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s,severity:i', ax: axis({ reason: REASONS, severity: SEVERITY }), ctx: { type: 'user', label: 'Eclipse Warn' } });
 d('moderation', 'mod', 'cases', 'List cases for a user', { g: 3, p: 'ModerateMembers', o: 'user:u!' });
+d('casework', 'casework', 'view', 'Open a case with status, assignee, notes and evidence', { g: 3, p: 'ModerateMembers', e: true, o: 'id:i!' });
+d('casework', 'casework', 'status', 'Set a case to open, review, escalated or resolved', { g: 3, p: 'ModerateMembers', o: 'id:i!,status:s!', ax: axis({ status: ['open', 'review', 'escalated', 'resolved'] }) });
+d('casework', 'casework', 'assign', 'Assign a case to a moderator (or unassign it)', { g: 3, p: 'ModerateMembers', o: 'id:i!,staff:u,unassign:b' });
+d('casework', 'casework', 'note', 'Add a private staff note to a case', { g: 3, p: 'ModerateMembers', e: true, o: 'id:i!,text:s!' });
+d('casework', 'casework', 'evidence', 'Attach an evidence link to a case', { g: 3, p: 'ModerateMembers', e: true, o: 'id:i!,url:s!,description:s' });
 d('moderation', 'mod', 'case', 'Show one case', { g: 3, p: 'ModerateMembers', o: 'id:i!' });
 d('moderation', 'mod', 'purge', 'Bulk delete recent messages', { g: 3, p: 'ManageMessages', risk: true, cd: 3000, o: 'amount:i!,filter:s,user:u', ax: axis({ amount: range(1, 100), filter: ['all', 'bots', 'humans', 'links', 'attachments', 'embeds'] }) });
 d('moderation', 'mod', 'slowmode', 'Set channel slowmode', { g: 3, p: 'ManageChannels', risk: true, o: 'seconds:i!,channel:c', ax: axis({ seconds: [0, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 21600] }) });

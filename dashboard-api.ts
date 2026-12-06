@@ -135,8 +135,9 @@ export function registerDashboard(app: Express) {
     };
   });
   route('get', '/events', ({ d, g }) => ctl.eventsView(d, g));
-  route('get', '/cases', ({ d, g }, req) => ctl.casesList(d, g, { search: String(req.query.search ?? ''), type: String(req.query.type ?? ''), mod: String(req.query.mod ?? ''), page: Number(req.query.page) }));
+  route('get', '/cases', ({ d, g }, req) => ctl.casesList(d, g, { search: String(req.query.search ?? ''), type: String(req.query.type ?? ''), mod: String(req.query.mod ?? ''), status: String(req.query.status ?? ''), page: Number(req.query.page) }));
   route('get', '/cases/:n', ({ d, g }, req) => ctl.caseDetail(d, g, Number(req.params.n)));
+  route('post', '/cases/:n/:kind', ({ d, g, m }, req) => ctl.caseAction(d, g, m.id, Number(req.params.n), String(req.params.kind), req.body ?? {}));
   route('get', '/staffstats', ({ d, g }) => ctl.staffStats(d, g));
   route('get', '/control', ({ d, g }) => ctl.control(d, g));
   route('get', '/aimod', ({ d, g }) => ctl.aimodView(d, g));

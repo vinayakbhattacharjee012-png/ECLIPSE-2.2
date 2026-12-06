@@ -23,6 +23,7 @@ export const ROOT_DESC: Record<string, string> = {
   achievements: 'Achievements, badges and points',
   quest: 'Daily and weekly quests',
   recruit: 'Staff applications, reviews and interviews',
+  casework: 'Case status, assignment, notes and evidence',
   event: 'Community events: registration, waitlist, reminders, check-in',
   onboard: 'Rules acceptance, starter roles and interests',
   aimod: 'AI moderation assistant: review queue, explanations, summaries',
