@@ -9,6 +9,7 @@ import { applyPatch, canManage, readSettings } from './bot/src/web/dashboard.ts'
 import * as mod from './bot/src/web/modules.ts';
 import * as insights from './bot/src/web/insights.ts';
 import * as ctl from './bot/src/web/control.ts';
+import * as setup from './bot/src/web/setup.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -113,6 +114,13 @@ export function registerDashboard(app: Express) {
     });
   route('get', '/meta', ({ g }) => mod.guildMeta(g));
   route('get', '/members', ({ g }, req) => mod.searchMembers(g, String(req.query.q ?? '')));
+  route('get', '/setup', ({ d, g }) => setup.overview(d, g));
+  route('post', '/setup/plan', ({ d, g }, req) => setup.plan(d, g, req.body?.preset, req.body?.modules));
+  route('post', '/setup/run', ({ d, g, m }, req) => setup.run(d, g, m, req.body ?? {}));
+  route('get', '/setup/runs', ({ d, g }) => setup.runs(d, g));
+  route('get', '/setup/runs/:run', ({ d, g }, req) => setup.runById(d, g, String(req.params.run)));
+  route('post', '/setup/runs/:run/cancel', ({ d, g, m }, req) => setup.cancel(d, g, m, String(req.params.run)));
+  route('post', '/setup/runs/:run/undo', ({ d, g, m }, req) => setup.undo(d, g, m, String(req.params.run), req.body?.confirm));
   route('get', '/giveaways', ({ d, g }) => ({ giveaways: mod.listGiveaways(d, g) }));
   route('post', '/giveaways', ({ d, g, m }, req) => mod.createGiveaway(d, g, m, req.body));
   route('post', '/giveaways/:gw/end', ({ d, g, m }, req) => mod.endGiveaway(d, g, m, String(req.params.gw)));

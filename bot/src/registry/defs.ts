@@ -366,6 +366,11 @@ d('onboarding', 'onboard', 'continue', 'See your onboarding progress and the nex
 d('onboarding', 'onboard', 'guide', 'Set the getting-started channel links', { p: 'ManageGuild', o: 'rules:c,announcements:c,general:c,support:c,events:c' });
 d('onboarding', 'onboard', 'stats', 'Joined, completed and drop-off numbers', { p: 'ManageGuild', e: true });
 d('onboarding', 'onboard', 'status', 'Show onboarding settings and how many accepted', { p: 'ManageGuild', e: true });
+d('autosetup', 'setup', 'start', 'Choose a server type, review the plan and run Auto Setup (administrators only)', { p: 'Administrator', risk: true, e: true, o: 'preset:s', ax: axis({ preset: ['gaming', 'community', 'developer', 'support', 'creator', 'general'] }) });
+d('autosetup', 'setup', 'status', 'Show the latest Auto Setup run and each step\'s result', { p: 'ManageGuild', e: true });
+d('autosetup', 'setup', 'history', 'Recent Auto Setup runs', { p: 'ManageGuild', e: true });
+d('autosetup', 'setup', 'cancel', 'Stop a running Auto Setup after the current step', { p: 'Administrator', risk: true, e: true });
+d('autosetup', 'setup', 'rollback', 'Undo what an Auto Setup run created, where that is safe', { p: 'Administrator', risk: true, e: true, o: 'run:s' });
 d('doomsday', 'doomsday', 'status', 'Current emergency level, threat score and active restrictions', { p: 'ManageGuild', e: true });
 d('doomsday', 'doomsday', 'activate', 'Raise to DEFCON or DOOMSDAY (confirmation required)', { p: 'ManageGuild', risk: true, o: 'level:s!,reason:s', ax: axis({ level: ['DEFCON', 'DOOMSDAY'] }) });
 d('doomsday', 'doomsday', 'deactivate', 'Begin a controlled recovery to normal', { p: 'ManageGuild', risk: true });

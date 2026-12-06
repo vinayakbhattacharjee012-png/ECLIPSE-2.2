@@ -55,7 +55,7 @@ export const H: Record<string, Handler> = {
   },
   async test(c) { const w = gcfg<any>(c.store, c.guild.id, 'welcome', {})[String(c.a.kind)]; return w ? { ...welcomeCard(c.actor, String(c.a.kind), w.msg, welcomeLinks(c.store, c.guild)), allowedMentions: { parse: [] } } : 'Not configured. Use `/welcome set`.'; },
 };
-const defaults: Record<string, string> = { welcome: 'Hey {user}, welcome to **{server}**! Grab your roles, read the rules and say hi. 💬', leave: '**{username}** has left **{server}**. We hope to see you again!', boost: `Thank you {user} for boosting **{server}**! ${EM.community.vip}` };
+export const defaults: Record<string, string> = { welcome: 'Hey {user}, welcome to **{server}**! Grab your roles, read the rules and say hi. 💬', leave: '**{username}** has left **{server}**. We hope to see you again!', boost: `Thank you {user} for boosting **{server}**! ${EM.community.vip}` };
 export const ordinal = (n: number) => `${n}${[11, 12, 13].includes(n % 100) ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 /** Welcome / goodbye / boost card. {user} is a mention, {username} the plain name, {server} and {count} as before. Welcomes ping the new member. */
 /** Where the welcome card's buttons point: the rules channel and a published role board, only if they exist. */

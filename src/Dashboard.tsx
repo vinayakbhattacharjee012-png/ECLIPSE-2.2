@@ -9,6 +9,7 @@ import { Analytics, Logs } from './DashboardInsights';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
 import { EIcon } from './components/EIcon';
 import GiveawaysPolished from './components/GiveawaysPolished';
+import SetupWizard from './components/SetupWizard';
 import InvitesPanel from './components/InvitesPanel';
 import CommunityPanel from './components/CommunityPanel';
 import { CaseManagement, EventCenter } from './components/EventsCases';
@@ -88,10 +89,11 @@ type NavTab =
   | 'doomsday'
   | 'secoverview'
   | 'ticketops'
-  | 'automation';
+  | 'automation'
+  | 'setup';
 
 const CATEGORIES = [
-  { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
+  { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }, { label: 'Auto Setup', id: 'setup' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
   { name: 'Community', icon: 'star', items: [{ label: 'Onboarding', id: 'onboarding' }, { label: 'Verification Gate', id: 'verification' }, { label: 'XP & Leaderboards', id: 'leveling' }, { label: 'Quests & Achievements', id: 'engage' }, { label: 'Invites Tracker', id: 'invites' }] },
   { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }, { label: 'Moderation Reports', id: 'reports' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
   { name: 'Tickets & Support', icon: 'archive', items: [{ label: 'Ticket Operations', id: 'ticketops' }, { label: 'Manage Tickets', id: 'tickets-manager' }, { label: 'Ticket Panel Builder', id: 'tickets-builder' }] },
@@ -543,6 +545,7 @@ export function Dashboard() {
           {tab === 'logs' && <Logs gid={sel} api={api} onError={setErr} />}
           {tab === 'shield' && <Shield gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'giveaways' && <GiveawaysPolished gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+          {tab === 'setup' && <SetupWizard gid={sel} api={api} onError={setErr} />}
           {tab === 'automation' && <AutomationStudio gid={sel} api={api} onError={setErr} />}
           {tab === 'ticketops' && <TicketOps gid={sel} api={api} onError={setErr} />}
           {tab === 'secoverview' && <SecurityOverview gid={sel} api={api} onError={setErr} go={(t) => setTab(t as NavTab)} />}

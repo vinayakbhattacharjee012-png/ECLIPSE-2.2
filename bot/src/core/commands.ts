@@ -59,6 +59,7 @@ export const ROOT_DESC: Record<string, string> = {
   backup: 'Server snapshots, diffs & additive restore',
   afk: 'AFK status & mention summaries',
   giveaway: 'Weighted giveaways & winner draws',
+  setup: 'Auto Setup: organize a new server in minutes',
   economy: 'Economy wallet, daily, jobs & trading',
   shop: 'Server shop & item inventory',
   level: 'Levels, XP rank cards & role rewards',

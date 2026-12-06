@@ -35,6 +35,7 @@ const L: Record<string, () => Promise<Module>> = {
   manage: () => import('../modules/manage/index.ts'),
   suggestions: () => import('../modules/suggestions/index.ts'),
   onboarding: () => import('../modules/onboarding/index.ts'),
+  autosetup: () => import('../modules/autosetup/index.ts'),
   aimod: () => import('../modules/aimod/index.ts'),
   builders: () => import('../modules/builders/index.ts'),
   doomsday: () => import('../modules/doomsday/index.ts'),
@@ -64,7 +65,7 @@ const cache: Record<string, Module> = {};
 
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
-export const HOOK_MODULES = ['automation', 'apply', 'suspicious', 'onboarding', 'engage', 'repeat', 'snipe', 'welcomebanner', 'automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets', 'aimod', 'giveaways', 'doomsday'];
+export const HOOK_MODULES = ['automation', 'apply', 'suspicious', 'onboarding', 'autosetup', 'engage', 'repeat', 'snipe', 'welcomebanner', 'automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets', 'aimod', 'giveaways', 'doomsday'];
 
 export const loadModule = async (name: string): Promise<Module> => {
   if (cache[name]) return cache[name];
