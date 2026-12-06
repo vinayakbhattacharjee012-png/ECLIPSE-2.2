@@ -10,8 +10,9 @@ import { eph } from '../util.ts';
 export type EvStatus = 'open' | 'live' | 'done' | 'cancelled';
 export interface Ev {
   n: number; gid: string; title: string; desc: string; cat: string; host: string; co: string[]; start: number; end: number; cap: number;
-  role?: string; ch: string; msg?: string; de?: string; status: EvStatus; going: string[]; wait: string[]; here: string[]; reminded: number[]; ts: number;
+  role?: string; ch: string; msg?: string; de?: string; status: EvStatus; going: string[]; wait: string[]; here: string[]; reminded: number[]; ts: number; res?: Result;
 }
+export interface Result { first?: string; second?: string; third?: string; note?: string; ts: number; by: string }
 export interface EvCfg { ch?: string; remind: number[]; next: number }
 export const CATS = ['community', 'gaming', 'tournament', 'giveaway', 'competition', 'qa', 'meeting', 'celebration'] as const;
 export const MAX_OPEN = 25, MAX_CAP = 500, DEFAULT_REMIND = [1440, 60, 15];
@@ -45,6 +46,13 @@ export function leave(e: Ev, uid: string): { left: boolean; promoted?: string } 
   return { left: true };
 }
 export const noShows = (e: Ev) => e.going.filter((u) => !e.here.includes(u));
+/** Totals for the analytics views. Only real events count; attendance is measured on events that ended. Pure, exported for tests and the dashboard. */
+export function eventStats(all: Ev[]) {
+  const done = all.filter((e) => e.status === 'done'), withGoing = done.filter((e) => e.going.length), by = (f: (e: Ev) => string) => { const m: Record<string, number> = {}; for (const e of all) m[f(e)] = (m[f(e)] ?? 0) + 1; return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+  return { total: all.length, active: all.filter(live).length, completed: done.length, cancelled: all.filter((e) => e.status === 'cancelled').length, registrations: all.reduce((n, e) => n + e.going.length, 0),
+    avgAttendance: withGoing.length ? Math.round(withGoing.reduce((n, e) => n + e.here.length / e.going.length, 0) / withGoing.length * 100) : null, categories: by((e) => e.cat), hosts: by((e) => e.host) };
+}
+export const resultText = (e: Ev, r: Result) => [`🏆 **Results · ${e.title}**`, r.first && `🥇 <@${r.first}>`, r.second && `🥈 <@${r.second}>`, r.third && `🥉 <@${r.third}>`, r.note && `\n${r.note}`].filter(Boolean).join('\n');
 export const csv = (e: Ev) => ['user_id,status,checked_in', ...e.going.map((u) => `${u},registered,${e.here.includes(u) ? 'yes' : 'no'}`), ...e.wait.map((u) => `${u},waitlist,no`)].join('\n');
 
 const LABEL: Record<EvStatus, { t: string; c: number }> = {
@@ -155,6 +163,22 @@ export const H: Record<string, Handler> = {
     if (e.status !== 'live') return '⛔ Attendance can be marked while the event is live.';
     const u = c.a.user.id as string; if (!e.going.includes(u)) return `⛔ <@${u}> is not registered for this event.`;
     if (!e.here.includes(u)) { e.here.push(u); void track(c, c.guild.id, u, 'event'); } save(c.store, e); return `✅ Marked <@${u}> as present (${e.here.length}/${e.going.length}).`;
+  },
+  async 'event.result'(c) {
+    const e = getEv(c.store, c.guild.id, Number(c.a.id)); if (!e) return `No event #${c.a.id} here.`;
+    if (!canHost(e, c.actor)) return '⛔ Only the host, a co-host or staff can publish results.'; if (e.status !== 'done') return '⛔ End the event first, then publish results.';
+    if (e.res) return '⛔ Results were already published for this event.';
+    const w = [c.a.first, c.a.second, c.a.third].filter(Boolean).map((u: any) => u.id as string);
+    if (new Set(w).size !== w.length) return '⛔ Each place needs a different member.'; const bad = w.find((u) => !e.going.includes(u)); if (bad) return `⛔ <@${bad}> was not registered for this event.`;
+    const r: Result = { first: c.a.first.id, second: c.a.second?.id, third: c.a.third?.id, note: c.a.note ? String(c.a.note).slice(0, 500) : undefined, ts: Date.now(), by: c.actor.id };
+    if (!(await c.confirm(`Publish these results for **${e.title}**? This only announces them; no rewards are given automatically.`))) return 'Cancelled.';
+    e.res = r; save(c.store, e); await say(c.guild, e, resultText(e, r)); audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'event.result', phase: 'ok', detail: `#${e.n}` });
+    return '✅ Results published. Hand out any prizes yourself; nothing was given automatically.';
+  },
+  async 'event.stats'(c) {
+    if (!c.actor.permissions.has(P.ManageEvents)) return eph('⛔ Only event managers can see event analytics.');
+    const s = eventStats(c.store.entries<Ev>('event', `${c.guild.id}:`).map(([, v]) => v));
+    return eph(`**Event analytics**\nEvents: ${s.total} · active ${s.active} · completed ${s.completed} · cancelled ${s.cancelled}\nRegistrations: ${s.registrations} · average attendance: ${s.avgAttendance === null ? 'no finished events yet' : `${s.avgAttendance}%`}\nCategories: ${s.categories.map(([k, n]) => `${k} ${n}`).join(', ') || '—'}\nBusiest hosts: ${s.hosts.slice(0, 5).map(([k, n]) => `<@${k}> ${n}`).join(', ') || '—'}`);
   },
   async 'event.export'(c) {
     const e = getEv(c.store, c.guild.id, Number(c.a.id)); if (!e) return eph(`No event #${c.a.id} here.`);

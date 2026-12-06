@@ -4,20 +4,20 @@ import type { ReactNode } from 'react';
 type Api = (url: string, init?: RequestInit) => Promise<any>;
 type Props = { gid: string; api: Api; onError: (msg: string) => void };
 
-const box = 'rounded-xl border border-white/[0.075] bg-[#15151f]';
-const btn = 'rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.09] disabled:opacity-50';
-const Head = ({ t, s, right }: { t: string; s: string; right?: ReactNode }) => (
+export const box = 'rounded-xl border border-white/[0.075] bg-[#15151f]';
+export const btn = 'rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.09] disabled:opacity-50';
+export const Head = ({ t, s, right }: { t: string; s: string; right?: ReactNode }) => (
   <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-semibold tracking-tight text-white">{t}</h2><p className="mt-1 text-sm text-slate-400">{s}</p></div>{right}</div>
 );
-const Stat = ({ l, v, onClick, warn }: { l: string; v: ReactNode; onClick?: () => void; warn?: boolean }) => (
+export const Stat = ({ l, v, onClick, warn }: { l: string; v: ReactNode; onClick?: () => void; warn?: boolean }) => (
   <button type="button" disabled={!onClick} onClick={onClick} className={`${box} p-5 text-left ${onClick ? 'hover:border-violet-400/40' : 'cursor-default'}`}>
     <div className="text-xs text-slate-400">{l}</div><div className={`mt-1.5 text-2xl font-semibold ${warn ? 'text-amber-300' : 'text-white'}`}>{v}</div>
   </button>
 );
-const Empty = ({ t }: { t: string }) => <div className={`${box} px-5 py-10 text-center text-sm text-slate-500`}>{t}</div>;
-const ago = (t: number) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
+export const Empty = ({ t }: { t: string }) => <div className={`${box} px-5 py-10 text-center text-sm text-slate-500`}>{t}</div>;
+export const ago = (t: number) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
 
-function useLoad<T>(gid: string, api: Api, path: string, onError: (m: string) => void) {
+export function useLoad<T>(gid: string, api: Api, path: string, onError: (m: string) => void) {
   const [d, setD] = useState<T | null>(null);
   const load = () => api(`/api/dash/guild/${gid}/${path}`).then(setD).catch((e) => onError((e as Error).message));
   useEffect(() => { setD(null); void load(); }, [gid, path]);

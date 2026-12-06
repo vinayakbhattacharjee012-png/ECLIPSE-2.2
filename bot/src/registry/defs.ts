@@ -311,6 +311,8 @@ d('events', 'event', 'list', 'Upcoming and live events', { e: true });
 d('events', 'event', 'info', 'Show one event', { e: true, o: 'id:i!' });
 d('events', 'event', 'manage', 'Host panel: participants, start, end, cancel', { e: true, o: 'id:i!' });
 d('events', 'event', 'attend', 'Mark a registered member as present', { o: 'id:i!,user:u!' });
+d('events', 'event', 'result', 'Publish winners for a finished event (announcement only, no automatic rewards)', { p: 'ManageEvents', risk: true, o: 'id:i!,first:u!,second:u,third:u,note:s' });
+d('events', 'event', 'stats', 'Event analytics: totals, attendance, categories and hosts', { e: true });
 d('events', 'event', 'export', 'Download the participant list as CSV', { e: true, o: 'id:i!' });
 d('modreport', 'modreport', 'view', 'Moderation report from recorded cases: types, staff, repeat offenders, trend', { p: 'ModerateMembers', e: true, cd: 5000, o: 'period:s,days:i', ax: axis({ period: ['daily', 'weekly', 'monthly'], days: [1, 3, 7, 14, 30, 60, 90, 180, 365] }) });
 d('modreport', 'modreport', 'export', 'Download recorded cases as CSV', { p: 'ModerateMembers', e: true, cd: 10000, o: 'period:s,days:i', ax: axis({ period: ['daily', 'weekly', 'monthly'], days: [1, 3, 7, 14, 30, 60, 90, 180, 365] }) });

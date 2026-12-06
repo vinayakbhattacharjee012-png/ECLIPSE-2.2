@@ -5,6 +5,7 @@ import { EIcon } from './components/EIcon';
 import GiveawaysPolished from './components/GiveawaysPolished';
 import InvitesPanel from './components/InvitesPanel';
 import CommunityPanel from './components/CommunityPanel';
+import { CaseManagement, EventCenter } from './components/EventsCases';
 import { AiModCenter, ControlCenter, InsightsPanel, SuspiciousPanel } from './components/AdminPanels';
 import MessageTrackerPanel from './components/MessageTrackerPanel';
 import HoneypotPanel from './components/HoneypotPanel';
@@ -62,6 +63,7 @@ type NavTab =
   | 'giveaways'
   | 'invites'
   | 'control'
+  | 'cases'
   | 'aimod'
   | 'suspicious'
   | 'reports'
@@ -80,7 +82,7 @@ type NavTab =
 
 const CATEGORIES = [
   { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }] },
-  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
+  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
   { name: 'AI Intelligence', icon: 'bot', items: [{ label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }] },
   { name: 'Tickets', icon: 'archive', items: [{ label: 'Ticket Panel Builder', id: 'tickets-builder' }, { label: 'Manage Tickets', id: 'tickets-manager' }] },
   { name: 'Reports', icon: 'logs', items: [{ label: 'Moderation Reports', id: 'reports' }] },
@@ -519,7 +521,9 @@ export function Dashboard() {
           {tab === 'aimod' && <AiModCenter gid={sel} api={api} onError={setErr} />}
           {tab === 'suspicious' && <SuspiciousPanel gid={sel} api={api} onError={setErr} />}
           {(tab === 'reports' || tab === 'engage' || tab === 'onboarding') && <InsightsPanel gid={sel} api={api} onError={setErr} view={tab} />}
-          {(tab === 'events' || tab === 'polls' || tab === 'recruitment') && <CommunityPanel gid={sel} api={api} onError={setErr} view={tab} />}
+          {tab === 'cases' && <CaseManagement gid={sel} api={api} onError={setErr} />}
+          {tab === 'events' && <EventCenter gid={sel} api={api} onError={setErr} />}
+          {(tab === 'polls' || tab === 'recruitment') && <CommunityPanel gid={sel} api={api} onError={setErr} view={tab} />}
           {tab === 'invites' && <InvitesPanel gid={sel} api={api} meta={meta} onError={setErr} />}
           {tab === 'messagetracker' && <MessageTrackerPanel gid={sel} api={api} meta={meta} onError={setErr} />}
           {tab === 'honeypot' && <HoneypotPanel gid={sel} api={api} meta={meta} onError={setErr} />}

@@ -134,6 +134,10 @@ export function registerDashboard(app: Express) {
       apps: rows('app').map((a: any) => ({ id: a.id, pos: a.pos, status: a.status, ts: a.ts })).sort((a: any, b: any) => b.ts - a.ts),
     };
   });
+  route('get', '/events', ({ d, g }) => ctl.eventsView(d, g));
+  route('get', '/cases', ({ d, g }, req) => ctl.casesList(d, g, { search: String(req.query.search ?? ''), type: String(req.query.type ?? ''), mod: String(req.query.mod ?? ''), page: Number(req.query.page) }));
+  route('get', '/cases/:n', ({ d, g }, req) => ctl.caseDetail(d, g, Number(req.params.n)));
+  route('get', '/staffstats', ({ d, g }) => ctl.staffStats(d, g));
   route('get', '/control', ({ d, g }) => ctl.control(d, g));
   route('get', '/aimod', ({ d, g }) => ctl.aimodView(d, g));
   route('put', '/aimod', ({ d, g }, req) => ctl.saveAimod(d, g, req.body ?? {}));

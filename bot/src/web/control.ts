@@ -76,3 +76,43 @@ export function onboardingView(d: D, g: G) {
   const cfg = d.store.get('cfg:onboard', g.id);
   return { configured: !!cfg, ...funnel(rows<Prog>(d, 'onbd', g.id), needsVerify(d.store, g.id)) };
 }
+
+// ── Event center and case management views ──
+import { eventStats, type Ev } from '../modules/events/index.ts';
+const nameOf = (g: G, uid: string) => g.members.cache.get(uid)?.user?.username ?? null;
+const DAYMS = DAY;
+
+export function eventsView(d: D, g: G) {
+  const all = rows<Ev>(d, 'event', g.id).sort((a, b) => b.start - a.start), who = (u: string, here: string[]) => ({ uid: u, name: nameOf(g, u), here: here.includes(u) });
+  return {
+    stats: eventStats(all),
+    events: all.slice(0, 50).map((e) => ({ n: e.n, title: e.title, cat: e.cat, host: e.host, hostName: nameOf(g, e.host), start: e.start, end: e.end, cap: e.cap, status: e.status, role: e.role ?? null,
+      going: e.going.slice(0, 200).map((u) => who(u, e.here)), wait: e.wait.slice(0, 100).map((u) => who(u, e.here)), here: e.here.length, noShows: e.status === 'done' ? e.going.filter((u) => !e.here.includes(u)).length : null, res: e.res ?? null })),
+  };
+}
+
+const PAGE = 15;
+export function casesList(d: D, g: G, q: { search?: string; type?: string; mod?: string; page?: number }) {
+  const all = rows<Case>(d, 'cases', g.id).sort((a, b) => b.n - a.n), now = Date.now(), s = (q.search ?? '').trim().toLowerCase().slice(0, 60);
+  const hit = all.filter((c) => (!q.type || c.type === q.type) && (!q.mod || c.modId === q.mod) && (!s || String(c.n) === s || c.userId === s || (c.reason ?? '').toLowerCase().includes(s) || (nameOf(g, c.userId) ?? '').toLowerCase().includes(s)));
+  const pages = Math.max(1, Math.ceil(hit.length / PAGE)), page = Math.min(pages, Math.max(1, Math.round(Number(q.page)) || 1)), count = (f: (c: Case) => string) => { const m: Record<string, number> = {}; for (const c of all) m[f(c)] = (m[f(c)] ?? 0) + 1; return Object.entries(m); };
+  const appeals = rows<any>(d, 'appeals', g.id);
+  return {
+    total: hit.length, page, pages, types: count((c) => c.type).map(([k]) => k), mods: count((c) => c.modId).map(([k]) => ({ id: k, name: nameOf(g, k) })),
+    stats: { all: all.length, last7d: all.filter((c) => now - c.ts < 7 * DAYMS).length, byType: count((c) => c.type), openAppeals: appeals.filter((a) => a.status === 'open').length },
+    items: hit.slice((page - 1) * PAGE, page * PAGE).map((c) => ({ n: c.n, type: c.type, userId: c.userId, user: nameOf(g, c.userId), modId: c.modId, mod: nameOf(g, c.modId), reason: c.reason, ts: c.ts })),
+  };
+}
+export function caseDetail(d: D, g: G, n: number) {
+  const c = d.store.get('cases', `${g.id}:${n}`) as Case | undefined; if (!c) return { ok: false, error: 'No such case.' };
+  const mine = rows<Case>(d, 'cases', g.id).filter((x) => x.userId === c.userId).sort((a, b) => a.ts - b.ts), appeals = rows<any>(d, 'appeals', g.id).filter((a) => a.userId === c.userId).sort((a, b) => a.ts - b.ts);
+  return { case: { ...c, user: nameOf(g, c.userId), mod: nameOf(g, c.modId) }, history: mine.map((x) => ({ n: x.n, type: x.type, reason: x.reason, ts: x.ts, modId: x.modId })), previous: mine.filter((x) => x.n < c.n).length,
+    appeals: appeals.map((a) => ({ n: a.n, type: a.type, status: a.status, ts: a.ts, reason: String(a.reason ?? '').slice(0, 400), by: a.by ?? null, note: a.note ?? null })) };
+}
+/** Per-moderator activity. Deliberately unranked (sorted by name): volume alone says nothing about quality. */
+export function staffStats(d: D, g: G) {
+  const m: Record<string, { cases: number; last: number; types: Record<string, number> }> = {};
+  for (const c of rows<Case>(d, 'cases', g.id)) { const x = (m[c.modId] ??= { cases: 0, last: 0, types: {} }); x.cases += 1; x.last = Math.max(x.last, c.ts); x.types[c.type] = (x.types[c.type] ?? 0) + 1; }
+  const now = Date.now(), days: Record<string, number> = {}; for (const c of rows<Case>(d, 'cases', g.id)) if (now - c.ts < 14 * DAYMS) { const k = new Date(c.ts).toISOString().slice(5, 10); days[k] = (days[k] ?? 0) + 1; }
+  return { staff: Object.entries(m).map(([id, v]) => ({ id, name: nameOf(g, id), ...v })).sort((a, b) => String(a.name ?? a.id).localeCompare(String(b.name ?? b.id))), trend: Object.entries(days).sort() };
+}
