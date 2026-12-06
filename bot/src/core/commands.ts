@@ -90,6 +90,7 @@ export const ROOT_DESC: Record<string, string> = {
   eclipse: 'Eclipse search, runner & diagnostics',
   prefix: 'View or configure the server command prefix',
   help: 'Show prefix & slash command help',
+  staffapp: 'Automated staff application system with adaptive questions',
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 

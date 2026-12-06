@@ -398,6 +398,8 @@ d('reactionrole', 'reactionrole', 'remove', 'Remove a role button', { p: 'Manage
 d('reactionrole', 'reactionrole', 'panel', 'Post an embed with up to 5 role buttons', { p: 'ManageRoles', g: 1, risk: true, e: true, o: 'title:s!,roles:s!,description:s,color:s,channel:c' });
 d('cleanup', 'cleanup-stale', 'cleanup-stale', 'Remove old giveaways, orphaned tickets and data of servers the bot left', { t: 1, risk: true, e: true, cd: 30000 });
 d('cleanup', 'botstats', 'botstats', 'Servers, modules, uptime, RAM and storage', { p: 'ManageGuild', g: 2, e: true, cd: 5000 });
+d('staffapp', 'staffapp', 'setup', 'Set up staff applications channel and review channel', { p: 'ManageGuild', risk: true, o: 'channel:c!,review_channel:c!,role:r' });
+d('staffapp', 'staffapp', 'status', 'Show staff applications statistics and overview', { p: 'ManageGuild', e: true });
 
 // ── quick top-level commands & aliases ───────────────────────────────────────
 B.push(...quickBases());

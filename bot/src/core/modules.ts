@@ -55,6 +55,7 @@ const L: Record<string, () => Promise<Module>> = {
   apply: () => import('../modules/apply/index.ts'),
   events: () => import('../modules/events/index.ts'),
   welcomebanner: () => import('../modules/welcomebanner/index.ts'),
+  staffapp: () => import('../modules/applications/index.ts'),
 };
 
 const cache: Record<string, Module> = {};
