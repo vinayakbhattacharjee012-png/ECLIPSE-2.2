@@ -23,8 +23,9 @@ test('giveaway durations need a unit and accept compound values; minutes option 
   assert.equal(parseDurationStrict('1h30m'), 5_400_000); assert.equal(parseDurationStrict('2 hours'), 7_200_000); assert.equal(parseDurationStrict('1.5h'), 5_400_000);
   assert.equal(parseDurationStrict('1w'), 604_800_000); assert.equal(parseDurationStrict('1 day and 2 hours'), 93_600_000);
   for (const bad of ['30', '0m', 'abc', '', 'm', '10x', '-5m']) assert.equal(parseDurationStrict(bad), null, bad);
-  const start = catalog.base('giveaway', 'start')!, edit = catalog.base('giveaway', 'edit')!;
+  const start = catalog.base('giveaway', 'create')!, edit = catalog.base('giveaway', 'edit')!;
   assert.ok(!start.opts.some((o) => o.n === 'minutes') && start.opts.find((o) => o.n === 'duration')!.req);
+  assert.ok(start.opts.length <= 25, 'Discord allows at most 25 options per subcommand');
   assert.deepEqual(start.opts.slice(0, 2).map((o) => o.n), ['prize', 'duration']);
   assert.ok(!edit.opts.some((o) => o.n === 'add_minutes') && edit.opts.some((o) => o.n === 'add_time'));
   assert.equal(typeof drawWinners, 'function');

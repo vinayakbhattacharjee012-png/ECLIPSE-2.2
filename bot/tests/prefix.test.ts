@@ -44,12 +44,12 @@ test('bindArgs maps mentions, numbers and trailing text', async () => {
   assert.equal(ok.a.reason, 'too loud');
   assert.match(((await bindArgs(guild, kick, [])) as any).err, /Missing/);
   assert.equal(((await bindArgs(guild, kick, ['ghost'])) as any).err, '`user`: give a mention or user ID.');
-  const gw = resolveBase(['giveaway', 'start'])!.base;
+  const gw = resolveBase(['giveaway', 'create'])!.base;
   const g: any = await bindArgs(guild, gw, tokenize('"Nitro" 2h'));
   assert.equal(g.a.prize, 'Nitro');
   assert.equal(g.a.duration, '2h');
   assert.ok(!gw.opts.some((o) => o.n === 'minutes'), 'the minutes option is gone');
-  assert.match(usage('e.', gw), /^Usage: `e\.giveaway start <prize> <duration>/);
+  assert.match(usage('e.', gw), /^Usage: `e\.giveaway create <prize> <duration>/);
 });
 
 test('prefix hook executes commands and sends non-ephemeral Components V2 replies', async () => {

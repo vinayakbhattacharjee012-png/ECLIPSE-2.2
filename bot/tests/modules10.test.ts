@@ -68,15 +68,15 @@ test('HTML transcript escapes everything and only links http(s)', () => {
 
 test('cleanup prunes only what is stale; dry run changes nothing; guilds that left are purged after 14 days', () => {
   const s = new Store(null), now = 100 * DAY, client: any = { guilds: { cache: new Map([['g1', { channels: { cache: new Map([['ch1', {}]]) } }]]) } };
-  s.set('giveaway', 'old', { gid: 'g1', ended: true, end: now - 15 * DAY }); s.set('giveaway', 'recent', { gid: 'g1', ended: true, end: now - 2 * DAY }); s.set('giveaway', 'live', { gid: 'g1', ended: false, end: now + DAY });
+  s.set('giveaway', 'old', { gid: 'g1', ended: true, end: now - 15 * DAY, migrated: 'abc123' }); s.set('giveaway', 'unmigrated', { gid: 'g1', ended: true, end: now - 15 * DAY }); s.set('giveaway', 'recent', { gid: 'g1', ended: true, end: now - 2 * DAY }); s.set('giveaway', 'live', { gid: 'g1', ended: false, end: now + DAY });
   s.set('ticket', 'ch1', { gid: 'g1' }); s.set('ticket', 'ghost', { gid: 'g1' }); s.set('ticket', 'other', { gid: 'notcached' });
   s.set('vchal', 'a', { exp: now - 1 }); s.set('vchal', 'b', { exp: now + 1000 });
   s.set('guildGone', 'g9', now - 15 * DAY); s.set('guildGone', 'g8', now - 2 * DAY); s.set('guildGone', 'g1', now - 20 * DAY);
   s.set('cfg:cfg', 'g9', { x: 1 }); s.set('warns', 'g9:u1', []); s.set('jobs', 'j1', { guildId: 'g9' }); s.set('giveaway', 'g9gw', { gid: 'g9', ended: false }); s.set('cfg:cfg', 'g8', { keep: 1 }); s.set('cfg:cfg', 'g1', { keep: 1 });
   const dry = runCleanup({ client, store: s }, now, true);
-  assert.deepEqual(dry, { giveaways: 1, tickets: 1, expired: 1, goneGuilds: 1, goneRecords: 4 }); assert.equal(s.entries('giveaway').length, 4, 'dry run deleted nothing');
+  assert.deepEqual(dry, { giveaways: 1, tickets: 1, expired: 1, goneGuilds: 1, goneRecords: 4 }); assert.equal(s.entries('giveaway').length, 5, 'dry run deleted nothing');
   const real = runCleanup({ client, store: s }, now); assert.deepEqual(real, dry); assert.equal(total(real), 7);
-  assert.deepEqual(s.entries('giveaway').map(([k]) => k).sort(), ['live', 'recent']); assert.deepEqual(s.entries('ticket').map(([k]) => k).sort(), ['ch1', 'other']);
+  assert.deepEqual(s.entries('giveaway').map(([k]) => k).sort(), ['live', 'recent', 'unmigrated']); assert.deepEqual(s.entries('ticket').map(([k]) => k).sort(), ['ch1', 'other']);
   assert.deepEqual(s.entries('vchal').map(([k]) => k), ['b']); assert.equal(s.get('cfg:cfg', 'g9'), undefined); assert.ok(s.get('cfg:cfg', 'g8') && s.get('cfg:cfg', 'g1'));
   assert.deepEqual(s.entries('guildGone').map(([k]) => k), ['g8'], 'g9 purged, g1 came back, g8 still inside the 14-day window');
   assert.equal(total(runCleanup({ client, store: s }, now)), 0, 'idempotent');

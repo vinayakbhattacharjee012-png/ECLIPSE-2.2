@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } from 'discord.js';
 import { LIMITS, auditV2, iconFiles, mixesLegacy, panel, v2 } from '../src/ui/componentsV2.ts';
 import { TABS, render, type Tab } from '../src/modules/security/dashboard.ts';
-import { card as gwCard, renderGiveawayInfo, renderGiveawayPanel, type Gw } from '../src/modules/giveaways/index.ts';
+import { blank, type Giveaway } from '../src/modules/giveaways/model.ts';
+import { card as gwCard, detailsView, historyView, participantsView, requirementsView } from '../src/modules/giveaways/view.ts';
 import { afkBackCard, afkPingCard, afkSetCard, away, type Afk } from '../src/modules/afk/index.ts';
 import { renderLogsPanel } from '../src/modules/logs/index.ts';
 import { renderWarningsPanel } from '../src/modules/warnings.ts';
@@ -18,7 +19,7 @@ const full = () => { // worst-case data: every list at its cap, long strings
   s.set('cfg:antiraid', 'g1', { on: true, active: true, joins: 8, windowSec: 10, minAgeDays: 7, scoreAt: 60, action: 'kick', autoLock: true, patterns: Array.from({ length: 12 }, () => '^[a-z]+\\d{4,}$') });
   s.set('cfg:verify', 'g1', { mode: 'hybrid', role: ids[0], channel: ids[1], difficulty: 'hard', failure: 'quarantine', minAgeDays: 90 });
   s.set('cfg:backup', 'g1', { hours: 24, keep: 10 }); for (let i = 1; i <= 10; i++) s.set('snap', `g1:${i}`, { v: 1, ts: Date.now(), roles: [], channels: [], guild: {} });
-  for (let i = 0; i < 20; i++) s.set('giveaway', `m${i}`, { gid: 'g1', prize: 'P'.repeat(200), end: Date.now() + 1e6, ended: false, entries: {}, won: [] });
+  for (let i = 0; i < 20; i++) s.set('gw3', `x${i}`, { ...blank({ id: `x${i}`, gid: 'g1', ch: 'c', prize: 'P'.repeat(200), host: 'h' }), status: 'active' });
   return s;
 };
 
@@ -41,54 +42,24 @@ test('v2() rejects over-limit payloads and flags legacy mixing', () => {
   const long = panel({ title: 't', body: ['y'.repeat(9000)] }); assert.ok(auditV2(long.components).chars <= LIMITS.text);
   assert.equal((v2(panel({ title: 'a' }).components) as any).content, undefined);
 });
-test('giveaway card: live counter, paused/full/banner/ended/cancelled states obey V2 limits', () => {
-  const g: Gw = {
-    gid: 'g1',
-    ch: 'c',
-    prize: 'Nitro',
-    host: 'h',
-    end: Date.now() + 5e5,
-    winners: 2,
-    minLevel: 3,
-    minServerDays: 7,
-    minCoins: 100,
-    entryCost: 25,
-    bypassRole: 'br',
-    bonusN: 2,
-    bonusRole: 'br',
-    maxEntries: 5,
-    claimH: 24,
-    claimCh: 'cc',
-    imageUrl: 'https://cdn.example.com/gw.png',
-    entries: { a: 1, b: 3 },
-    ended: false,
-    won: [],
-  };
-  const j = JSON.stringify(gwCard(g).components.map((c) => c.toJSON()));
-  assert.match(j, /Enter Giveaway · 2/);
-  assert.match(j, /<t:\d+:R>/);
-  assert.match(j, /Participants \(2\)/);
-  assert.match(j, /My Odds & Entry/);
-  assert.match(j, /cdn\.example\.com\/gw\.png/);
-
-  const pausedJson = JSON.stringify(gwCard({ ...g, paused: true, remainingMs: 120_000 }).components.map((c) => c.toJSON()));
-  assert.match(pausedJson, /PAUSED/);
-  assert.match(pausedJson, /Paused · 2/);
-
-  const fullJson = JSON.stringify(gwCard({ ...g, maxEntries: 2 }).components.map((c) => c.toJSON()));
-  assert.match(fullJson, /Full · 2/);
-
-  const e = JSON.stringify(gwCard({ ...g, ended: true, won: ['a'] }).components.map((c) => c.toJSON()));
-  assert.doesNotMatch(e, /Enter Giveaway/);
-  assert.match(e, /Claim/);
-
-  for (const state of [
-    g,
-    { ...g, paused: true, remainingMs: 60_000 },
-    { ...g, maxEntries: 2 },
-    { ...g, ended: true, won: ['a'] },
-    { ...g, ended: true, cancelled: true },
-  ]) {
+const sampleGw = (over: Partial<Giveaway> = {}): Giveaway => ({
+  ...blank({ id: 'abc123', gid: 'g1', ch: 'c', prize: 'Nitro', host: 'h' }), status: 'active', winners: 2, endAt: Date.now() + 5e5, count: 2, weight: 4, msg: '1234567890123456',
+  reqs: [{ t: 'level', n: 3 }, { t: 'server_days', n: 7 }, { t: 'coins', n: 100 }], bypassRoles: ['100000000000000001'], bonuses: [{ t: 'role', role: '100000000000000001', n: 2 }], entryCost: 25, maxEntries: 5,
+  claim: { hours: 24, ch: 'cc', review: false }, imageUrl: 'https://cdn.example.com/gw.png', ...over,
+});
+test('giveaway card: live counter, paused/full/banner/finished/cancelled states obey V2 limits', () => {
+  const g = sampleGw(), j = JSON.stringify(gwCard(g).components.map((c) => c.toJSON()));
+  for (const re of [/Enter Giveaway · 2/, /<t:\d+:R>/, /Participants \(2\)/, /Requirements/, /cdn\.example\.com\/gw\.png/, /LIVE/]) assert.match(j, re);
+  const paused = JSON.stringify(gwCard(sampleGw({ status: 'paused', remainingMs: 120_000 })).components.map((c) => c.toJSON()));
+  assert.match(paused, /PAUSED/); assert.match(paused, /Time left/);
+  const full = JSON.stringify(gwCard(sampleGw({ maxEntries: 2 })).components.map((c) => c.toJSON()));
+  assert.match(full, /FULL/); assert.match(full, /"disabled":true/);
+  const e = JSON.stringify(gwCard(sampleGw({ status: 'completed', won: ['a'] })).components.map((c) => c.toJSON()));
+  assert.doesNotMatch(e, /Enter Giveaway/); assert.match(e, /Winner/); assert.match(e, /COMPLETED/);
+  for (const state of [g, sampleGw({ status: 'paused' }), sampleGw({ maxEntries: 2 }), sampleGw({ status: 'completed', won: ['a', 'b'] }), sampleGw({ status: 'cancelled' }), sampleGw({ status: 'scheduled' }), sampleGw({ status: 'pending_verification', won: ['a'] }),
+    // worst case: long text everywhere, every rule and bonus at its cap
+    sampleGw({ prize: 'P'.repeat(200), description: 'D'.repeat(600), sponsor: 'S'.repeat(80), prizeValue: 'V'.repeat(60), style: { footer: 'F'.repeat(100), button: 'B'.repeat(40) },
+      reqs: Array.from({ length: 8 }, () => ({ t: 'role_any', roles: Array.from({ length: 10 }, (_, i) => String(100000000000000000n + BigInt(i))) }) as any), bonuses: Array.from({ length: 8 }, () => ({ t: 'role', role: '100000000000000001', n: 3 }) as any) })]) {
     assert.deepEqual(auditV2(gwCard(state).components).problems, []);
   }
 });
@@ -105,14 +76,16 @@ test('logs, warnings, jail, giveaway panel (worst-case) and giveaway inspector o
   const s = full();
   const g: any = { id: 'g1', name: 'Test Guild', ownerId: 'o1', roles: { cache: new Map() }, channels: { cache: new Map() } };
   const u: any = { id: 'u1', tag: 'User#0001' };
-  const sampleGw: Gw = { gid: 'g1', ch: 'c1', prize: 'Nitro', host: 'h1', end: Date.now() + 60_000, winners: 1, minLevel: 0, bonusN: 1, claimH: 0, entries: { u1: 2 }, ended: false, won: [] };
   for (const p of [
     renderLogsPanel(s, g, 'moderation', true),
     renderWarningsPanel(s, g, u, true),
     renderJailPanel(s, g, true),
-    renderGiveawayPanel(s, g, true, 'all', 0),
-    renderGiveawayPanel(s, g, true, 'active', 1),
-    renderGiveawayInfo(g, 'm1', sampleGw, true),
+    historyView('Test Guild', [...s.entries<Giveaway>('gw3').map(([, x]) => x)], 'all', 0),
+    historyView('Test Guild', [...s.entries<Giveaway>('gw3').map(([, x]) => x)], 'live', 1),
+    detailsView(sampleGw(), [{ uid: 'a', status: 'pending', ts: 1, deadline: Date.now() + 1e6 }], [{ ts: Date.now(), by: 'u1', act: 'edited', detail: 'x'.repeat(300) }], 'Test Guild'),
+    detailsView(sampleGw({ status: 'completed', won: Array.from({ length: 20 }, (_, i) => String(100000000000000000n + BigInt(i))), error: 'e'.repeat(400) }), [], [], 'Test Guild'),
+    participantsView(sampleGw(), Array.from({ length: 40 }, (_, i) => ({ uid: String(100000000000000000n + BigInt(i)), w: 3, ts: 1, lines: [] })), 1, true),
+    requirementsView(sampleGw({ reqs: Array.from({ length: 8 }, () => ({ t: 'role_any', roles: Array.from({ length: 10 }, (_, i) => String(100000000000000000n + BigInt(i))) }) as any) }), null, { ok: false, weight: 0, lines: [], reasons: ['x'.repeat(300)] }),
   ]) {
     const a = auditV2(p.components);
     assert.deepEqual(a.problems, []);

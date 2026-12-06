@@ -4,7 +4,12 @@ import { audit } from '../core/audit.ts';
 import { checkRole, checkTarget, isDangerous } from '../core/hierarchy.ts';
 import type { Deps } from '../core/types.ts';
 import { LEVEL_DEFAULTS, levelCfg } from '../modules/economy.ts';
-import { MAX_GIVEAWAY_MS, MIN_GIVEAWAY_MS, createAndLaunchGiveaway, finish, guildGiveaways, validateImageUrl, type Gw } from '../modules/giveaways/index.ts';
+import { cancel as gwCancel, create as gwCreate, end as gwEnd, reroll as gwReroll, setPaused as gwPause } from '../modules/giveaways/engine.ts';
+import { entriesOf, getG as gwGet, listG as gwList } from '../modules/giveaways/repo.ts';
+import { analytics as gwAnalytics, exportCsv as gwCsv, leaderboard as gwLeaders, overview as gwOverview } from '../modules/giveaways/stats.ts';
+import { validateImageUrl } from '../modules/giveaways/validate.ts';
+
+const MIN_GIVEAWAY_MS = 10_000, MAX_GIVEAWAY_MS = 30 * 86_400_000; // the dashboard form keeps its original 30-day ceiling
 import { activeJails, jailCfg, jailMember, unjailMember } from '../modules/jail/index.ts';
 import { outranked, staffTier } from '../modules/staff/tiers.ts';
 import { levelOf, wallet } from '../modules/util.ts';
@@ -30,7 +35,11 @@ export const guildMeta = (g: Guild) => ({
 });
 
 // ── Giveaways ─────────────────────────────────────────────────────────────────
-export interface GiveawayInput { reward: string; days: number; hours: number; channelId: string; winners?: number; imageUrl?: string }
+export interface GiveawayInput { reward: string; days: number; hours: number; channelId: string; winners?: number; imageUrl?: string
+  // optional extras the creation wizard sends; the engine validates every one of them
+  kind?: string; description?: string; sponsor?: string; pingRole?: string; role?: string; minLevel?: number; minInvites?: number; minMsgs?: number; minAgeDays?: number; minServerDays?: number
+  bonusRole?: string; bonusN?: number; maxEntries?: number; claimHours?: number; startAt?: number; repeatEveryMs?: number; milestoneMembers?: number }
+const EXTRA = ['kind', 'description', 'sponsor', 'pingRole', 'role', 'minLevel', 'minInvites', 'minMsgs', 'minAgeDays', 'minServerDays', 'bonusRole', 'bonusN', 'maxEntries', 'claimHours', 'startAt', 'repeatEveryMs', 'milestoneMembers'] as const
 /** Pure check of the creation form (exported for tests). Returns the duration in ms or an error. */
 export function checkGiveaway(b: Partial<GiveawayInput>): { ms: number } | { error: string } {
   const reward = String(b.reward ?? '').trim(), days = int(b.days, 0, 99), hours = int(b.hours, 0, 23);
@@ -43,23 +52,34 @@ export function checkGiveaway(b: Partial<GiveawayInput>): { ms: number } | { err
   if (b.imageUrl && !validateImageUrl(b.imageUrl)) return { error: 'Image URL must be a direct https:// image link.' };
   return { ms };
 }
-export const listGiveaways = (d: D, g: Guild) => guildGiveaways(d.store, g.id).filter((x) => !x.gw.ended && !x.gw.cancelled)
-  .map(({ id, gw }) => ({ id, reward: gw.prize, host: name(g, gw.host), hostId: gw.host, startedAt: gw.startedAt ?? null, end: gw.end, entries: Object.keys(gw.entries).length, winners: gw.winners, channelId: gw.ch, paused: !!gw.paused }));
+export const listGiveaways = (d: D, g: Guild) => gwList(d.store, g.id).filter((x) => x.status === 'active' || x.status === 'paused' || x.status === 'scheduled')
+  .map((gw) => ({ id: gw.id, reward: gw.prize, host: name(g, gw.host), hostId: gw.host, startedAt: gw.startAt, end: gw.endAt, entries: gw.count, winners: gw.winners, channelId: gw.ch, paused: gw.status === 'paused', status: gw.status }));
 export async function createGiveaway(d: D, g: Guild, m: GuildMember, b: Partial<GiveawayInput>): Promise<R<{ id: string }>> {
   const c = checkGiveaway(b); if ('error' in c) return fail(c.error);
-  const ch: any = g.channels.cache.get(String(b.channelId ?? '')); if (!ch?.isSendable?.()) return fail('Pick a text channel I can post in.');
-  const gw: Gw = { gid: g.id, ch: ch.id, prize: String(b.reward).trim().slice(0, 200), host: m.id, startedAt: Date.now(), end: Date.now() + c.ms, winners: b.winners ?? 1,
-    minLevel: 0, bonusN: 1, claimH: 0, imageUrl: b.imageUrl ? validateImageUrl(b.imageUrl) : undefined, dmWinner: true, entries: {}, ended: false, won: [] } as Gw;
-  const { id } = await createAndLaunchGiveaway(d, g, ch, gw); log(d, g, m, 'web.giveaway.start', `${gw.prize} in #${ch.id}`);
-  return { ok: true, data: { id } };
+  const r = await gwCreate(d, g, m.id, { prize: String(b.reward).trim(), durationMs: c.ms, winners: b.winners ?? 1, channelId: String(b.channelId ?? ''), imageUrl: b.imageUrl, host: m.id,
+    ...Object.fromEntries(EXTRA.filter((k) => b[k] !== undefined && b[k] !== '' && b[k] !== null).map((k) => [k, b[k]])) }, 'publish');
+  if (!r.ok) return fail(r.error);
+  log(d, g, m, 'web.giveaway.start', `${r.g.prize} in #${r.g.ch}`); return { ok: true, data: { id: r.g.id } };
 }
 export async function endGiveaway(d: D, g: Guild, m: GuildMember, id: string): Promise<R> {
-  const gw = d.store.get<Gw>('giveaway', id); if (!gw || gw.gid !== g.id || gw.ended) return fail('That giveaway is not active.');
-  await finish(d, id, g.id); log(d, g, m, 'web.giveaway.end', gw.prize); return { ok: true };
+  const gw = gwGet(d.store, id); if (!gw || gw.gid !== g.id || !['active', 'paused'].includes(gw.status)) return fail('That giveaway is not active.');
+  const r = await gwEnd(d, id, m.id); if (!r.ok) return fail(r.error);
+  log(d, g, m, 'web.giveaway.end', gw.prize); return { ok: true };
 }
+/** Pause, resume, cancel, reroll from the dashboard. Same engine and same guards as the buttons in Discord. */
+export async function giveawayAction(d: D, g: Guild, m: GuildMember, id: string, action: string): Promise<R> {
+  const gw = gwGet(d.store, id); if (!gw || gw.gid !== g.id) return fail('Giveaway not found.');
+  const r = action === 'pause' ? await gwPause(d, id, true, m.id) : action === 'resume' ? await gwPause(d, id, false, m.id) : action === 'cancel' ? await gwCancel(d, id, m.id)
+    : action === 'reroll' ? await gwReroll(d, id, m.id) : null;
+  if (!r) return fail('Unknown action.'); if (!r.ok) return fail(r.error);
+  log(d, g, m, `web.giveaway.${action}`, gw.prize); return { ok: true };
+}
+/** Real numbers only: overview, trend, leaderboard. Empty server in, zeros out. */
+export const giveawayStats = (d: D, g: Guild, days: number) => ({ overview: gwOverview(d.store, g.id), analytics: gwAnalytics(d.store, g.id, days), leaderboard: gwLeaders(d.store, g.id) });
+export const giveawayCsv = (d: D, g: Guild) => gwCsv(d.store, g.id);
 export function participants(d: D, g: Guild, id: string): R<{ id: string; name: string; entries: number }[]> {
-  const gw = d.store.get<Gw>('giveaway', id); if (!gw || gw.gid !== g.id) return fail('Giveaway not found.');
-  return { ok: true, data: Object.entries(gw.entries).slice(0, 500).map(([uid, n]) => ({ id: uid, name: name(g, uid), entries: Number(n) || 1 })) };
+  const gw = gwGet(d.store, id); if (!gw || gw.gid !== g.id) return fail('Giveaway not found.');
+  return { ok: true, data: entriesOf(d.store, id).slice(0, 500).map((e) => ({ id: e.uid, name: name(g, e.uid), entries: e.w })) };
 }
 
 // ── Leveling ──────────────────────────────────────────────────────────────────

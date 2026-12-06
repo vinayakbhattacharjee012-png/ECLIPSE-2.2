@@ -9,18 +9,7 @@ import { Limiter } from '../src/core/limiter.ts';
 import { DEFAULTS, evaluate, tier } from '../src/modules/automod.ts';
 import { slide } from '../src/modules/security/engine.ts';
 import { SLOT_PAY, SYMS, slotPayout } from '../src/modules/economy.ts';
-import {
-  checkEntryEligibility,
-  drawWinners,
-  editGiveaway,
-  entryOdds,
-  H as giveawayH,
-  parseAccentColor,
-  progressBar,
-  setGiveawayPaused,
-  validateImageUrl,
-  type Gw,
-} from '../src/modules/giveaways/index.ts';
+import { drawWinners, parseAccentColor, validateImageUrl } from '../src/modules/giveaways/index.ts';
 import { ANS, CHARS, think, type AkiState } from '../src/modules/akinator.ts';
 import { categoryForAudit, resolveLogChannelId } from '../src/core/audit.ts';
 import { H as logsH, LOG_CATEGORIES, logsCfg, saveLogsCfg } from '../src/modules/logs/index.ts';
@@ -73,11 +62,6 @@ test('giveaway draw is unique, bounded, supports reroll exclusion & odds calcula
   const rerolled = drawWinners({ a: 100, b: 1, c: 1 }, 1, () => 0, ['a']);
   assert.notEqual(rerolled[0], 'a');
 
-  const odds = entryOdds({ gid: 'g', ch: 'c', prize: 'p', host: 'h', end: Date.now() + 60_000, winners: 1, minLevel: 0, bonusN: 1, claimH: 0, entries: { u1: 3, u2: 1 }, ended: false, won: [] }, 'u1');
-  assert.equal(odds.weight, 3);
-  assert.equal(odds.totalWeight, 4);
-  assert.equal(odds.pct, 75);
-
   assert.equal(parseDurationMs('30s'), 30_000);
   assert.equal(parseDurationMs('2h'), 7_200_000);
   assert.equal(parseDurationMs('1d'), 86_400_000);
@@ -86,125 +70,8 @@ test('giveaway draw is unique, bounded, supports reroll exclusion & odds calcula
   assert.equal(parseAccentColor('not-a-color'), undefined);
   assert.equal(validateImageUrl('https://cdn.example.com/banner.png'), 'https://cdn.example.com/banner.png');
   assert.equal(validateImageUrl('http://insecure.example.com/a.png'), undefined);
-  assert.match(progressBar(5, 10, 10), /^█████░░░░░ 5\/10$/);
 });
 
-test('giveaway eligibility, bypass role, maxEntries, pause/resume, edit & coin refunds', async () => {
-  const s = new Store(null);
-  const now = Date.now();
-  const baseGw: Gw = {
-    gid: 'g1',
-    ch: 'c1',
-    prize: 'VIP Pass',
-    host: 'h1',
-    end: now + 300_000,
-    winners: 2,
-    role: 'r-vip',
-    excludedRole: 'r-ban',
-    bypassRole: 'r-booster',
-    minLevel: 5,
-    minServerDays: 7,
-    minCoins: 100,
-    entryCost: 50,
-    bonusRole: 'r-booster',
-    bonusN: 3,
-    maxEntries: 2,
-    claimH: 24,
-    entries: { u0: 1 },
-    ended: false,
-    won: [],
-  };
-
-  // Fails without role/level/server days
-  const fail = checkEntryEligibility(baseGw, {
-    store: s,
-    userId: 'u1',
-    createdTimestamp: now - 10 * 86_400_000,
-    joinedTimestamp: now - 86_400_000,
-    roleIds: new Set(),
-    now,
-  });
-  assert.equal(fail.ok, false);
-
-  // Bypass role skips role/level/tenure/minCoins, but still checks entryCost
-  const needCost = checkEntryEligibility(baseGw, {
-    store: s,
-    userId: 'u1',
-    createdTimestamp: now,
-    joinedTimestamp: now,
-    roleIds: new Set(['r-booster']),
-    now,
-  });
-  assert.equal(needCost.ok, false);
-  if (!needCost.ok) assert.match(needCost.reason, /50 coins/);
-
-  saveWallet(s, 'g1', 'u1', { coins: 60, lastDaily: 0, lastWork: 0, xp: 0, msgTs: 0, items: {} });
-  const pass = checkEntryEligibility(baseGw, {
-    store: s,
-    userId: 'u1',
-    createdTimestamp: now,
-    joinedTimestamp: now,
-    roleIds: new Set(['r-booster']),
-    now,
-  });
-  assert.deepEqual(pass, { ok: true, weight: 4, bypassed: true, bonus: [] });
-
-  // Excluded role always blocked even with bypass
-  const excluded = checkEntryEligibility(baseGw, {
-    store: s,
-    userId: 'u2',
-    createdTimestamp: now,
-    joinedTimestamp: now,
-    roleIds: new Set(['r-booster', 'r-ban']),
-    now,
-  });
-  assert.equal(excluded.ok, false);
-
-  // Save giveaway to store, test pause/resume, edit, and cancel refund
-  s.set('giveaway', 'gw1', { ...baseGw, entries: { u1: 4 } });
-  const edits: any[] = [];
-  const fakeMsg = { id: 'gw1', edit: async (p: any) => { edits.push(p); return {}; } };
-  const fakeCh = { id: 'c1', isSendable: () => true, send: async () => ({}), messages: { fetch: async () => fakeMsg } };
-  const client: any = { channels: { cache: new Map([['c1', fakeCh]]) }, guilds: { cache: new Map() }, users: { fetch: async () => null } };
-
-  const pausedRes = await setGiveawayPaused({ client, store: s }, 'gw1', 'g1', true);
-  assert.equal(pausedRes.ok, true);
-  assert.equal(s.get<Gw>('giveaway', 'gw1')!.paused, true);
-
-  const blockedWhenPaused = checkEntryEligibility(s.get<Gw>('giveaway', 'gw1')!, {
-    store: s,
-    userId: 'u3',
-    createdTimestamp: now,
-    joinedTimestamp: now - 30 * 86_400_000,
-    roleIds: new Set(['r-booster']),
-    now,
-  });
-  assert.equal(blockedWhenPaused.ok, false);
-
-  const resumedRes = await setGiveawayPaused({ client, store: s }, 'gw1', 'g1', false);
-  assert.equal(resumedRes.ok, true);
-  assert.equal(s.get<Gw>('giveaway', 'gw1')!.paused, false);
-
-  const editedRes = await editGiveaway({ client, store: s }, 'gw1', 'g1', {
-    prize: 'Super VIP Pass',
-    winners: 3,
-    accentColor: 'emerald',
-  });
-  assert.equal(editedRes.ok, true);
-  assert.equal(s.get<Gw>('giveaway', 'gw1')!.prize, 'Super VIP Pass');
-  assert.equal(s.get<Gw>('giveaway', 'gw1')!.accentColor, COLOR.success); // 'emerald' is the palette's success green
-
-  // Cancel refunds entryCost (50 coins) back to u1
-  await giveawayH['giveaway.cancel']({
-    client,
-    guild: { id: 'g1', name: 'G' },
-    actor: { id: 'mod1', user: { tag: 'Mod#1' } },
-    store: s,
-    a: { message_id: 'gw1' },
-  } as any);
-  assert.equal(wallet(s, 'g1', 'u1').coins, 110);
-  assert.ok(edits.length >= 3);
-});
 test('akinator identifies a character from honest answers', () => {
   for (const [name, traits] of [CHARS[0], CHARS[10], CHARS[21], CHARS[36]]) {
     const s: AkiState = { deck: 'all', hist: [], rejected: [] };

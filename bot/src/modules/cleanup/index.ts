@@ -130,7 +130,7 @@ export async function resetDailyRam(d: Partial<Pick<Deps, 'client' | 'store' | '
 export function runCleanup(d: Pick<Deps, 'client' | 'store'>, now = Date.now(), dry = false): CleanupReport {
   const rep: CleanupReport = { giveaways: 0, tickets: 0, expired: 0, goneGuilds: 0, goneRecords: 0 };
   const del = (c: string, k: string) => { if (!dry) d.store.del(c, k); };
-  for (const [id, g] of d.store.entries<any>('giveaway')) if ((g.ended || g.cancelled) && (g.end ?? g.startedAt ?? 0) < now - GIVEAWAY_KEEP_MS) { rep.giveaways++; del('giveaway', id); }
+  for (const [id, g] of d.store.entries<any>('giveaway')) if (g.migrated && (g.ended || g.cancelled) && (g.end ?? g.startedAt ?? 0) < now - GIVEAWAY_KEEP_MS) { rep.giveaways++; del('giveaway', id); }
   for (const [chId, t] of d.store.entries<any>('ticket')) { const g = d.client.guilds.cache.get(t.gid); if (g && g.channels.cache.size > 0 && !g.channels.cache.has(chId)) { rep.tickets++; del('ticket', chId); } }
   const names = new Set(d.store.names());
   for (const col of ['vchal', 'trade', 'actrade', 'aiq']) if (names.has(col)) for (const [k, v] of d.store.entries<any>(col)) if (v?.exp && v.exp < now) { rep.expired++; del(col, k); }

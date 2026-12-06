@@ -144,15 +144,23 @@ d('backups', 'backup', 'dm', 'Get every auto-backup file in your DMs (owners onl
 d('backups', 'backup', 'delete', 'Delete a snapshot', { t: 1, risk: true, o: 'id:i!' });
 d('afk', 'afk', 'set', 'Go AFK (mentions are logged and summarised)', { cd: 5000, o: 'reason:s' });
 d('afk', 'afk', 'clear', 'Clear someone else’s AFK', { g: 3, o: 'user:u!' });
-d('giveaways', 'giveaway', 'start', 'Start a giveaway', { g: 2, risk: true, o: 'prize:s!,duration:s!,winners:i,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,claim_channel:c,channel:c,host:u,sponsor:s,description:s,accent_color:s,image_url:s,ping_role:r,dm_winner:b,require:s,min_invites:i,min_messages:i,min_weekly_messages:i,bonus_invites:i,bonus_messages:i,bonus_weekly_messages:i,button_text:s', ax: axis({ duration: ['10m', '30m', '1h', '3h', '6h', '12h', '1d', '3d', '1w'], winners: range(1, 10), min_level: [0, 1, 5, 10, 20, 30], bonus_entries: [1, 2, 3, 5], claim_hours: [0, 6, 24, 48, 72] }) });
-d('giveaways', 'giveaway', 'edit', 'Edit an active or paused giveaway', { g: 2, risk: true, o: 'message_id:s,prize:s,add_time:s,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,accent_color:s' });
-d('giveaways', 'giveaway', 'pause', 'Pause or resume an active giveaway', { g: 2, risk: true, o: 'message_id:s,paused:b' });
-d('giveaways', 'giveaway', 'end', 'End a giveaway now', { g: 2, risk: true, o: 'message_id:s' });
-d('giveaways', 'giveaway', 'reroll', 'Reroll winners', { g: 2, risk: true, o: 'message_id:s,winners:i', ax: axis({ winners: range(1, 10) }) });
-d('giveaways', 'giveaway', 'cancel', 'Cancel an active giveaway', { g: 2, risk: true, o: 'message_id:s' });
-d('giveaways', 'giveaway', 'info', 'Inspect giveaway details, odds and staff actions', { g: 2, e: true, o: 'message_id:s' });
-d('giveaways', 'giveaway', 'list', 'List active and recent giveaways', { g: 2, e: true });
-d('giveaways', 'giveaway', 'panel', 'Interactive giveaways control panel', { g: 2, e: true });
+const GW_TYPES = ['standard', 'multi', 'role', 'invite', 'activity', 'custom', 'scheduled', 'recurring', 'milestone', 'sponsored'];
+d('giveaways', 'giveaway', 'create', 'Create a giveaway: now, scheduled, recurring, milestone or draft', { g: 2, risk: true, o: 'prize:s!,duration:s!,type:s,winners:i,channel:c,description:s,image_url:s,sponsor:s,ping_role:r,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,min_invites:i,min_messages:i,bonus_role:r,bonus_entries:i,max_entries:i,claim_hours:i,start:s,repeat:s,milestone:i,draft:b', ax: axis({ type: GW_TYPES }) });
+d('giveaways', 'giveaway', 'edit', 'Edit a draft, scheduled, live or paused giveaway', { g: 2, risk: true, o: 'id:s,prize:s,add_time:s,duration:s,winners:i,description:s,sponsor:s,max_entries:i,claim_hours:i,claim_channel:c,accent_color:s,image_url:s,footer:s,button_text:s,host:u,dm_winner:b' });
+d('giveaways', 'giveaway', 'rules', 'Set entry rules and bonus entries on a draft or scheduled giveaway (0 removes a rule)', { g: 2, risk: true, o: 'id:s!,role:r,excluded_role:r,bypass_role:r,min_level:i,min_age_days:i,min_server_days:i,min_coins:i,entry_cost:i,min_invites:i,min_messages:i,min_weekly_messages:i,require:s,bonus_role:r,bonus_entries:i,bonus_invites:i,bonus_messages:i,bonus_weekly_messages:i,verified_bonus:i', ax: axis({ require: ['all', 'any'] }) });
+d('giveaways', 'giveaway', 'end', 'End a giveaway now and draw winners', { g: 2, risk: true, o: 'id:s' });
+d('giveaways', 'giveaway', 'pause', 'Pause a live giveaway', { g: 2, risk: true, o: 'id:s' });
+d('giveaways', 'giveaway', 'resume', 'Resume a paused giveaway', { g: 2, risk: true, o: 'id:s' });
+d('giveaways', 'giveaway', 'cancel', 'Cancel a giveaway (refunds entry fees)', { g: 2, risk: true, o: 'id:s' });
+d('giveaways', 'giveaway', 'reroll', 'Draw new winners (never a previous winner)', { g: 2, risk: true, o: 'id:s,winners:i', ax: axis({ winners: range(1, 10) }) });
+d('giveaways', 'giveaway', 'participants', 'List who entered and their tickets', { g: 2, e: true, o: 'id:s,page:i' });
+d('giveaways', 'giveaway', 'details', 'Full details, draws, claims and activity of a giveaway', { g: 2, e: true, o: 'id:s' });
+d('giveaways', 'giveaway', 'history', 'Browse live, scheduled and finished giveaways', { g: 2, e: true, o: 'filter:s,page:i', ax: axis({ filter: ['all', 'live', 'scheduled', 'done', 'cancelled'] }) });
+d('giveaways', 'giveaway', 'schedule', 'Publish a draft, move a start time or list upcoming giveaways', { g: 2, risk: true, o: 'id:s,when:s,action:s', ax: axis({ action: ['list', 'start', 'move', 'unschedule'] }) });
+d('giveaways', 'giveaway', 'preview', 'Preview a giveaway card privately', { g: 2, e: true, o: 'id:s' });
+d('giveaways', 'giveaway', 'claims', 'Review winner claims, approve, reject or replace', { g: 2, risk: true, o: 'id:s,user:u,action:s', ax: axis({ action: ['list', 'approve', 'reject', 'disqualify'] }) });
+d('giveaways', 'giveaway', 'settings', 'Giveaway channels, reminders and automation', { g: 2, risk: true, o: 'announce_channel:c,log_channel:c,claim_hours:i,upcoming_minutes:i,ending_soon_minutes:i,claim_reminders:b,escalate:b,auto_replace:b,admin_notice:b,milestones:s' });
+d('giveaways', 'giveaway', 'leaderboard', 'Most wins and most entries in this server', { g: 2, e: true });
 
 // ── economy / shop / levels / aesthetics (Mimu) ──────────────────────────────
 d('economy', 'economy', 'balance', 'Check balance', { o: 'user:u' });

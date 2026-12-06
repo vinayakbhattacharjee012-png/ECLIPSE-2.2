@@ -39,7 +39,7 @@ export const introCard = (client: Client, prefix = 'e.') => {
     controls: [row1, row2],
     body: [
       `I'm your server's **moderation, automod, utility and fun** bot (ECLIPSE 2.2). Run commands with **/** or prefix **\`${pfx}\`** (customizable with \`/prefix set\`).`,
-      `**Core features**\n> **Moderation:** ${pfx}kick ${pfx}ban ${pfx}timeout ${pfx}warn ${pfx}jail ${pfx}purge · ${pfx}dashboard\n> **Logs & Giveaways:** ${pfx}logs panel · ${pfx}giveaway start\n> **Utility & Fun:** ${pfx}ping ${pfx}help ${pfx}userinfo ${pfx}afk ${pfx}poll ${pfx}eightball ${pfx}rps`,
+      `**Core features**\n> **Moderation:** ${pfx}kick ${pfx}ban ${pfx}timeout ${pfx}warn ${pfx}jail ${pfx}purge · ${pfx}dashboard\n> **Logs & Giveaways:** ${pfx}logs panel · ${pfx}giveaway create\n> **Utility & Fun:** ${pfx}ping ${pfx}help ${pfx}userinfo ${pfx}afk ${pfx}poll ${pfx}eightball ${pfx}rps`,
       `**All commands:** \`/commands\` or \`${pfx}help\``,
       rows([['Status', '🟢 Excellent'], ['Latency', ping], ['Servers', guilds], ['Up for', '12h']]),
     ],
@@ -58,7 +58,7 @@ export const component = async (i: any, _deps: any) => {
     return i.reply({ ...panel({ title: 'Logs', body: ['Use `/logs autosetup` to create segregated log channels.'] }), flags: 64 });
   }
   if (target === 'giveaway') {
-    return i.reply({ ...panel({ title: 'Giveaways', body: ['Use `/giveaway start` or visit the dashboard giveaways control room.'] }), flags: 64 });
+    return i.reply({ ...panel({ title: 'Giveaways', body: ['Use `/giveaway create` or visit the dashboard giveaways control room.'] }), flags: 64 });
   }
   if (target === 'dash') {
     if (i.user.id !== i.guild?.ownerId) {

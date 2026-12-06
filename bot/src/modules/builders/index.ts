@@ -117,7 +117,7 @@ export const SPECS: Spec[] = [
       { t: 'text', key: 'prize', label: 'Prize', max: 200 }, { t: 'text', key: 'description', label: 'Description', max: 1000, long: true, optional: true },
       { t: 'cycle', key: 'duration', label: 'Runs for', options: ['30m', '1h', '6h', '12h', '1d', '3d', '1w'] }, { t: 'cycle', key: 'winners', label: 'Winners', options: [1, 2, 3, 5, 10] },
     ],
-    actions: [{ label: 'Start giveaway', emoji: '🚀', style: ButtonStyle.Success, run: async (x) => (x.v.prize ? [await cmd(x, 'giveaway', 'start', { prize: x.v.prize, duration: x.v.duration, winners: x.v.winners, channel: ch(x.g, x.v.channel), description: x.v.description, ping_role: rl(x.g, x.v.ping), role: rl(x.g, x.v.required) })] : ['Set the prize first (✏️ Edit text).']) }] },
+    actions: [{ label: 'Start giveaway', emoji: '🚀', style: ButtonStyle.Success, run: async (x) => (x.v.prize ? [await cmd(x, 'giveaway', 'create', { prize: x.v.prize, duration: x.v.duration, winners: x.v.winners, channel: ch(x.g, x.v.channel), description: x.v.description, ping_role: rl(x.g, x.v.ping), role: rl(x.g, x.v.required) })] : ['Set the prize first (✏️ Edit text).']) }] },
 ];
 const spec = (kind: string) => SPECS.find((s) => s.kind === kind);
 

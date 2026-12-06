@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { listActions, recordAction, resetDbForTests } from '../../src/lib/db.js';
 import { toCsv } from '../../src/lib/csv.ts';
+import { blank } from '../src/modules/giveaways/model.ts';
 import { giveawayHistory, reverify, summarize } from '../src/web/insights.ts';
 import { Store } from '../src/storage/store.ts';
 
@@ -39,9 +40,10 @@ test('log search: text, category and since filters (local fallback)', async () =
 
 test('giveaway history: finished ones only, with entrant totals and winner names', () => {
   const s = new Store(null), g: any = { id: 'g1', members: { cache: new Map([['w1', { displayName: 'Winner' }]]) } };
-  s.set('giveaway', 'a', { gid: 'g1', prize: 'Nitro', end: now - DAY, ended: true, entries: { u1: 1, u2: 3 }, won: ['w1'] });
-  s.set('giveaway', 'b', { gid: 'g1', prize: 'Live', end: now + DAY, ended: false, entries: { u1: 1 }, won: [] });
-  s.set('giveaway', 'c', { gid: 'g2', prize: 'Other', end: now, ended: true, entries: {}, won: [] });
+  const mk = (id: string, gid: string, prize: string, over: object) => s.set('gw3', id, { ...blank({ id, gid, prize, host: 'h', ch: 'c' }), ...over });
+  mk('a', 'g1', 'Nitro', { status: 'completed', endAt: now - DAY, endedAt: now - DAY, count: 2, weight: 4, won: ['w1'] });
+  mk('b', 'g1', 'Live', { status: 'active', endAt: now + DAY, count: 1, weight: 1 });
+  mk('c', 'g2', 'Other', { status: 'completed', endAt: now, endedAt: now });
   const h = giveawayHistory({ store: s, client: null as any }, g);
   assert.deepEqual(h.stats, { active: 1, finished: 1, entrants: 2, avg: 2 });
   assert.equal(h.history[0].entries, 4); assert.deepEqual(h.history[0].winners, [{ id: 'w1', name: 'Winner' }]);

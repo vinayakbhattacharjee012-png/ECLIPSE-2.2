@@ -116,6 +116,9 @@ export function registerDashboard(app: Express) {
   route('get', '/giveaways', ({ d, g }) => ({ giveaways: mod.listGiveaways(d, g) }));
   route('post', '/giveaways', ({ d, g, m }, req) => mod.createGiveaway(d, g, m, req.body));
   route('post', '/giveaways/:gw/end', ({ d, g, m }, req) => mod.endGiveaway(d, g, m, String(req.params.gw)));
+  route('post', '/giveaways/:gw/:action', ({ d, g, m }, req) => mod.giveawayAction(d, g, m, String(req.params.gw), String(req.params.action)));
+  route('get', '/giveaways-stats', ({ d, g }, req) => mod.giveawayStats(d, g, Number(req.query.days)));
+  route('get', '/giveaways-export', ({ d, g }) => ({ csv: mod.giveawayCsv(d, g) }));
   route('get', '/giveaways/:gw/participants', ({ d, g }, req) => mod.participants(d, g, String(req.params.gw)));
   route('get', '/levels', ({ d, g }) => mod.levelBoard(d, g));
   route('put', '/levels', ({ d, g, m }, req) => mod.saveLevelSettings(d, g, m, req.body));

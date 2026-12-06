@@ -29,10 +29,13 @@ test('ROOT_DESC maps every slash root cleanly with no stale keys', () => {
     assert.ok(desc.length >= 1 && desc.length <= 100, `${root} description length out of range`);
   }
 });
+/** Discord counts command, option and choice names and descriptions (not JSON syntax) toward its 8000-character cap; we hold ourselves to 6000. */
+const discordSize = (o: any): number => (o.name?.length ?? 0) + (o.description?.length ?? 0) + (o.options ?? []).reduce((n: number, x: any) => n + discordSize(x), 0) + (o.choices ?? []).reduce((n: number, x: any) => n + String(x.name).length + String(x.value).length, 0);
 test('slash payload stays within Discord limits', () => {
   const cmds = buildCommands(); assert.equal(cmds.length, 92, `${cmds.length} top-level`); // Discord allows 100
   for (const c of cmds) {
-    assert.ok(JSON.stringify(c).length < 6000, `${c.name} payload too big`); assert.ok(!c.options || c.options.length <= 25, c.name);
+    assert.ok(discordSize(c) <= 6000, `${c.name} payload too big (${discordSize(c)})`); assert.ok(!c.options || c.options.length <= 25, c.name);
+    for (const s of c.options ?? []) assert.ok((s.options?.length ?? 0) <= 25, `${c.name} ${s.name}: Discord allows 25 options per subcommand`);
     assert.match(c.name, c.type ? /^.{1,32}$/ : /^[a-z0-9_-]{1,32}$/);
     if (!c.type) assert.ok(c.description && c.description.length <= 100, `${c.name} missing description`);
     for (const s of c.options ?? []) for (const list of [s.options ?? [], [s]]) { const req = list.map((o: any) => !!o.required); assert.deepEqual(req, [...req].sort((a, b) => Number(b) - Number(a)), `${c.name}: required options must come first`); }

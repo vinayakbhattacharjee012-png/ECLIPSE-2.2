@@ -5,7 +5,7 @@ import { actionsSince, listActions } from '../../../src/lib/db.js';
 import { audit } from '../core/audit.ts';
 import { checkTarget } from '../core/hierarchy.ts';
 import type { Deps } from '../core/types.ts';
-import { guildGiveaways } from '../modules/giveaways/index.ts';
+import { listG as gwList } from '../modules/giveaways/repo.ts';
 import { cfgOf as verifyCfg } from '../modules/verification/index.ts';
 
 type D = Pick<Deps, 'store' | 'client'>;
@@ -30,16 +30,15 @@ export function summarize(rows: Row[], now: number, days = 30) {
   return { series: [...series.values()], totals: { today, week, month }, byCategory, top, actors: actors.size, denied };
 }
 
-/** Finished giveaways still on record (the cleanup job drops them 14 days after they end). */
+/** Every finished or cancelled giveaway on record (3.0 keeps its history), with the real entry counts. */
 export function giveawayHistory(d: D, g: Guild) {
-  const all = guildGiveaways(d.store, g.id);
-  const done = all.filter((x) => x.gw.ended || x.gw.cancelled).sort((a, b) => b.gw.end - a.gw.end).map(({ id, gw }) => ({
-    id, prize: gw.prize, end: gw.end, cancelled: !!gw.cancelled, entrants: Object.keys(gw.entries).length,
-    entries: Object.values(gw.entries as Record<string, number>).reduce((s, n) => s + (Number(n) || 0), 0),
-    winners: (gw.won ?? []).map((uid: string) => ({ id: uid, name: g.members.cache.get(uid)?.displayName ?? uid })),
+  const all = gwList(d.store, g.id), fin = (x: { status: string }) => ['completed', 'pending_verification', 'cancelled'].includes(x.status);
+  const done = all.filter(fin).sort((a, b) => (b.endedAt ?? b.endAt) - (a.endedAt ?? a.endAt)).map((gw) => ({
+    id: gw.id, prize: gw.prize, end: gw.endedAt ?? gw.endAt, cancelled: gw.status === 'cancelled', entrants: gw.count, entries: gw.weight,
+    winners: gw.won.map((uid) => ({ id: uid, name: g.members.cache.get(uid)?.displayName ?? uid })),
   }));
   const entrants = done.reduce((s, x) => s + x.entrants, 0);
-  return { history: done, stats: { active: all.length - done.length, finished: done.length, entrants, avg: done.length ? Math.round(entrants / done.length) : 0 } };
+  return { history: done, stats: { active: all.filter((x) => !fin(x) && x.status !== 'draft' && x.status !== 'failed').length, finished: done.length, entrants, avg: done.length ? Math.round(entrants / done.length) : 0 } };
 }
 
 export async function analytics(d: D, g: Guild, days: number) {

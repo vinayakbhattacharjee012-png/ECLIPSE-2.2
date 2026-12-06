@@ -15,7 +15,7 @@ const NO_TEXT = new Set<string>(); // All commands supported via prefix
 
 const DEFAULT_SUBS: Record<string, string> = {
   logs: 'panel',
-  giveaway: 'panel',
+  giveaway: 'history',
   jail: 'panel',
   warnings: 'panel',
   antinuke: 'panel',

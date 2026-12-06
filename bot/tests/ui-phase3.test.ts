@@ -63,6 +63,6 @@ test('help: who can run a command and a filled-in example, both from the registr
   assert.equal(needsOf({ perms: P.BanMembers, grant: 2 }), 'Ban Members (or staff rank Trusted Mod+)');
   assert.equal(needsOf({ perms: 0n, tier: 0 }), 'staff rank Server Owner');
   assert.equal(needsOf({ perms: 0n }), 'everyone');
-  const start = catalog.base('giveaway', 'start')!; assert.ok(start);
-  assert.match(exampleOf(start, 'e.'), /^e\.giveaway start Discord Nitro 10m$/);
+  const start = catalog.base('giveaway', 'create')!; assert.ok(start);
+  assert.match(exampleOf(start, 'e.'), /^e\.giveaway create Discord Nitro 1d$/);
 });
