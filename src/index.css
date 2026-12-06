@@ -31,3 +31,5 @@ main [role="option"][aria-selected="true"],main [role="radio"][aria-checked="tru
 @media(max-width:1023px){aside nav{padding:10px 14px!important}header{padding-left:16px!important;padding-right:16px!important}main{padding:18px!important}}
 @media(max-width:640px){body{background-attachment:scroll}main{padding:14px!important}main section{padding:16px!important}main h1{font-size:26px!important}main table{min-width:600px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+@keyframes gwrise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
