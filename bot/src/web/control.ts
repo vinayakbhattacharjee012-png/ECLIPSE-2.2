@@ -25,6 +25,11 @@ export function control(d: D, g: G) {
     activeEvents: rows<any>(d, 'event', g.id).filter((e) => e.status === 'open' || e.status === 'live').length,
     activePolls: rows<any>(d, 'poll', g.id).filter((p) => p.status === 'open').length,
     aiOn: !!d.store.get('cfg:aimod', g.id)?.on,
+    members: (g as any).memberCount ?? null,
+    bot: { uptimeMs: d.client?.uptime ?? null, pingMs: Number.isFinite(d.client?.ws?.ping) && d.client.ws.ping >= 0 ? Math.round(d.client.ws.ping) : null, guilds: d.client?.guilds?.cache?.size ?? null },
+    trend: Object.entries(cases.filter((c) => now - c.ts < 14 * DAY).reduce((m: Record<string, number>, c) => { const k = new Date(c.ts).toISOString().slice(5, 10); m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort(),
+    recent: cases.sort((x, y) => y.ts - x.ts).slice(0, 6).map((c) => ({ n: c.n, type: c.type, user: nameOf(g, c.userId) ?? c.userId, ts: c.ts, reason: c.reason })),
+    upcoming: rows<any>(d, 'event', g.id).filter((e) => (e.status === 'open' || e.status === 'live') && e.end > now).sort((x, y) => x.start - y.start).slice(0, 4).map((e) => ({ n: e.n, title: e.title, start: e.start, status: e.status, going: e.going.length, cap: e.cap })),
   };
 }
 

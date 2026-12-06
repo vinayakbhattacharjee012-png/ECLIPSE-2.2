@@ -1,3 +1,5 @@
+import { Palette } from './components/Palette';
+import { ToastHost, toast } from './components/Toast';
 import { useEffect, useState } from 'react';
 import { Analytics, Logs } from './DashboardInsights';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
@@ -81,17 +83,14 @@ type NavTab =
   | 'quarantine';
 
 const CATEGORIES = [
-  { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }] },
-  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
-  { name: 'AI Intelligence', icon: 'bot', items: [{ label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }] },
-  { name: 'Tickets', icon: 'archive', items: [{ label: 'Ticket Panel Builder', id: 'tickets-builder' }, { label: 'Manage Tickets', id: 'tickets-manager' }] },
-  { name: 'Reports', icon: 'logs', items: [{ label: 'Moderation Reports', id: 'reports' }] },
-  { name: 'Member Engagement', icon: 'star', items: [{ label: 'Quests & Achievements', id: 'engage' }, { label: 'Onboarding', id: 'onboarding' }, { label: 'XP & Leaderboards', id: 'leveling' }, { label: 'Giveaways', id: 'giveaways' }, { label: 'Invites Tracker', id: 'invites' }, { label: 'Message Activity', id: 'messagetracker' }] },
-  { name: 'Events', icon: 'gift', items: [{ label: 'Events', id: 'events' }, { label: 'Polls', id: 'polls' }] },
-  { name: 'Staff Management', icon: 'lock', items: [{ label: 'Recruitment', id: 'recruitment' }, { label: 'Anti-Nuke & Command Access', id: 'shield' }] },
-  { name: 'Analytics', icon: 'logs', items: [{ label: 'Server Analytics', id: 'analytics' }] },
-  { name: 'Automation', icon: 'shield', items: [{ label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }, { label: 'Verification Gate', id: 'verification' }] },
-  { name: 'System Settings', icon: 'settings', items: [{ label: 'Server Settings & Prefix', id: 'overview' }] },
+  { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
+  { name: 'Community', icon: 'star', items: [{ label: 'Onboarding', id: 'onboarding' }, { label: 'Verification Gate', id: 'verification' }, { label: 'XP & Leaderboards', id: 'leveling' }, { label: 'Quests & Achievements', id: 'engage' }, { label: 'Invites Tracker', id: 'invites' }] },
+  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }, { label: 'Moderation Reports', id: 'reports' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
+  { name: 'Tickets & Support', icon: 'archive', items: [{ label: 'Manage Tickets', id: 'tickets-manager' }, { label: 'Ticket Panel Builder', id: 'tickets-builder' }] },
+  { name: 'Staff', icon: 'lock', items: [{ label: 'Recruitment', id: 'recruitment' }, { label: 'Anti-Nuke & Command Access', id: 'shield' }] },
+  { name: 'Events & Engagement', icon: 'gift', items: [{ label: 'Events', id: 'events' }, { label: 'Polls', id: 'polls' }, { label: 'Giveaways', id: 'giveaways' }] },
+  { name: 'Protection', icon: 'shield', items: [{ label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }] },
+  { name: 'Server Tools', icon: 'settings', items: [{ label: 'Server Settings & Prefix', id: 'overview' }] },
 ];
 
 const ServerIcon = ({ g, size = 'w-9 h-9' }: { g: G; size?: string }) =>
@@ -141,6 +140,9 @@ export function Dashboard() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [railed, setRailed] = useState(() => { try { return localStorage.getItem('eclipse.rail') === '1'; } catch { return false; } });
   const [navQ, setNavQ] = useState('');
+  const [pal, setPal] = useState(false);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal((v) => !v); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  useEffect(() => { if (err) toast('err', err); }, [err]);
   const [attn, setAttn] = useState<any>(null);
   useEffect(() => { try { localStorage.setItem('eclipse.rail', railed ? '1' : '0'); } catch { /* optional */ } }, [railed]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSidebarOpen(false); setNotificationsOpen(false); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
@@ -381,6 +383,12 @@ export function Dashboard() {
 
   return (
     <div className="min-h-screen bg-[#080810] text-white flex flex-col selection:bg-[#8B5CF6] selection:text-white">
+      <ToastHost />
+      <Palette open={pal} onClose={() => setPal(false)} items={[
+        ...CATEGORIES.flatMap((c) => c.items.map((i) => ({ id: i.id, label: i.label, hint: c.name, run: () => setTab(i.id as NavTab) }))),
+        { id: '_rail', label: 'Collapse / expand sidebar', hint: 'Action', run: () => setRailed((v) => !v) },
+        { id: '_switch', label: 'Switch server', hint: 'Action', run: () => { setSel(null); setS(null); } },
+      ]} />
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/[0.08] bg-[#080810]/90 px-6 backdrop-blur-md">
         <div className="flex items-center gap-4">
@@ -413,6 +421,7 @@ export function Dashboard() {
         </div>
 
         <div className="flex items-center gap-4">
+          <button onClick={() => setPal(true)} aria-label="Open command palette" className="hidden items-center gap-3 rounded-xl border border-white/[0.08] bg-[#121220] px-3 py-2 text-xs text-[#9292A8] transition-colors hover:text-white sm:flex"><span>Search…</span><kbd className="rounded border border-white/10 px-1.5 font-mono text-[10px]">Ctrl K</kbd></button>
           <div className="relative">
             <button
               onClick={() => setNotificationsOpen(!notificationsOpen)}

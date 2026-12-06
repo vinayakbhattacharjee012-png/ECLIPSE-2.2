@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Empty, Head, Stat, box, btn, ago, useLoad } from './AdminPanels';
+import { Empty, Skeleton, Notice, Head, Stat, box, btn, ago, useLoad } from './AdminPanels';
 
 type Api = (url: string, init?: RequestInit) => Promise<any>;
 type Props = { gid: string; api: Api; onError: (msg: string) => void };
@@ -22,7 +22,7 @@ export function EventCenter({ gid, api, onError }: Props) {
     <div className="space-y-6">
       <Head t="Event Command Center" s="Registrations, attendance, results and analytics. Create and host events in Discord with /event." />
       <Tabs v={tab} set={setTab} tabs={[['overview', 'Overview'], ['details', 'Event details'], ['analytics', 'Analytics']]} />
-      {!d ? <div className="text-sm text-slate-500">Loading…</div> : tab === 'overview' ? (
+      {!d ? <Skeleton /> : tab === 'overview' ? (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4"><Stat l="Active events" v={d.stats.active} /><Stat l="Completed" v={d.stats.completed} /><Stat l="Cancelled" v={d.stats.cancelled} /><Stat l="Registrations" v={d.stats.registrations} /></div>
           {d.events.length === 0 ? <Empty t="No events yet. Use /event setup then /event create in Discord." /> : (
@@ -54,13 +54,13 @@ export function EventCenter({ gid, api, onError }: Props) {
 /** Case Management: browse and inspect the moderation cases the bot records, with the member's history and appeals. */
 export function CaseManagement({ gid, api, onError }: Props) {
   const [tab, setTab] = useState('cases'), [f, setF] = useState({ search: '', type: '', mod: '', status: '', page: 1 }), [q, setQ] = useState('');
-  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [ver, setVer] = useState(0), [note, setNote] = useState(''), [ev, setEv] = useState({ url: '', description: '' }), [who, setWho] = useState('');
+  const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [okMsg, setOkMsg] = useState(''), [ver, setVer] = useState(0), [note, setNote] = useState(''), [ev, setEv] = useState({ url: '', description: '' }), [who, setWho] = useState('');
   const [d, setD] = useState<any>(null), [open, setOpen] = useState<number | null>(null), [det, setDet] = useState<any>(null);
   const [staff, setStaff] = useState<any>(null);
   useEffect(() => { const t = setTimeout(() => api(`/api/dash/guild/${gid}/cases?${new URLSearchParams({ search: f.search, type: f.type, mod: f.mod, status: f.status, page: String(f.page) })}`).then(setD).catch((e) => onError((e as Error).message)), 200); return () => clearTimeout(t); }, [gid, f, ver]);
   useEffect(() => { if (open === null) return setDet(null); setDet(null); api(`/api/dash/guild/${gid}/cases/${open}`).then(setDet).catch((e) => onError((e as Error).message)); }, [open, ver]);
   useEffect(() => { if (tab === 'staff' && !staff) api(`/api/dash/guild/${gid}/staffstats`).then(setStaff).catch((e) => onError((e as Error).message)); }, [tab]);
-  const act = async (kind: string, body: object, done?: () => void) => { setBusy(true); setErr(''); try { await api(`/api/dash/guild/${gid}/cases/${open}/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); done?.(); setVer((v) => v + 1); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
+  const act = async (kind: string, body: object, done?: () => void) => { setBusy(true); setErr(''); setOkMsg(''); try { await api(`/api/dash/guild/${gid}/cases/${open}/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); done?.(); setVer((v) => v + 1); setOkMsg('Saved.'); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); } };
   const mx = Math.max(1, ...(staff?.trend ?? []).map((x: any) => x[1]));
   return (
     <div className="space-y-6">
@@ -76,7 +76,7 @@ export function CaseManagement({ gid, api, onError }: Props) {
             <select aria-label="Moderator" value={f.mod} onChange={(e) => setF({ ...f, mod: e.target.value, page: 1 })} className="rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white"><option value="">All moderators</option>{d?.mods.map((m: any) => <option key={m.id} value={m.id}>{m.name ?? m.id}</option>)}</select>
             <button className={btn}>Search</button>
           </form>
-          {!d ? <div className="text-sm text-slate-500">Loading…</div> : d.items.length === 0 ? <Empty t="No cases match." /> : (
+          {!d ? <Skeleton /> : d.items.length === 0 ? <Empty t="No cases match." /> : (
             <div className={`${box} overflow-x-auto`}><table className="w-full text-left text-sm">
               <thead className="bg-[#101018] text-xs text-slate-400"><tr>{['Case', 'Member', 'Action', 'Status', 'Assigned', 'Moderator', 'Date', 'Reason'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
               <tbody>{d.items.map((c: any) => <tr key={c.n} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && setOpen(c.n)} onClick={() => setOpen(c.n)} className="cursor-pointer border-t border-white/[0.06] text-slate-200 hover:bg-white/[0.03]">
@@ -85,7 +85,7 @@ export function CaseManagement({ gid, api, onError }: Props) {
           {open !== null && (
             <div role="dialog" aria-label={`Case ${open}`} className={`${box} space-y-4 p-5`}>
               <div className="flex items-start justify-between"><h3 className="text-lg font-semibold text-white">Case #{open}</h3><button className={btn} onClick={() => setOpen(null)}>Close</button></div>
-              {!det ? <div className="text-sm text-slate-500">Loading…</div> : (
+              {!det ? <Skeleton /> : (
                 <>
                   <div className="grid gap-3 text-sm text-slate-300 sm:grid-cols-2"><div>Member: <b className="text-white">{det.case.user ?? det.case.userId}</b> <span className="font-mono text-xs text-slate-500">{det.case.userId}</span></div><div>Moderator: <b className="text-white">{det.case.mod ?? det.case.modId}</b></div><div>Action: <Pill s={det.case.type} /></div><div>Created: {new Date(det.case.ts).toLocaleString()}</div></div>
                   <div className="text-sm text-slate-300"><div className="mb-1 text-xs font-semibold uppercase tracking-wider text-slate-500">Original reason</div>{det.case.reason || 'No reason recorded.'}</div>
@@ -100,7 +100,7 @@ export function CaseManagement({ gid, api, onError }: Props) {
                       <input aria-label="Staff user ID" value={who} onChange={(e) => setWho(e.target.value)} placeholder="Staff user ID" className="w-44 rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white" />
                       <button className={btn} disabled={busy || !who.trim()} onClick={() => act('assign', { staff: who.trim() }, () => setWho(''))}>Assign</button>
                       {det.extra.assignee && <button className={btn} disabled={busy} onClick={() => act('assign', { staff: null })}>Unassign</button>}</div>
-                    {err && <div role="alert" className="text-sm text-rose-400">{err}</div>}
+                    {err && <Notice kind="err">{err}</Notice>}{okMsg && !err && <Notice kind="ok">{okMsg}</Notice>}
                     <div><div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Internal notes · staff only</div>
                       {det.extra.notes.length ? <ul className="mb-2 space-y-2">{det.extra.notes.map((x: any) => <li key={x.ts} className="rounded-lg border border-white/[0.06] p-3 text-sm text-slate-300">{x.t}<div className="mt-1 text-xs text-slate-500">{x.name ?? x.by} · {when(x.ts)}</div></li>)}</ul> : <div className="mb-2 text-sm text-slate-500">No notes.</div>}
                       <div className="flex gap-2"><input aria-label="Add note" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add an internal note" className="flex-1 rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white" /><button className={btn} disabled={busy || !note.trim()} onClick={() => act('note', { text: note }, () => setNote(''))}>Add note</button></div></div>
@@ -113,7 +113,7 @@ export function CaseManagement({ gid, api, onError }: Props) {
                 </>)}
             </div>)}
         </>
-      ) : !staff ? <div className="text-sm text-slate-500">Loading…</div> : (
+      ) : !staff ? <Skeleton /> : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4"><Stat l="Resolved" v={staff.resolved} /><Stat l="Escalated now" v={staff.escalated} warn={staff.escalated > 0} /><Stat l="Unassigned open" v={staff.unassignedOpen} /><Stat l="Avg resolution" v={staff.avgResolutionHours === null ? '—' : `${staff.avgResolutionHours}h`} /></div>
           <div className={`${box} p-5`}><div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Cases per day (last 14 days)</div>

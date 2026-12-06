@@ -5,14 +5,23 @@ type Api = (url: string, init?: RequestInit) => Promise<any>;
 type Props = { gid: string; api: Api; onError: (msg: string) => void };
 
 export const box = 'rounded-xl border border-white/[0.075] bg-[#15151f]';
-export const btn = 'rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-white/[0.09] disabled:opacity-50';
+export const btn = 'rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.09] active:scale-[.98] disabled:opacity-50 motion-reduce:transition-none';
 export const Head = ({ t, s, right }: { t: string; s: string; right?: ReactNode }) => (
   <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-semibold tracking-tight text-white">{t}</h2><p className="mt-1 text-sm text-slate-400">{s}</p></div>{right}</div>
 );
 export const Stat = ({ l, v, onClick, warn }: { l: string; v: ReactNode; onClick?: () => void; warn?: boolean }) => (
-  <button type="button" disabled={!onClick} onClick={onClick} className={`${box} p-5 text-left ${onClick ? 'hover:border-violet-400/40' : 'cursor-default'}`}>
+  <button type="button" disabled={!onClick} onClick={onClick} className={`${box} p-5 text-left transition-colors ${onClick ? 'hover:border-violet-400/40' : 'cursor-default'}`}>
     <div className="text-xs text-slate-400">{l}</div><div className={`mt-1.5 text-2xl font-semibold ${warn ? 'text-amber-300' : 'text-white'}`}>{v}</div>
   </button>
+);
+/** Shared loading placeholder: announced once to screen readers, no motion when reduced-motion is set. */
+export const Skeleton = ({ rows = 3 }: { rows?: number }) => (
+  <div role="status" aria-live="polite" aria-busy="true" className="space-y-3"><span className="sr-only">Loading</span>
+    {Array.from({ length: rows }, (_, i) => <div key={i} className="h-16 animate-pulse rounded-xl bg-white/[0.04] motion-reduce:animate-none" />)}</div>
+);
+/** Inline success/error feedback after an action. */
+export const Notice = ({ kind, children }: { kind: 'ok' | 'err'; children: ReactNode }) => (
+  <div role={kind === 'err' ? 'alert' : 'status'} className={`rounded-lg border px-3 py-2 text-sm ${kind === 'err' ? 'border-rose-500/30 bg-rose-500/10 text-rose-300' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'}`}>{children}</div>
 );
 export const Empty = ({ t }: { t: string }) => <div className={`${box} px-5 py-10 text-center text-sm text-slate-500`}>{t}</div>;
 export const ago = (t: number) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`; };
@@ -30,7 +39,7 @@ export function ControlCenter({ gid, api, onError, go }: Props & { go: (tab: str
   return (
     <div className="space-y-6">
       <Head t="Control Center" s="What needs attention right now. Every number comes from this server's records." />
-      {!d ? <div className="text-sm text-slate-500">Loading…</div> : (
+      {!d ? <Skeleton /> : (
         <>
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Needs attention</div>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -41,11 +50,21 @@ export function ControlCenter({ gid, api, onError, go }: Props & { go: (tab: str
           </div>
           <div className="text-xs font-semibold uppercase tracking-wider text-slate-500">Activity</div>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Stat l="Mod cases (7 days)" v={d.cases7d} onClick={() => go('reports')} />
+            <Stat l="Members" v={d.members ?? '—'} />
+            <Stat l="Mod cases (7 days)" v={d.cases7d} onClick={() => go('cases')} />
             <Stat l="Active events" v={d.activeEvents} onClick={() => go('events')} />
             <Stat l="Active polls" v={d.activePolls} onClick={() => go('polls')} />
             <Stat l="AI moderation" v={d.aiOn ? 'On' : 'Off'} onClick={() => go('aimod')} />
           </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div className={`${box} p-5`}><div className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Cases per day (14 days)</div>
+              {d.trend.length ? (() => { const mx = Math.max(1, ...d.trend.map((x: any) => x[1])); return <div role="img" aria-label={`Cases per day: ${d.trend.map((x: any) => `${x[0]} ${x[1]}`).join(', ')}`} className="flex h-28 items-end gap-1.5">{d.trend.map(([k, n]: [string, number]) => <div key={k} className="flex flex-1 flex-col items-center gap-1"><div className="w-full rounded-t bg-violet-500" style={{ height: `${(n / mx) * 100}%` }} title={`${k}: ${n}`} /><span className="text-[9px] text-slate-500">{k.slice(3)}</span></div>)}</div>; })() : <div className="text-sm text-slate-500">No cases in the last 14 days.</div>}</div>
+            <div className={`${box} p-5`}><div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500"><span>Upcoming events</span><button className="normal-case text-violet-300 hover:underline" onClick={() => go('events')}>All events</button></div>
+              {d.upcoming.length ? <ul className="space-y-2">{d.upcoming.map((e: any) => <li key={e.n}><button className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-left text-sm text-slate-200 hover:bg-white/[0.05]" onClick={() => go('events')}><span className="truncate">{e.title}</span><span className="ml-3 shrink-0 text-xs text-slate-500">{e.status === 'live' ? 'Live now' : new Date(e.start).toLocaleDateString()} · {e.going}{e.cap ? `/${e.cap}` : ''}</span></button></li>)}</ul> : <div className="text-sm text-slate-500">No upcoming events.</div>}</div>
+          </div>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-3"><Stat l="Bot uptime" v={d.bot.uptimeMs === null ? '—' : d.bot.uptimeMs > 86_400_000 ? `${Math.floor(d.bot.uptimeMs / 86_400_000)}d ${Math.floor((d.bot.uptimeMs % 86_400_000) / 3_600_000)}h` : `${Math.floor(d.bot.uptimeMs / 3_600_000)}h ${Math.floor((d.bot.uptimeMs % 3_600_000) / 60_000)}m`} /><Stat l="Gateway latency" v={d.bot.pingMs === null ? '—' : `${d.bot.pingMs} ms`} warn={d.bot.pingMs !== null && d.bot.pingMs > 500} /><Stat l="Servers served" v={d.bot.guilds ?? '—'} /></div>
+          <div className={`${box} p-5`}><div className="mb-3 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-slate-500"><span>Recent moderation</span><button className="normal-case text-violet-300 hover:underline" onClick={() => go('cases')}>Case management</button></div>
+            {d.recent.length ? <ul className="divide-y divide-white/[0.06]">{d.recent.map((c: any) => <li key={c.n} className="flex items-center gap-3 py-2 text-sm text-slate-300"><span className="font-mono text-slate-500">#{c.n}</span><span className="rounded-md bg-white/[0.06] px-1.5 text-xs">{c.type}</span><span className="truncate">{c.user}</span><span className="truncate text-slate-500">{c.reason || ''}</span><span className="ml-auto shrink-0 text-xs text-slate-500">{ago(c.ts)}</span></li>)}</ul> : <div className="text-sm text-slate-500">No moderation cases yet.</div>}</div>
         </>
       )}
     </div>
@@ -60,7 +79,7 @@ export function AiModCenter({ gid, api, onError }: Props) {
   return (
     <div className="space-y-6">
       <Head t="AI Moderation Center" s="The AI flags messages for staff to review. It never punishes anyone on its own." />
-      {!d ? <div className="text-sm text-slate-500">Loading…</div> : (
+      {!d ? <Skeleton /> : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <Stat l="Waiting for review" v={d.pending} warn={d.pending > 0} /><Stat l="Actioned" v={d.actioned} /><Stat l="Dismissed" v={d.dismissed} />
@@ -115,7 +134,7 @@ export function SuspiciousPanel({ gid, api, onError }: Props) {
           </label>
           <button type="button" className={btn} onClick={() => act('suspicious', { method: 'PUT', body: JSON.stringify({ on: !d.on }) })}>{d.on ? 'Turn off' : 'Turn on'}</button>
         </div>)} />
-      {!d ? <div className="text-sm text-slate-500">Loading…</div> : (
+      {!d ? <Skeleton /> : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-3"><Stat l="Detection" v={d.on ? 'On' : 'Off'} /><Stat l="To review" v={open.length} warn={open.length > 0} /><Stat l="Dismissed" v={d.items.length - open.length} /></div>
           {open.length === 0 ? <Empty t="No suspicious members to review. Detection records new joins from now on." /> : (
@@ -148,7 +167,7 @@ export function InsightsPanel({ gid, api, onError, view }: Props & { view: 'repo
   return (
     <div className="space-y-6">
       <Head t={title} s={sub} right={view === 'reports' && <select value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-lg border border-white/10 bg-[#090d17] px-2 py-1.5 text-sm text-white"><option value="daily">Last day</option><option value="weekly">Last 7 days</option><option value="monthly">Last 30 days</option></select>} />
-      {!d ? <div className="text-sm text-slate-500">Loading…</div> : view === 'reports' ? (
+      {!d ? <Skeleton /> : view === 'reports' ? (
         <>
           <div className="grid grid-cols-2 gap-4"><Stat l="Cases this period" v={d.total} /><Stat l="Previous period" v={d.prev} /></div>
           <div className="grid gap-4 lg:grid-cols-3">

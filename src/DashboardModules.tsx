@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Skeleton } from './components/AdminPanels';
 import { SleekSelect } from './components/SleekSelect';
 import { EIcon } from './components/EIcon';
 
@@ -65,7 +66,7 @@ export function Giveaways({ gid, api, meta, onError, me }: P) {
       </form>
       <section className={card}>
         <h2 className="mb-3 font-semibold text-slate-100"><EIcon n="timeout" /> Active giveaways</h2>
-        {!list ? <p className="text-sm text-slate-500">Loading…</p> : !list.length ? <p className="text-sm text-slate-500">No active giveaways.</p> : (
+        {!list ? <Skeleton /> : !list.length ? <p className="text-sm text-slate-500">No active giveaways.</p> : (
           <div className="overflow-x-auto"><table className="w-full min-w-[560px]"><thead className="border-b border-[#1E2433]"><tr><th className={th}>Reward</th><th className={th}>Host</th><th className={th}>Time remaining</th><th className={th}>Entries</th><th className={th}>Actions</th></tr></thead>
             <tbody>{list.map((x) => (<>
               <tr key={x.id} className="border-b border-[#1E2433]/60"><td className={td}>{x.reward}</td><td className={td}>{x.host}</td><td className={`${td} font-mono`}>{x.paused ? 'paused' : left(x.end, now)}</td><td className={`${td} font-mono`}>{x.entries}</td>
@@ -84,7 +85,7 @@ export function Leveling({ gid, api, meta, onError }: P) {
   useEffect(() => { void load(); }, [gid]);
   const rows = useMemo(() => (data?.rows ?? []).filter((r: any) => r.name.toLowerCase().includes(q.toLowerCase())).sort((a: any, b: any) => (sort === 'xp' ? b.xp - a.xp : a.name.localeCompare(b.name))), [data, q, sort]);
   const save = async (path: string, body: any) => { onError(''); try { await api(`/api/dash/guild/${gid}/levels${path}`, { method: 'PUT', body: JSON.stringify(body) }); await load(); } catch (x) { onError((x as Error).message); } };
-  if (!data || !s) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!data || !s) return <Skeleton />;
   return (
     <div className="grid gap-5 lg:grid-cols-5">
       <section className={`${card} lg:col-span-3`}>
@@ -124,7 +125,7 @@ export function Jail({ gid, api, onError }: P) {
   useEffect(() => { void load(); }, [gid]);
   useEffect(() => { const t = setTimeout(() => { if (q.trim().length >= 2 && !/^\d{15,22}$/.test(q)) api(`/api/dash/guild/${gid}/members?q=${encodeURIComponent(q)}`).then(setHits).catch(() => setHits([])); }, 300); return () => clearTimeout(t); }, [q]);
   const act = async (fn: () => Promise<any>) => { setBusy(true); onError(''); try { await fn(); await load(); } catch (x) { onError((x as Error).message); } finally { setBusy(false); } };
-  if (!data) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!data) return <Skeleton />;
   return (
     <div className="space-y-5">
       {!data.configured && <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-300">The jail isn't set up yet. Run <code className="font-mono">/jail setup</code> in Discord to create the jail role and holding channel.</div>}
@@ -188,7 +189,7 @@ export function Quarantine({ gid, api, meta, onError, server }: P & { server?: s
   const [f, setF] = useState<any>(null), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false);
   useEffect(() => { api(`/api/dash/guild/${gid}/quarantine`).then((j) => setF({ ...j, quarantineRole: j.quarantineRole ?? '', memberRole: j.memberRole ?? '', channelId: j.channelId ?? '' })).catch((e) => onError(e.message)); }, [gid]);
   const send = async (post: boolean) => { setBusy(true); onError(''); setMsg(''); try { await api(`/api/dash/guild/${gid}/quarantine${post ? '/post' : ''}`, { method: post ? 'POST' : 'PUT', body: JSON.stringify(f) }); setMsg(post ? '✅ Saved and posted the verification message.' : '✅ Saved.'); } catch (x) { onError((x as Error).message); } finally { setBusy(false); } };
-  if (!f) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!f) return <Skeleton />;
   const setPage = (k: number, v: string) => setF({ ...f, pages: f.pages.map((x: string, j: number) => (j === k ? v : x)) });
   return (
     <div className="space-y-5">
@@ -249,7 +250,7 @@ export function Shield({ gid, api, onError }: P) {
   useEffect(() => { void load(); }, [gid]);
   const run = async (fn: () => Promise<any>, ok?: string) => { setBusy(true); onError(''); setMsg(''); try { const r = await fn(); await load(); if (ok) setMsg(typeof ok === 'string' ? ok : ''); return r; } catch (x) { onError((x as Error).message); } finally { setBusy(false); } };
   const put = (body: any, ok = '✅ Saved.') => run(() => api(`/api/dash/guild/${gid}/shield`, { method: 'PUT', body: JSON.stringify(body) }), ok);
-  if (!v) return <p className="text-sm text-slate-500">Loading…</p>;
+  if (!v) return <Skeleton />;
   const a = v.automod, set = (patch: any) => setV({ ...v, automod: { ...a, ...patch } }), ownerLock = !v.rank.owner, secLock = !v.rank.security;
   return (
     <div className="space-y-5">

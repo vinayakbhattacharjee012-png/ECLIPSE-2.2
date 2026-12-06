@@ -1,5 +1,6 @@
 import type React from 'react';
 import { useEffect, useState } from 'react';
+import { Skeleton } from './AdminPanels';
 
 type Props = { gid: string; api: (url: string, init?: RequestInit) => Promise<any>; onError: (msg: string) => void; view: 'events' | 'polls' | 'recruitment' };
 type Data = {
@@ -41,7 +42,7 @@ export default function CommunityPanel({ gid, api, onError, view }: Props) {
   return (
     <div className="space-y-6">
       <div><h2 className="text-2xl font-semibold tracking-tight text-white">{title}</h2><p className="mt-1 text-sm text-slate-400">{sub}</p></div>
-      {!d ? <div className="text-sm text-slate-500">Loading…</div> : (
+      {!d ? <Skeleton /> : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{stats.map(([l, v]) => <Stat key={l} l={l} v={v} />)}</div>
           <div className="overflow-x-auto rounded-xl border border-white/[0.075] bg-[#15151f]">
