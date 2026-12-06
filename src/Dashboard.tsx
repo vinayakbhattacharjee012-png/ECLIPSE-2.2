@@ -138,7 +138,13 @@ export function Dashboard() {
   const [meta, setMeta] = useState<Meta | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [railed, setRailed] = useState(() => { try { return localStorage.getItem('eclipse.rail') === '1'; } catch { return false; } });
+  const [navQ, setNavQ] = useState('');
+  const [attn, setAttn] = useState<any>(null);
+  useEffect(() => { try { localStorage.setItem('eclipse.rail', railed ? '1' : '0'); } catch { /* optional */ } }, [railed]);
+  useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSidebarOpen(false); setNotificationsOpen(false); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
+  useEffect(() => { if (notificationsOpen && sel) { setAttn(null); api(`/api/dash/guild/${sel}/control`).then(setAttn).catch(() => setAttn({ error: true })); } }, [notificationsOpen, sel]);
   const [openCats, setOpenCats] = useState<Record<string, boolean>>({ Overview: true });
 
   const loginError = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('error');
@@ -379,8 +385,9 @@ export function Dashboard() {
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/[0.08] bg-[#080810]/90 px-6 backdrop-blur-md">
         <div className="flex items-center gap-4">
           <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.08] bg-[#121220] text-[#9292A8] hover:text-white transition-colors lg:hidden"
+            onClick={() => (window.matchMedia('(min-width:1024px)').matches ? setRailed(!railed) : setSidebarOpen(!sidebarOpen))}
+            aria-label="Toggle navigation" aria-expanded={sidebarOpen || !railed}
+            className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.08] bg-[#121220] text-[#9292A8] hover:text-white transition-colors"
           >
             ☰
           </button>
@@ -402,6 +409,7 @@ export function Dashboard() {
             <span className="text-sm font-medium text-slate-200">{s.guild.name}</span>
             <span className="text-xs text-[#9292A8] font-mono">({s.guild.members.toLocaleString()} members)</span>
           </div>
+          {(() => { const c = CATEGORIES.find((x) => x.items.some((i) => i.id === tab)), it = c?.items.find((i) => i.id === tab); return it ? <nav aria-label="Breadcrumb" className="hidden items-center gap-1.5 border-l border-white/[0.08] pl-4 text-xs text-[#9292A8] md:flex"><span>{c!.name}</span><span aria-hidden>›</span><span className="font-medium text-white" aria-current="page">{it.label}</span></nav> : null; })()}
         </div>
 
         <div className="flex items-center gap-4">
@@ -414,15 +422,13 @@ export function Dashboard() {
               <EIcon n="info" size={16} />
             </button>
             {notificationsOpen && (
-              <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-white/[0.08] bg-[#121220] p-4 shadow-2xl text-xs text-[#9292A8]">
-                <div className="font-semibold text-white mb-2 flex items-center justify-between">
-                  <span>Security & System Feed</span>
-                  <span className="text-[#A78BFA] font-mono text-[10px]">Live</span>
-                </div>
-                <p className="text-[#9292A8] mb-3">All systems operational. Anti-nuke shield fully active across registered servers.</p>
-                <div className="border-t border-white/[0.08] pt-2 text-right">
-                  <button onClick={() => setNotificationsOpen(false)} className="text-[#A78BFA] hover:underline">Close</button>
-                </div>
+              <div role="dialog" aria-label="Needs attention" className="absolute right-0 mt-2 w-80 rounded-2xl border border-white/[0.08] bg-[#121220] p-4 shadow-2xl text-xs text-[#9292A8]">
+                <div className="mb-2 font-semibold text-white">Needs attention</div>
+                {!attn ? <p>Loading…</p> : attn.error ? <p className="text-rose-400">Could not load the current counts.</p> : (() => {
+                  const rows: [string, number, NavTab][] = [['AI moderation items to review', attn.aiPending, 'aimod'], ['Suspicious accounts', attn.suspiciousOpen, 'suspicious'], ['Pending staff applications', attn.pendingApps, 'recruitment'], ['Open tickets', attn.openTickets, 'tickets-manager']];
+                  const hot = rows.filter((r) => r[1] > 0);
+                  return hot.length ? <ul className="space-y-1">{hot.map(([l, n, t]) => <li key={t}><button onClick={() => { setTab(t); setNotificationsOpen(false); }} className="flex w-full items-center justify-between rounded-lg px-2 py-2 text-left text-slate-200 hover:bg-white/[0.06]"><span>{l}</span><span className="rounded-md bg-[#8B5CF6]/20 px-1.5 font-mono text-[#A78BFA]">{n}</span></button></li>)}</ul> : <p>Nothing is waiting for review.</p>;
+                })()}
               </div>
             )}
           </div>
@@ -449,52 +455,54 @@ export function Dashboard() {
       {/* Main Layout with Sidebar */}
       <div className="flex-1 flex">
         {/* Sidebar */}
+        {sidebarOpen && <div className="fixed inset-0 z-10 bg-black/60 lg:hidden" onClick={() => setSidebarOpen(false)} aria-hidden />}
         <aside
-          className={`fixed inset-y-0 left-0 z-20 w-64 border-r border-white/[0.08] bg-[#0D0D18] pt-16 lg:static lg:block transition-transform overflow-y-auto ${
-            sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-          }`}
+          aria-label="Main navigation"
+          className={`fixed inset-y-0 left-0 z-20 w-64 border-r border-white/[0.08] bg-[#0D0D18] pt-16 transition-[transform,width] duration-200 overflow-y-auto lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:translate-x-0 lg:pt-0 ${railed ? 'lg:w-[68px]' : 'lg:w-64'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         >
-          <div className="p-4">
+          <div className={`p-3 ${railed ? 'lg:px-2' : 'lg:p-4'}`}>
             <button
-              onClick={() => {
-                setSel(null);
-                setS(null);
-              }}
-              className="w-full mb-6 rounded-xl border border-white/[0.08] bg-[#121220] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#191929] flex items-center justify-between"
+              onClick={() => { setSel(null); setS(null); }}
+              title="Switch server"
+              className="mb-3 flex w-full items-center justify-between rounded-xl border border-white/[0.08] bg-[#121220] px-3 py-2 text-xs font-medium text-slate-300 hover:bg-[#191929]"
             >
-              <span className="truncate">{s.guild.name}</span>
-              <span className="text-[#A78BFA]">Switch ↕</span>
+              <span className={`truncate ${railed ? 'lg:hidden' : ''}`}>{s.guild.name}</span>
+              <span className={`text-[#A78BFA] ${railed ? 'lg:mx-auto' : ''}`}>{railed ? '⇄' : 'Switch ↕'}</span>
             </button>
-
-            {/* Expandable Categories Navigation */}
-            <div className="space-y-3">
-              {CATEGORIES.map((cat) => {
-                const isOpen = openCats[cat.name] ?? false;
+            <input
+              aria-label="Search pages" value={navQ} onChange={(e) => setNavQ(e.target.value)} placeholder="Search pages"
+              className={`mb-3 w-full rounded-xl border border-white/[0.08] bg-[#090d17] px-3 py-2 text-xs text-white outline-none focus:border-violet-400 ${railed ? 'lg:hidden' : ''}`}
+            />
+            <div className="space-y-2">
+              {navQ.trim() ? (() => {
+                const q = navQ.trim().toLowerCase(), hits = CATEGORIES.flatMap((c) => c.items.map((i) => ({ ...i, cat: c.name }))).filter((i) => i.label.toLowerCase().includes(q) || i.cat.toLowerCase().includes(q));
+                return hits.length ? hits.map((i) => (
+                  <button key={i.id + i.cat} onClick={() => { setTab(i.id as NavTab); setNavQ(''); setSidebarOpen(false); }} className="flex w-full flex-col rounded-lg px-3 py-2 text-left text-xs text-slate-200 hover:bg-white/[0.06]"><span>{i.label}</span><span className="text-[10px] text-slate-500">{i.cat}</span></button>
+                )) : <div className="px-2 text-xs text-slate-500">No page matches.</div>;
+              })() : CATEGORIES.map((cat) => {
+                const holds = cat.items.some((i) => i.id === tab), isOpen = !railed && (openCats[cat.name] ?? holds);
                 return (
-                  <div key={cat.name} className="rounded-xl border border-white/[0.06] bg-[#121220]/40 overflow-hidden">
+                  <div key={cat.name} className={railed ? '' : 'overflow-hidden rounded-xl border border-white/[0.06] bg-[#121220]/40'}>
                     <button
-                      onClick={() => setOpenCats((prev) => ({ ...prev, [cat.name]: !isOpen }))}
-                      className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider text-slate-300 hover:text-white transition-colors"
+                      onClick={() => { if (railed) { setRailed(false); setOpenCats((p) => ({ ...p, [cat.name]: true })); } else setOpenCats((p) => ({ ...p, [cat.name]: !isOpen })); }}
+                      aria-expanded={isOpen} title={cat.name}
+                      className={`flex w-full items-center justify-between px-3.5 py-2.5 text-xs font-semibold uppercase tracking-wider transition-colors hover:text-white ${holds ? 'text-white' : 'text-slate-400'} ${railed ? 'lg:justify-center lg:rounded-xl lg:px-0 lg:hover:bg-white/[0.06]' : ''}`}
                     >
-                      <div className="flex items-center gap-2">
-                        <EIcon n={cat.icon as any} size={14} />
-                        <span>{cat.name}</span>
-                      </div>
-                      <span className="text-slate-500 font-mono">{isOpen ? '▲' : '▼'}</span>
+                      <div className="flex items-center gap-2"><EIcon n={cat.icon as any} size={railed ? 18 : 14} /><span className={railed ? 'lg:hidden' : ''}>{cat.name}</span></div>
+                      <span aria-hidden className={`font-mono text-slate-500 ${railed ? 'lg:hidden' : ''}`}>{isOpen ? '▲' : '▼'}</span>
                     </button>
                     {isOpen && (
-                      <div className="px-2 pb-2 space-y-1 border-t border-white/[0.06] pt-1">
-                        {cat.items.map((item, idx) => {
+                      <div className="space-y-1 border-t border-white/[0.06] px-2 pb-2 pt-1">
+                        {cat.items.map((item) => {
                           const active = tab === item.id;
                           return (
                             <button
-                              key={`${item.id}-${idx}`}
+                              key={item.id}
+                              aria-current={active ? 'page' : undefined}
                               onClick={() => { setTab(item.id as NavTab); setSidebarOpen(false); }}
-                              className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium transition-colors text-left ${
-                                active ? 'bg-[#8B5CF6] text-white shadow-md shadow-violet-600/20 font-semibold' : 'text-[#9292A8] hover:bg-white/[0.06] hover:text-white'
-                              }`}
+                              className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${active ? 'bg-[#8B5CF6] font-semibold text-white shadow-md shadow-violet-600/20' : 'text-[#9292A8] hover:bg-white/[0.06] hover:text-white'}`}
                             >
-                              <span className="w-1.5 h-1.5 rounded-full bg-[#A78BFA]/50" />
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]/50" />
                               <span className="truncate">{item.label}</span>
                             </button>
                           );
