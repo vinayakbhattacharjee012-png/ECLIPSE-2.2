@@ -6,6 +6,10 @@ import { funnel, needsVerify, type Prog } from '../modules/onboarding/index.ts';
 import { DEFAULT_MIN, type SusCfg, type SusRec } from '../modules/suspicious/index.ts';
 import type { Case } from '../modules/util.ts';
 import { PermissionFlagsBits } from 'discord.js';
+import { GUARDS, cfgOf as secCfg, saveSec } from '../modules/security/engine.ts';
+import { raidCfg } from '../modules/security/raid.ts';
+import { cfgOf as amCfg } from '../modules/automod.ts';
+import { canOperate as doomOperator, stateOf as doomState } from '../modules/doomsday/index.ts';
 import { audit } from '../core/audit.ts';
 import { addEvidence, addNote, assign, extraOf, setStatus, STATUSES } from '../modules/casework/index.ts';
 
@@ -139,4 +143,53 @@ export function caseAction(d: D, g: G, actor: string, n: number, kind: string, b
   else e = 'Unknown action.';
   if (!e) audit(d.store, d.client, { guildId: g.id, userId: actor, feature: `casework.${kind}`, phase: 'ok', detail: `#${n} (dashboard)` });
   return e ? { ok: false, error: e } : { ok: true };
+}
+
+const NEED: [string, bigint][] = [['View Audit Log', PermissionFlagsBits.ViewAuditLog], ['Manage Roles', PermissionFlagsBits.ManageRoles], ['Manage Channels', PermissionFlagsBits.ManageChannels], ['Ban Members', PermissionFlagsBits.BanMembers], ['Kick Members', PermissionFlagsBits.KickMembers], ['Moderate Members', PermissionFlagsBits.ModerateMembers], ['Manage Webhooks', PermissionFlagsBits.ManageWebhooks], ['Manage Server', PermissionFlagsBits.ManageGuild]];
+/** Security overview for the dashboard. The score is a transparent checklist of what is switched on, not a guess about attackers. */
+export function securityOverview(d: D, g: G, now = Date.now()) {
+  const sec = secCfg(d.store, g.id), raid = raidCfg(d.store, g.id), am = amCfg(d.store, g.id), me = (g as any).members?.me?.permissions;
+  const perms = NEED.map(([name, bit]) => ({ name, has: !!me?.has?.(bit) })), rulesOn = Object.values(am.rules).filter((r: any) => r.on).length;
+  const parts = [['Anti-Nuke armed', sec.on, 30], ['Anti-Raid armed', raid.on, 15], ['3+ AutoMod rules on', rulesOn >= 3, 15], ['Instant recovery on', !!sec.recovery, 10], ['Auto-lock on attack', !!sec.autoLock, 10], ['Bot has every permission it needs', perms.every((p) => p.has), 10], ['Trusted list is set', sec.trusted.length > 0, 10]] as [string, boolean, number][];
+  const inc = sec.incidents, by = (ms: number) => inc.filter((x) => now - x.ts < ms), actors: Record<string, number> = {}, guards: Record<string, number> = {};
+  for (const x of by(30 * DAY)) { actors[x.by] = (actors[x.by] ?? 0) + 1; guards[x.guard] = (guards[x.guard] ?? 0) + 1; }
+  return {
+    score: Math.round((parts.filter((p) => p[1]).reduce((a, p) => a + p[2], 0) / parts.reduce((a, p) => a + p[2], 0)) * 100),
+    parts: parts.map(([label, ok, w]) => ({ label, ok, weight: w })), perms,
+    config: { on: sec.on, punish: sec.punish, beast: !!sec.beast, recovery: !!sec.recovery, autoLock: !!sec.autoLock, trusted: sec.trusted.length, approvedBots: sec.approvedBots.length, raid: raid.on, automodRules: rulesOn },
+    doomsday: doomState(d.store, g.id).level,
+    guards: Object.entries(GUARDS).map(([k, gd]) => ({ key: k, label: gd.label, severity: gd.severity, limit: sec.limits[k]?.limit ?? gd.limit, windowSec: sec.limits[k]?.windowSec ?? gd.windowSec, immediate: !!gd.immediate, hits30d: guards[k] ?? 0 })),
+    incidents: { d7: by(7 * DAY).length, d30: by(30 * DAY).length, total: inc.length,
+      repeat: Object.entries(actors).filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ id, name: nameOf(g, id) ?? id, n })),
+      recent: [...inc].reverse().slice(0, 10).map((x) => ({ ts: x.ts, guard: GUARDS[x.guard]?.label ?? x.guard, by: nameOf(g, x.by) ?? x.by, note: x.note })) },
+  };
+}
+
+type Inc = { ts: number; guard: string; by: string; note: string; fp?: { by: string; ts: number; note: string }; evidence?: { ts: number; by: string; url: string; desc: string }[] };
+const incId = (x: Inc) => `${x.ts}:${x.by}:${x.guard}`;
+/** Full incident history (the bot keeps the last 100), with names resolved. */
+export function incidentList(d: D, g: G, m: any) {
+  const sec = secCfg(d.store, g.id), rows = (sec.incidents as Inc[]).slice().reverse();
+  return {
+    canOperate: doomOperator(d.store, g as any, m), guards: Object.entries(GUARDS).map(([k, v]) => ({ key: k, label: v.label })),
+    items: rows.map((x) => ({ id: incId(x), ts: x.ts, guard: x.guard, label: GUARDS[x.guard]?.label ?? x.guard, by: x.by, name: nameOf(g, x.by), note: x.note, fp: x.fp ? { ...x.fp, name: nameOf(g, x.fp.by) } : null, evidence: (x.evidence ?? []).map((e) => ({ ...e, name: nameOf(g, e.by) })) })),
+  };
+}
+/** Mark/unmark a false positive or attach https evidence. Same operators as Doomsday; every change is audited. */
+export function incidentAction(d: D, g: G, m: any, id: string, kind: string, b: any) {
+  if (!doomOperator(d.store, g as any, m)) return { ok: false, error: 'Only the owner or a trusted operator can review incidents.' };
+  const sec = secCfg(d.store, g.id), x = (sec.incidents as Inc[]).find((i) => incId(i) === id); if (!x) return { ok: false, error: 'That incident is no longer recorded.' };
+  if (kind === 'fp') {
+    const note = String(b.note ?? '').trim().slice(0, 200);
+    if (b.clear) delete x.fp; else x.fp = { by: m.id, ts: Date.now(), note };
+  } else if (kind === 'evidence') {
+    const url = String(b.url ?? '').trim(), desc = String(b.description ?? '').trim();
+    if (!/^https:\/\/[^\s<>]{4,480}$/.test(url)) return { ok: false, error: 'Evidence must be an https:// link.' };
+    if (desc.length > 200) return { ok: false, error: 'The description is at most 200 characters.' };
+    x.evidence = x.evidence ?? []; if (x.evidence.length >= 10) return { ok: false, error: 'An incident can hold 10 evidence links.' };
+    x.evidence.push({ ts: Date.now(), by: m.id, url, desc });
+  } else return { ok: false, error: 'Unknown action.' };
+  saveSec(d.store, g.id, sec as any);
+  audit(d.store, d.client, { guildId: g.id, userId: m.id, feature: `incident.${kind}`, phase: 'ok', detail: `${x.guard} ${id} (dashboard)`.slice(0, 180) });
+  return { ok: true };
 }

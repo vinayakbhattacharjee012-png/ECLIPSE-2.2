@@ -13,7 +13,7 @@ import { setGcfg, eph } from '../util.ts';
 import { GUARDS, cfgOf as secCfg, saveSec, type SecCfg } from '../security/engine.ts';
 import { raidCfg, saveRaid, type RaidCfg } from '../security/raid.ts';
 import { lockdown, recover } from '../security/lockdown.ts';
-import { AUTOMOD_RULES, DUP_MS, LEVELS, THRESHOLD, decide, desiredFor, levelName, levelOf, planApply, planRestore, recordSignal, score, type Applied, type Flat, type Level, type Signal, type SignalEvent } from './engine.ts';
+import { AUTOMOD_RULES, badThresholds, DUP_MS, LEVELS, THRESHOLD, decide, desiredFor, levelName, levelOf, planApply, planRestore, recordSignal, score, type Applied, type Flat, type Level, type Signal, type SignalEvent } from './engine.ts';
 
 interface LogRec { ts: number; kind: string; detail: string; by?: string }
 interface Pending { nonce: string; kind: 'activate' | 'deactivate'; level: Level; reason: string; by: string; exp: number }
@@ -25,6 +25,8 @@ export interface DState {
 export const fresh = (): DState => ({ level: 0, source: 'auto', since: 0, reason: '', by: '', base: null, applied: {}, locked: false, events: [], quietSince: null, log: [] });
 export const stateOf = (s: Deps['store'], gid: string): DState => ({ ...fresh(), ...(s.get<DState>('doomsday', gid) ?? {}) });
 const save = (s: Deps['store'], gid: string, st: DState) => s.set('doomsday', gid, st);
+/** Per-server thresholds; falls back to the defaults when unset or invalid. */
+export const thresholdsOf = (s: Deps['store'], gid: string): { alert: number; defcon: number; doomsday: number } => { const t = { ...THRESHOLD, ...(s.get<any>('cfg:doomsday', gid) ?? {}) }; return badThresholds(t) ? { ...THRESHOLD } : t; };
 const LOG_MAX = 200, CONFIRM_MS = 60_000;
 
 // ── settings as flat paths ───────────────────────────────────────────────────
@@ -116,8 +118,9 @@ export async function signal(d: Pick<Deps, 'client' | 'store'>, g: Guild, sig: S
   st.events = rec.events;
   if (!rec.added) { save(d.store, g.id, st); return { added: false as const, total: 0 }; }
   const s = score(st.events, now);
-  if (s.total >= THRESHOLD.alert) st.quietSince = null; else if (st.quietSince === null) st.quietSince = now;
-  const dec = decide(st.level as Level, st.source, s.total, st.quietSince, now);
+  const th = thresholdsOf(d.store, g.id);
+  if (s.total >= th.alert) st.quietSince = null; else if (st.quietSince === null) st.quietSince = now;
+  const dec = decide(st.level as Level, st.source, s.total, st.quietSince, now, th);
   save(d.store, g.id, st);
   if (dec.action === 'raise' || dec.action === 'lower') await transition(d, g, dec.target, 'auto', dec.reason, 'auto');
   else if (dec.action === 'recommend') {
@@ -179,7 +182,7 @@ export function doomsdayView(store: Deps['store'], g: Guild, now = Date.now()) {
   const rulesOn = Object.values(am.rules).filter((r) => r.on).length;
   const body = [
     `**Level**\n${ladder}`,
-    `**Threat** · \`${bar(s.total, 100, 10, `${s.total}/100`)}\`\n-# ${signals}\n-# ALERT ${THRESHOLD.alert} · DEFCON ${THRESHOLD.defcon} · DOOMSDAY ${THRESHOLD.doomsday}`,
+    `**Threat** · \`${bar(s.total, 100, 10, `${s.total}/100`)}\`\n-# ${signals}\n-# ALERT ${thresholdsOf(store, g.id).alert} · DEFCON ${thresholdsOf(store, g.id).defcon} · DOOMSDAY ${thresholdsOf(store, g.id).doomsday}`,
     rows([['Engine', lvl === 0 ? 'watching' : 'active'], ['Set by', st.since ? (st.source === 'auto' ? 'automatic rules' : `<@${st.by}>`) : '—'], ['Since', st.since ? `<t:${Math.floor(st.since / 1000)}:R>` : '—'],
       ['Last escalation', lastEsc ? `${lastEsc.detail.slice(0, 110)} · <t:${Math.floor(lastEsc.ts / 1000)}:R>` : '—']]),
     `**Protection modules**\n${rows([['Anti-Nuke', sec.on ? 'on' : 'off'], ['Anti-Raid', raid.on ? `on · ${raid.joins} joins / ${raid.windowSec}s` : 'off'], ['AutoMod rules', `${rulesOn}/${Object.keys(am.rules).length} on`],
@@ -246,6 +249,77 @@ export async function askLevel(d: Pick<Deps, 'client' | 'store'>, g: Guild, m: G
   return confirmCard(p, `${lvl > cur ? 'Activate' : 'Lower to'} ${levelName(lvl)}?`, [`**Level** · ${levelName(cur)} → ${levelName(lvl)}`, `**Reason** · ${p.reason}`, what]);
 }
 
+// ── web control center ──────────────────────────────────────────────────────
+// The dashboard uses the same state, permission check, confirmation window and transition() as /doomsday. Nothing here is a second implementation of the rules.
+const word = (v: unknown) => (typeof v === 'boolean' ? (v ? 'on' : 'off') : String(v));
+export function webView(store: Deps['store'], g: Guild, m: GuildMember, now = Date.now()) {
+  const st = stateOf(store, g.id), sc = score(st.events, now), keys = Object.keys(st.applied), cur = currentFlat(store, g.id);
+  const plan = keys.length ? planRestore(cur, st.applied) : null;
+  return {
+    level: st.level, levelName: levelName(st.level as Level), levels: [...LEVELS], source: st.source, since: st.since || null, reason: st.reason, by: st.by, locked: st.locked,
+    canOperate: canOperate(store, g, m), thresholds: thresholdsOf(store, g.id), defaults: THRESHOLD, autoMax: levelName(2),
+    score: { total: sc.total, parts: sc.parts.map((p) => ({ label: SIG_LABEL(p.signal), count: p.count, points: p.points })) },
+    protections: { antinuke: !!secCfg(store, g.id).on, antiraid: !!raidCfg(store, g.id).on, automodRules: Object.values(amCfg(store, g.id).rules).filter((r: any) => r.on).length },
+    restrictions: keys.map((k) => ({ label: labelOf(k), before: word(st.applied[k].before), after: word(st.applied[k].after) })),
+    recovery: plan ? { restore: plan.restore.map((k) => ({ label: labelOf(k), to: word(st.applied[k].before) })), kept: plan.kept.map(labelOf), unlock: st.locked } : st.locked ? { restore: [], kept: [], unlock: true } : null,
+    timeline: st.log.slice(-60).reverse().map((r) => ({ ts: r.ts, kind: r.kind, detail: r.detail, by: r.by && r.by !== 'auto' ? r.by : null })),
+    pendingUntil: st.pending && st.pending.by === m.id && st.pending.exp > now ? st.pending.exp : null,
+  };
+}
+
+/** Step 1: returns exactly what will change plus a one-time nonce. ALERT from NORMAL changes no settings, so it applies at once like the slash command. */
+export async function webStart(d: Pick<Deps, 'client' | 'store'>, g: Guild, m: GuildMember, lvl: number, reason: string) {
+  if (![0, 1, 2, 3].includes(lvl)) return { ok: false as const, error: 'Unknown level.' };
+  if (!canOperate(d.store, g, m)) { denied(d, g, m.id, `web change to ${levelName(lvl as Level)}`); return { ok: false as const, error: 'Only the owner or a trusted operator can change DOOMSDAY MODE.' }; }
+  const st = stateOf(d.store, g.id), cur = st.level as Level, to = lvl as Level, why = reason.trim().slice(0, 200) || 'Set from the dashboard';
+  if (to === 0 && cur === 0 && !Object.keys(st.applied).length && !st.locked) return { ok: false as const, error: 'Already normal. Nothing to recover.' };
+  if (to === cur && st.source === 'manual') return { ok: false as const, error: `Already at ${levelName(to)}.` };
+  if (to === 1 && cur === 0) { const r = await transition(d, g, 1, 'manual', why, m.id); return r.ok ? { ok: true as const, done: true as const } : { ok: false as const, error: r.error ?? 'Failed.' }; }
+  const current = currentFlat(d.store, g.id);
+  let changes: { label: string; from: string; to: string }[], kept: string[] = [];
+  if (to === 0) { const pl = planRestore(current, st.applied); changes = pl.restore.map((k) => ({ label: labelOf(k), from: word(current[k]), to: word(st.applied[k].before) })); kept = pl.kept.map(labelOf); }
+  else { const pl = planApply(current, desiredFor(to, st.base ?? current), st.applied); changes = Object.keys(pl.set).map((k) => ({ label: labelOf(k), from: word(current[k]), to: word(pl.set[k]) })); kept = pl.kept.map(labelOf); }
+  const p: Pending = { nonce: randomUUID().slice(0, 8), kind: to === 0 ? 'deactivate' : 'activate', level: to, reason: why, by: m.id, exp: Date.now() + CONFIRM_MS };
+  st.pending = p; save(d.store, g.id, st);
+  return { ok: true as const, done: false as const, nonce: p.nonce, expires: p.exp, from: levelName(cur), to: levelName(to), typed: to === 3, locksChannels: to === 3 && !st.locked, unlocksChannels: to < 3 && st.locked, changes, kept };
+}
+
+/** Step 2: applies the pending change. Re-checks permission, operator identity, expiry and (for DOOMSDAY) the typed word. */
+export async function webConfirm(d: Pick<Deps, 'client' | 'store'>, g: Guild, m: GuildMember, nonce: string, typed: string) {
+  if (!canOperate(d.store, g, m)) { denied(d, g, m.id, 'web confirm'); return { ok: false as const, error: 'Only the owner or a trusted operator can change DOOMSDAY MODE.' }; }
+  const st = stateOf(d.store, g.id), p = st.pending;
+  if (!p || p.nonce !== nonce) return { ok: false as const, error: 'This confirmation is no longer valid. Start again.' };
+  if (Date.now() > p.exp) { st.pending = undefined; save(d.store, g.id, st); return { ok: false as const, error: 'This confirmation expired. Start again.' }; }
+  if (p.by !== m.id) return { ok: false as const, error: 'Only the operator who asked can confirm this.' };
+  if (p.level === 3 && typed.trim().toUpperCase() !== 'DOOMSDAY') return { ok: false as const, error: 'Type DOOMSDAY exactly to confirm.' };
+  st.pending = undefined; save(d.store, g.id, st);
+  const r = p.kind === 'deactivate' ? await transition(d, g, 0, 'manual', 'Recovered by an operator (dashboard)', m.id) : await transition(d, g, p.level, 'manual', p.reason, m.id);
+  return { ok: r.ok, error: r.error, changed: r.changed.length, kept: r.kept.length };
+}
+
+/** Saves this server's thresholds. Owner or trusted operator only, validated, recorded in the Doomsday timeline and audit log. */
+export function webSaveThresholds(d: Pick<Deps, 'client' | 'store'>, g: Guild, m: GuildMember, body: any) {
+  if (!canOperate(d.store, g, m)) { denied(d, g, m.id, 'web thresholds'); return { ok: false as const, error: 'Only the owner or a trusted operator can change thresholds.' }; }
+  const t = { alert: Number(body?.alert), defcon: Number(body?.defcon), doomsday: Number(body?.doomsday) }, bad = badThresholds(t);
+  if (bad) return { ok: false as const, error: bad };
+  d.store.set('cfg:doomsday', g.id, t);
+  const st = stateOf(d.store, g.id); st.log.push({ ts: Date.now(), kind: 'config', detail: `thresholds ALERT ${t.alert} · DEFCON ${t.defcon} · DOOMSDAY ${t.doomsday}`, by: m.id }); if (st.log.length > LOG_MAX) st.log.splice(0, st.log.length - LOG_MAX); save(d.store, g.id, st);
+  audit(d.store, d.client as any, { guildId: g.id, userId: m.id, feature: 'doomsday.thresholds', phase: 'ok', detail: `${t.alert}/${t.defcon}/${t.doomsday} (dashboard)` });
+  return { ok: true as const };
+}
+
+/** Plain-text report of the current state and the whole recorded timeline. Contains no tokens or credentials. */
+export function webReport(store: Deps['store'], g: Guild, m: GuildMember, now = Date.now()) {
+  if (!canOperate(store, g, m)) return { ok: false as const, error: 'Only the owner or a trusted operator can export the report.' };
+  const v = webView(store, g, m, now), th = thresholdsOf(store, g.id), st = stateOf(store, g.id);
+  const L = [`DOOMSDAY RECOVERY REPORT`, `Server: ${g.name} (${g.id})`, `Generated: ${new Date(now).toISOString()}`, '',
+    `Level: ${v.levelName}${v.since ? ` since ${new Date(v.since).toISOString()}` : ''} (${v.source}${v.by && v.source === 'manual' ? `, by ${v.by}` : ''})`, `Channels locked by Doomsday: ${v.locked ? 'yes' : 'no'}`,
+    `Thresholds: ALERT ${th.alert} · DEFCON ${th.defcon} · DOOMSDAY ${th.doomsday}`, '', `ACTIVE RESTRICTIONS (${v.restrictions.length})`, ...v.restrictions.map((r) => `- ${r.label}: ${r.before} -> ${r.after}`), '',
+    'RECOVERY PLAN', ...(v.recovery ? [`Would restore ${v.recovery.restore.length} setting(s)${v.recovery.unlock ? ' and unlock channels' : ''}`, ...v.recovery.restore.map((r) => `- ${r.label} -> ${r.to}`), ...(v.recovery.kept.length ? [`Kept (changed by an admin since): ${v.recovery.kept.join(', ')}`] : [])] : ['Nothing to recover.']), '',
+    `TIMELINE (${st.log.length} recorded)`, ...st.log.map((r) => `${new Date(r.ts).toISOString()}  ${r.kind}  ${r.detail}${r.by && r.by !== 'auto' ? `  [${r.by}]` : ''}`)];
+  return { ok: true as const, filename: `doomsday-report-${g.id}.txt`, text: L.join('\n') };
+}
+
 export const H: Record<string, Handler> = {
   async 'doomsday.status'(c) { return statusCard(stateOf(c.store, c.guild.id)); },
   async 'doomsday.activate'(c) {
@@ -261,9 +335,10 @@ export const H: Record<string, Handler> = {
     const st = stateOf(c.store, c.guild.id), lines = st.log.slice(-15).reverse().map((r) => `> <t:${Math.floor(r.ts / 1000)}:f> **${r.kind}** · ${r.detail}${r.by && r.by !== 'auto' ? ` · <@${r.by}>` : ''}`);
     return panel({ title: `${EM.information.logs} DOOMSDAY history`, badge: `${st.log.length} event(s) recorded`, accent: COLOR.brand, body: [lines.join('\n') || '> No events yet.'], ephemeral: true, footer: `${EM.system.eclipse} Powered by ECLIPSE` });
   },
-  async 'doomsday.settings'() {
+  async 'doomsday.settings'(c) {
+    const THRESHOLD = thresholdsOf(c.store, c.guild.id);
     return panel({ title: `${EM.information.settings} DOOMSDAY settings`, accent: COLOR.brand, ephemeral: true, dividers: true,
-      body: [`**Thresholds** · ALERT ${THRESHOLD.alert} · DEFCON ${THRESHOLD.defcon} · DOOMSDAY ${THRESHOLD.doomsday}`, '**Automatic limit** · DEFCON. DOOMSDAY always needs an operator.', '**Signals** · a single event never escalates; bursts do. Duplicates within 10 seconds count once.', '**Quiet period** · 5 minutes before an automatic level steps down.', '**Operators** · the owner, plus users and roles in the Anti-Nuke trusted list.', '-# Thresholds are fixed in code for now.'],
+      body: [`**Thresholds** · ALERT ${THRESHOLD.alert} · DEFCON ${THRESHOLD.defcon} · DOOMSDAY ${THRESHOLD.doomsday}`, '**Automatic limit** · DEFCON. DOOMSDAY always needs an operator.', '**Signals** · a single event never escalates; bursts do. Duplicates within 10 seconds count once.', '**Quiet period** · 5 minutes before an automatic level steps down.', '**Operators** · the owner, plus users and roles in the Anti-Nuke trusted list.', '-# Change thresholds in the dashboard: Protection → Doomsday Control Center.'],
       footer: `${EM.system.eclipse} Powered by ECLIPSE` });
   },
 };

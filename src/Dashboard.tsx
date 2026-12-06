@@ -1,3 +1,5 @@
+import { SecurityOverview } from './components/SecurityOverview';
+import { DoomsdayPanel } from './components/DoomsdayPanel';
 import { Palette } from './components/Palette';
 import { ToastHost, toast } from './components/Toast';
 import { useEffect, useState } from 'react';
@@ -80,7 +82,9 @@ type NavTab =
   | 'honeypot'
   | 'leveling'
   | 'jail'
-  | 'quarantine';
+  | 'quarantine'
+  | 'doomsday'
+  | 'secoverview';
 
 const CATEGORIES = [
   { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
@@ -89,7 +93,7 @@ const CATEGORIES = [
   { name: 'Tickets & Support', icon: 'archive', items: [{ label: 'Manage Tickets', id: 'tickets-manager' }, { label: 'Ticket Panel Builder', id: 'tickets-builder' }] },
   { name: 'Staff', icon: 'lock', items: [{ label: 'Recruitment', id: 'recruitment' }, { label: 'Anti-Nuke & Command Access', id: 'shield' }] },
   { name: 'Events & Engagement', icon: 'gift', items: [{ label: 'Events', id: 'events' }, { label: 'Polls', id: 'polls' }, { label: 'Giveaways', id: 'giveaways' }] },
-  { name: 'Protection', icon: 'shield', items: [{ label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }] },
+  { name: 'Protection', icon: 'shield', items: [{ label: 'Security Overview', id: 'secoverview' }, { label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }, { label: 'Doomsday Control Center', id: 'doomsday' }] },
   { name: 'Server Tools', icon: 'settings', items: [{ label: 'Server Settings & Prefix', id: 'overview' }] },
 ];
 
@@ -534,6 +538,8 @@ export function Dashboard() {
           {tab === 'logs' && <Logs gid={sel} api={api} onError={setErr} />}
           {tab === 'shield' && <Shield gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'giveaways' && <GiveawaysPolished gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+          {tab === 'secoverview' && <SecurityOverview gid={sel} api={api} onError={setErr} go={(t) => setTab(t as NavTab)} />}
+          {tab === 'doomsday' && <DoomsdayPanel gid={sel} api={api} onError={setErr} />}
           {tab === 'control' && <ControlCenter gid={sel} api={api} onError={setErr} go={(t) => setTab(t as NavTab)} />}
           {tab === 'aimod' && <AiModCenter gid={sel} api={api} onError={setErr} />}
           {tab === 'suspicious' && <SuspiciousPanel gid={sel} api={api} onError={setErr} />}

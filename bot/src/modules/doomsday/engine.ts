@@ -43,8 +43,15 @@ export function score(events: SignalEvent[], now: number): ScoreBreakdown {
 }
 
 /** The level a score asks for, before the automatic cap and the manual-level rules are applied. */
-export function levelFor(total: number): Level {
-  return total >= THRESHOLD.doomsday ? 3 : total >= THRESHOLD.defcon ? 2 : total >= THRESHOLD.alert ? 1 : 0;
+export interface Thresholds { alert: number; defcon: number; doomsday: number }
+/** A server's own thresholds must rise strictly and stay inside 10..100. Returns an error text or null. */
+export function badThresholds(t: Thresholds): string | null {
+  const v = [t.alert, t.defcon, t.doomsday];
+  if (!v.every((n) => Number.isInteger(n) && n >= 10 && n <= 100)) return 'Thresholds are whole numbers from 10 to 100.';
+  return t.alert < t.defcon && t.defcon < t.doomsday ? null : 'ALERT must be lower than DEFCON, and DEFCON lower than DOOMSDAY.';
+}
+export function levelFor(total: number, th: Thresholds = THRESHOLD): Level {
+  return total >= th.doomsday ? 3 : total >= th.defcon ? 2 : total >= th.alert ? 1 : 0;
 }
 
 export interface EscalationDecision { target: Level; action: 'none' | 'raise' | 'lower' | 'recommend' | 'hold'; reason: string }
@@ -54,15 +61,15 @@ export interface EscalationDecision { target: Level; action: 'none' | 'raise' | 
  * - Lowers one step after QUIET_MS without high scores, and only if the current level was set automatically.
  * - Never lowers a level an operator set by hand.
  */
-export function decide(current: Level, source: 'auto' | 'manual', total: number, quietSince: number | null, now: number): EscalationDecision {
-  const want = levelFor(total);
+export function decide(current: Level, source: 'auto' | 'manual', total: number, quietSince: number | null, now: number, th: Thresholds = THRESHOLD): EscalationDecision {
+  const want = levelFor(total, th);
   if (want > current) {
     if (want > AUTO_MAX && current >= AUTO_MAX) return { target: current, action: 'recommend', reason: `score ${total} asks for ${levelName(want)}; an operator must confirm` };
     const target = (want > AUTO_MAX ? AUTO_MAX : want) as Level;
     return target > current ? { target, action: 'raise', reason: `score ${total}` } : { target: current, action: 'hold', reason: '' };
   }
   if (want === current && current === 3) return { target: current, action: 'hold', reason: '' };
-  if (current > 0 && source === 'auto' && total < THRESHOLD.alert && quietSince !== null && now - quietSince >= QUIET_MS) {
+  if (current > 0 && source === 'auto' && total < th.alert && quietSince !== null && now - quietSince >= QUIET_MS) {
     return { target: (current - 1) as Level, action: 'lower', reason: `quiet for ${Math.round(QUIET_MS / 60_000)} minutes` };
   }
   return { target: current, action: 'hold', reason: '' };
