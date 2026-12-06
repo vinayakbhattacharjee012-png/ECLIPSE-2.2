@@ -1,4 +1,5 @@
 import { doneCard, eclipseEmbed, problemCard } from '../ui/theme.ts';
+import { reportError } from './sentinel.ts';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type Client, type Guild, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
 import { catalog } from '../registry/defs.ts';
 import { Catalog, type Base, type Entry } from '../registry/catalog.ts';
@@ -115,6 +116,7 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
     recordCommandExecution(key, latency, false, e?.message);
     await selfHealCheck(deps, key, e);
     console.error(`[${key}]`, e);
+  void reportError(deps, e, entry.module);
     const rawMsg = String(e?.message ?? e ?? 'Unknown error');
     audit(deps.store, deps.client, { guildId: gid, userId: uid, feature: entry.name, phase: 'fail', detail: rawMsg, channelId, actorTag, targetId, source, metadata: safeMeta });
     if (e?.code === 50001 || /missing access/i.test(rawMsg)) {

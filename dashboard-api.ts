@@ -6,6 +6,7 @@ import { eclipseRuntime } from './bot/src/runtime.ts';
 import { applyPatch, canManage, readSettings } from './bot/src/web/dashboard.ts';
 import * as mod from './bot/src/web/modules.ts';
 import * as insights from './bot/src/web/insights.ts';
+import * as ctl from './bot/src/web/control.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -124,6 +125,24 @@ export function registerDashboard(app: Express) {
   route('put', '/shield', ({ d, g, m }, req) => mod.saveShield(d, g, m, req.body));
   route('post', '/shield/whitelist', ({ d, g, m }, req) => mod.whitelistEdit(d, g, m, req.body));
   route('post', '/shield/sync', ({ d, g, m }) => mod.syncShield(d, g, m));
+  // Read-only community view: events, polls and recruitment summaries (application answers are never sent to the browser).
+  route('get', '/community', ({ d, g }) => {
+    const rows = (c: string) => d.store.entries(c, `${g.id}:`).map(([, v]: any) => v);
+    return {
+      events: rows('event').map((e: any) => ({ n: e.n, title: e.title, start: e.start, cap: e.cap, going: e.going.length, wait: e.wait.length, here: e.here.length, status: e.status })).sort((a: any, b: any) => a.start - b.start),
+      polls: rows('poll').map((p: any) => ({ id: p.id, q: p.q, mode: p.mode, status: p.status, end: p.end, votes: Object.keys(d.store.get('pollv', `${g.id}:${p.id}`) ?? {}).length })).sort((a: any, b: any) => b.id - a.id),
+      apps: rows('app').map((a: any) => ({ id: a.id, pos: a.pos, status: a.status, ts: a.ts })).sort((a: any, b: any) => b.ts - a.ts),
+    };
+  });
+  route('get', '/control', ({ d, g }) => ctl.control(d, g));
+  route('get', '/aimod', ({ d, g }) => ctl.aimodView(d, g));
+  route('put', '/aimod', ({ d, g }, req) => ctl.saveAimod(d, g, req.body ?? {}));
+  route('get', '/suspicious', ({ d, g }) => ctl.susList(d, g));
+  route('put', '/suspicious', ({ d, g }, req) => ctl.saveSus(d, g, req.body ?? {}));
+  route('post', '/suspicious/:uid/dismiss', ({ d, g }, req) => ctl.dismissSus(d, g, String(req.params.uid)));
+  route('get', '/reports', ({ d, g }, req) => ctl.reports(d, g, String(req.query.period ?? 'weekly')));
+  route('get', '/engage', ({ d, g }) => ctl.engage(d, g));
+  route('get', '/onboarding', ({ d, g }) => ctl.onboardingView(d, g));
   route('get', '/analytics', ({ d, g }, req) => insights.analytics(d, g, Number(req.query.days)));
   route('get', '/logs', ({ g }, req) => insights.searchLogs(g, req.query as any));
   route('get', '/giveaways/history', ({ d, g }) => insights.giveawayHistory(d, g));

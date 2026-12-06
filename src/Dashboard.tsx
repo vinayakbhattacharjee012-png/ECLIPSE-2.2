@@ -4,6 +4,8 @@ import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type M
 import { EIcon } from './components/EIcon';
 import GiveawaysPolished from './components/GiveawaysPolished';
 import InvitesPanel from './components/InvitesPanel';
+import CommunityPanel from './components/CommunityPanel';
+import { AiModCenter, ControlCenter, InsightsPanel, SuspiciousPanel } from './components/AdminPanels';
 import MessageTrackerPanel from './components/MessageTrackerPanel';
 import HoneypotPanel from './components/HoneypotPanel';
 import { TicketBuilderPanel } from './components/TicketBuilderPanel';
@@ -59,6 +61,15 @@ type NavTab =
   | 'verification'
   | 'giveaways'
   | 'invites'
+  | 'control'
+  | 'aimod'
+  | 'suspicious'
+  | 'reports'
+  | 'engage'
+  | 'onboarding'
+  | 'events'
+  | 'polls'
+  | 'recruitment'
   | 'messagetracker'
   | 'tickets-builder'
   | 'tickets-manager'
@@ -68,21 +79,17 @@ type NavTab =
   | 'quarantine';
 
 const CATEGORIES = [
-  { name: 'Overview', icon: 'settings', items: [{ label: 'Dashboard Home', id: 'overview' }, { label: 'Server Statistics', id: 'overview' }, { label: 'Activity Overview', id: 'analytics' }] },
-  { name: 'Analytics', icon: 'logs', items: [{ label: 'Analytics Reports', id: 'analytics' }, { label: 'Audit Logs', id: 'logs' }] },
-  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Overview', id: 'moderation' }, { label: 'Ban & Kick Management', id: 'moderation' }, { label: 'Mod Logs', id: 'logs' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }] },
-  { name: 'Auto Moderation', icon: 'bot', items: [{ label: 'AutoMod Rules', id: 'moderation' }, { label: 'Anti-Spam & Links', id: 'moderation' }] },
-  { name: 'Security', icon: 'shield', items: [{ label: 'Anti-Nuke', id: 'shield' }, { label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }, { label: 'Verification Gate', id: 'verification' }] },
+  { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }] },
+  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
+  { name: 'AI Intelligence', icon: 'bot', items: [{ label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }] },
   { name: 'Tickets', icon: 'archive', items: [{ label: 'Ticket Panel Builder', id: 'tickets-builder' }, { label: 'Manage Tickets', id: 'tickets-manager' }] },
-  { name: 'Verification', icon: 'approved', items: [{ label: 'Verification Center', id: 'verification' }] },
-  { name: 'Welcome & Goodbye', icon: 'info', items: [{ label: 'Welcome Studio', id: 'overview' }] },
-  { name: 'Reaction Roles', icon: 'star', items: [{ label: 'Reaction Role Panels', id: 'leveling' }] },
-  { name: 'Logging', icon: 'logs', items: [{ label: 'Segregated Logs', id: 'logs' }] },
-  { name: 'Giveaways', icon: 'gift', items: [{ label: 'Giveaways Control Room', id: 'giveaways' }, { label: 'Invites Tracker', id: 'invites' }, { label: 'Message Activity', id: 'messagetracker' }] },
-  { name: 'Leveling', icon: 'bot', items: [{ label: 'XP & Leaderboards', id: 'leveling' }] },
-  { name: 'Boost Management', icon: 'star', items: [{ label: 'Server Boosts', id: 'overview' }] },
-  { name: 'Access Control', icon: 'lock', items: [{ label: 'Command Access & Roles', id: 'shield' }] },
-  { name: 'Bot Settings', icon: 'settings', items: [{ label: 'General Settings & Prefix', id: 'overview' }] },
+  { name: 'Reports', icon: 'logs', items: [{ label: 'Moderation Reports', id: 'reports' }] },
+  { name: 'Member Engagement', icon: 'star', items: [{ label: 'Quests & Achievements', id: 'engage' }, { label: 'Onboarding', id: 'onboarding' }, { label: 'XP & Leaderboards', id: 'leveling' }, { label: 'Giveaways', id: 'giveaways' }, { label: 'Invites Tracker', id: 'invites' }, { label: 'Message Activity', id: 'messagetracker' }] },
+  { name: 'Events', icon: 'gift', items: [{ label: 'Events', id: 'events' }, { label: 'Polls', id: 'polls' }] },
+  { name: 'Staff Management', icon: 'lock', items: [{ label: 'Recruitment', id: 'recruitment' }, { label: 'Anti-Nuke & Command Access', id: 'shield' }] },
+  { name: 'Analytics', icon: 'logs', items: [{ label: 'Server Analytics', id: 'analytics' }] },
+  { name: 'Automation', icon: 'shield', items: [{ label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }, { label: 'Verification Gate', id: 'verification' }] },
+  { name: 'System Settings', icon: 'settings', items: [{ label: 'Server Settings & Prefix', id: 'overview' }] },
 ];
 
 const ServerIcon = ({ g, size = 'w-9 h-9' }: { g: G; size?: string }) =>
@@ -125,12 +132,12 @@ export function Dashboard() {
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [prefix, setPrefix] = useState('');
-  const [tab, setTab] = useState<NavTab>('overview');
+  const [tab, setTab] = useState<NavTab>('control');
   const [meta, setMeta] = useState<Meta | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [openCats, setOpenCats] = useState<Record<string, boolean>>({ Overview: true, Moderation: true, Security: true, Community: true, Tickets: true, 'Auto Moderation': true, Verification: true, Giveaways: true, Leveling: true, 'Access Control': true, 'Bot Settings': true });
+  const [openCats, setOpenCats] = useState<Record<string, boolean>>({ Overview: true });
 
   const loginError = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('error');
 
@@ -508,6 +515,11 @@ export function Dashboard() {
           {tab === 'logs' && <Logs gid={sel} api={api} onError={setErr} />}
           {tab === 'shield' && <Shield gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'giveaways' && <GiveawaysPolished gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+          {tab === 'control' && <ControlCenter gid={sel} api={api} onError={setErr} go={(t) => setTab(t as NavTab)} />}
+          {tab === 'aimod' && <AiModCenter gid={sel} api={api} onError={setErr} />}
+          {tab === 'suspicious' && <SuspiciousPanel gid={sel} api={api} onError={setErr} />}
+          {(tab === 'reports' || tab === 'engage' || tab === 'onboarding') && <InsightsPanel gid={sel} api={api} onError={setErr} view={tab} />}
+          {(tab === 'events' || tab === 'polls' || tab === 'recruitment') && <CommunityPanel gid={sel} api={api} onError={setErr} view={tab} />}
           {tab === 'invites' && <InvitesPanel gid={sel} api={api} meta={meta} onError={setErr} />}
           {tab === 'messagetracker' && <MessageTrackerPanel gid={sel} api={api} meta={meta} onError={setErr} />}
           {tab === 'honeypot' && <HoneypotPanel gid={sel} api={api} meta={meta} onError={setErr} />}

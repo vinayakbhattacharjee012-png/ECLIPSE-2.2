@@ -3,6 +3,7 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilde
 import { audit } from '../../core/audit.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
+import { track } from '../engage/index.ts';
 import { eph } from '../util.ts';
 
 export interface SuggestCfg { channel: string; anon: boolean; role?: string; next: number }
@@ -44,7 +45,7 @@ async function post(d: Pick<Deps, 'store' | 'client'>, g: Guild, uid: string, te
   cfg.next = (cfg.next ?? 0) + 1; d.store.set('cfg:suggest', g.id, cfg);
   const s: Suggestion = { n: cfg.next, gid: g.id, uid, text: t.slice(0, 2000), anon: anon && cfg.anon, up: [], down: [], status: 'open', ch: ch.id, ts: Date.now() };
   const m = await ch.send(card(s, g)).catch(() => null); if (!m) return 'I could not post in the suggestions channel.';
-  s.msg = m.id; d.store.set('suggestion', key(g.id, s.n), s);
+  s.msg = m.id; d.store.set('suggestion', key(g.id, s.n), s); void track(d, g.id, uid, 'suggest');
   await m.startThread?.({ name: `Suggestion #${s.n}`, autoArchiveDuration: 4320 }).catch(() => {});
   audit(d.store, d.client as any, { guildId: g.id, userId: uid, feature: 'suggest.submit', phase: 'ok', detail: `#${s.n}${s.anon ? ' (anonymous)' : ''}` });
   return `✅ Posted as suggestion **#${s.n}** in <#${ch.id}>.`;

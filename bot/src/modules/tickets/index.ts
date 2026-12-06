@@ -4,7 +4,9 @@ import { gate, refuse } from '../../core/guard.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { eph, fmtDur } from '../util.ts';
-import { needsReminder, parseQuestions, ratingStats, type Rating } from './config.ts';
+import { needsReminder, parseQuestions, ratingStats, summarySystem, transcriptForAi, type Rating } from './config.ts';
+import { callAI } from '../ai.ts';
+import { schedule } from '../../core/scheduler.ts';
 import { FORMATS, MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, formatTranscriptHtml, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType, type TranscriptFormat } from './config.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 import { COLOR } from '../../ui/theme.ts';
@@ -33,7 +35,7 @@ export function panelPayload(cfg: TicketCfg, ids: string[], style: 'buttons' | '
 }
 
 /** The card pinned at the top of every ticket channel. Re-rendered when claimed / re-prioritised / moved. */
-export function ticketCard(t: Ticket, ty: TicketType | undefined) {
+export function ticketCard(t: Ticket, ty: TicketType | undefined, types: TicketType[] = []) {
   const body = [
     `<@${t.owner}>${ty?.roles.length ? ' ' + ty.roles.map((r) => `<@&${r}>`).join(' ') : ''}`,
     rows([['Opened by', `<@${t.owner}>`], ['Type', ty ? typeLine(ty) : t.type], ['Reason', t.reason.slice(0, 100)], ['Priority', `${PRIORITY_ICON[t.priority]} ${t.priority}`], ['Claimed by', t.claimed ? `<@${t.claimed}>` : 'No one yet']]),
@@ -41,15 +43,17 @@ export function ticketCard(t: Ticket, ty: TicketType | undefined) {
     ...(ty?.welcome ? [ty.welcome.slice(0, 500)] : []),
   ];
   return panel({ dividers: true, title: `🎫 Ticket #${pad(t.number)} · ${ty?.label ?? t.type}`, badge: `${PRIORITY_ICON[t.priority]} ${t.priority} priority`, accent: PRIORITY_COLOR[t.priority], icon: 'shield', body,
-    controls: [row(btn('tickets:claim', t.claimed ? 'Unclaim' : 'Claim', ButtonStyle.Success), btn('tickets:tr', 'Transcript'), btn('tickets:close', 'Close', ButtonStyle.Danger)),
-      row(new UserSelectMenuBuilder().setCustomId('tickets:add').setPlaceholder('Add a member to this ticket (staff)').setMinValues(1).setMaxValues(1)),
-      row(new UserSelectMenuBuilder().setCustomId('tickets:rm').setPlaceholder('Remove a member from this ticket (staff)').setMinValues(1).setMaxValues(1))],
+    controls: t.closed ? [row(btn('tickets:reopen', 'Reopen', ButtonStyle.Success), btn('tickets:tr', 'Transcript'), btn('tickets:del', 'Delete', ButtonStyle.Danger))]
+      : [row(btn('tickets:claim', t.claimed ? 'Unclaim' : 'Claim', ButtonStyle.Success), btn('tickets:tr', 'Transcript'), btn('tickets:close', 'Close', ButtonStyle.Danger), btn('tickets:rn', 'Rename'), btn('tickets:nf', 'Notify')),
+        row(new UserSelectMenuBuilder().setCustomId('tickets:add').setPlaceholder('Add a member to this ticket (staff)').setMinValues(1).setMaxValues(1)),
+        row(new UserSelectMenuBuilder().setCustomId('tickets:rm').setPlaceholder('Remove a member from this ticket (staff)').setMinValues(1).setMaxValues(1)),
+        ...(types.length > 1 ? [row(new StringSelectMenuBuilder().setCustomId('tickets:mv').setPlaceholder('Change category (staff)').addOptions(types.slice(0, 25).map((x) => ({ label: x.label.slice(0, 100), value: x.id, default: x.id === t.type }))))] : [])],
     footer: `${EM.system.eclipse} Eclipse · Support · opened <t:${Math.floor(t.created / 1000)}:R>` });
 }
 
 async function refreshCard(guild: Guild, ch: TextChannel, t: Ticket, cfg: TicketCfg) {
   const m = t.msg ? await ch.messages.fetch(t.msg).catch(() => null) : null;
-  await (m as any)?.edit(edit(ticketCard(t, cfg.types[t.type]))).catch(() => {}); void guild;
+  await (m as any)?.edit(edit(ticketCard(t, cfg.types[t.type], Object.values(cfg.types)))).catch(() => {}); void guild;
 }
 
 // ── transcripts + closing ────────────────────────────────────────────────────
@@ -68,7 +72,22 @@ async function buildTranscript(ch: TextChannel, header: string[], format: Transc
 }
 const headerOf = (t: Ticket, cfg: TicketCfg, extra: string[] = []) => [`Ticket #${pad(t.number)} · ${cfg.types[t.type]?.label ?? t.type}`, `Opened by: ${t.owner}`, `Reason: ${t.reason}`, `Priority: ${t.priority}`, `Claimed by: ${t.claimed ?? '-'}`, `Opened: ${new Date(t.created).toISOString()}`, ...extra];
 
-/** Save a transcript (log channel + DM), then delete the channel. Returns whether a log channel received it. */
+/** One line per ticket event in the log channel (claims, renames, member changes, reopen, delete). Best effort. */
+async function tlog(d: Lite, guild: Guild, cfg: TicketCfg, t: Ticket, text: string) {
+  const log = logChannel(d, guild, cfg); if (log?.isSendable()) await log.send({ content: `🎫 **#${pad(t.number)}** ${text}`, allowedMentions: { parse: [] } }).catch(() => {});
+}
+async function reopenTicket(d: Lite, guild: Guild, ch: TextChannel, t: Ticket, cfg: TicketCfg, by: string) {
+  delete t.closed; t.firstReply = undefined; d.store.set('ticket', ch.id, t); d.store.del('ticketdone', `${guild.id}:${t.number}`);
+  await ch.permissionOverwrites.edit(t.owner, { SendMessages: true }).catch(() => {}); await refreshCard(guild, ch, t, cfg);
+  await ch.send({ content: `🔓 Ticket reopened by <@${by}>. <@${t.owner}>`, allowedMentions: { users: [t.owner] } }).catch(() => {});
+  audit(d.store, d.client, { guildId: guild.id, userId: by, feature: 'ticket.reopen', phase: 'ok', detail: `#${t.number}` }); await tlog(d, guild, cfg, t, `🔓 reopened by <@${by}>`);
+}
+async function deleteTicket(d: Lite, guild: Guild, ch: TextChannel, t: Ticket, cfg: TicketCfg, by: string) {
+  d.store.del('ticket', ch.id); audit(d.store, d.client, { guildId: guild.id, userId: by, feature: 'ticket.delete', phase: 'ok', detail: `#${t.number}` });
+  await tlog(d, guild, cfg, t, `🗑️ channel deleted by <@${by}>`); await ch.delete(`ticket #${t.number} deleted by ${by}`).catch(() => {});
+}
+
+/** Save a transcript (log channel + DM), then delete the channel (or keep it closed when close_mode is keep). Returns whether a log channel received it. */
 async function closeTicket(d: Lite, guild: Guild, ch: TextChannel, by: string, reason: string) {
   const t = ticketOf(d.store, ch.id); if (!t) return false;
   const cfg = cfgOf(d.store, guild.id), files = await buildTranscript(ch, headerOf(t, cfg, [`Closed by: ${by}`, `Close reason: ${reason || '-'}`]), cfg.transcriptFormat);
@@ -83,20 +102,29 @@ async function closeTicket(d: Lite, guild: Guild, ch: TextChannel, by: string, r
   const rate = new ActionRowBuilder<ButtonBuilder>().addComponents([1, 2, 3, 4, 5].map((n) => new ButtonBuilder().setCustomId(`tickets:rate:${guild.id}:${t.number}:${n}`).setLabel('★'.repeat(n)).setStyle(n >= 4 ? ButtonStyle.Success : ButtonStyle.Secondary)));
   d.store.set('ticketRate', `${guild.id}:${t.number}`, { owner: t.owner, claimed: t.claimed, ts: Date.now(), score: 0 });
   await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `How was your support for ticket **#${pad(t.number)}** in **${guild.name}**? Tap a rating.`, components: [rate] }).catch(() => {});
+  d.store.set('ticketdone', `${guild.id}:${t.number}`, { claimed: t.claimed, opened: t.created, closed: Date.now(), first: t.firstReply });
+  if (cfg.closeMode === 'keep') {
+    t.closed = { by, ts: Date.now(), reason: reason.slice(0, 200) }; d.store.set('ticket', ch.id, t);
+    await ch.permissionOverwrites.edit(t.owner, { SendMessages: false }).catch(() => {}); await refreshCard(guild, ch, t, cfg);
+    await ch.send({ content: `🔒 Ticket closed by <@${by}>${reason ? `: ${reason.slice(0, 200)}` : '.'} It stays here for ${cfg.retainHours ?? 48}h unless a staff member deletes it.`, components: [row(btn('tickets:reopen', 'Reopen', ButtonStyle.Success), btn('tickets:del', 'Delete channel', ButtonStyle.Danger))], allowedMentions: { parse: [] } }).catch(() => {});
+    schedule(d as Deps, { at: Date.now() + (cfg.retainHours ?? 48) * 3_600_000, kind: 'tdel', module: 'tickets', guildId: guild.id, data: { ch: ch.id, ts: t.closed.ts } });
+    return logged;
+  }
   d.store.del('ticket', ch.id); await ch.delete(`ticket #${t.number} closed by ${by}`).catch(() => {});
   return logged;
 }
 
 // ── helpers for slash handlers ───────────────────────────────────────────────
 const staffOf = (c: HCtx, t: Ticket) => isStaff([...c.actor.roles.cache.keys()], cfgOf(c.store, c.guild.id).types[t.type], c.actor.permissions.has(P.ManageMessages));
-function here(c: HCtx): { t: Ticket; ch: TextChannel; cfg: TicketCfg } | string {
+function here(c: HCtx, allowClosed = false): { t: Ticket; ch: TextChannel; cfg: TicketCfg } | string {
   const t = ticketOf(c.store, c.channel?.id); if (!t || t.gid !== c.guild.id) return 'Run this inside a ticket channel.';
+  if (t.closed && !allowClosed) return 'This ticket is closed. Use `/ticket reopen` or `/ticket delete`.';
   return { t, ch: c.channel as TextChannel, cfg: cfgOf(c.store, c.guild.id) };
 }
 const needStaff = (c: HCtx, t: Ticket) => (staffOf(c, t) ? null : '⛔ Only ticket staff can do that.');
 const typeOr = (cfg: TicketCfg, id: unknown) => { const k = slug(String(id ?? '')); return cfg.types[k] ? { ty: cfg.types[k] } : { err: `Unknown type \`${k}\`. Types: ${Object.keys(cfg.types).map((x) => `\`${x}\``).join(', ') || 'none yet — use /ticket quicksetup'}.` }; };
 const settings = (cfg: TicketCfg) => panel({ dividers: true, title: 'Ticket settings', accent: COLOR.brand, icon: 'shield', ephemeral: true,
-  body: [rows([['Types', Object.keys(cfg.types).length], ['Log channel', cfg.log ? `<#${cfg.log}>` : '—'], ['Transcripts to', cfg.transcripts ? `<#${cfg.transcripts}>` : cfg.log ? 'log channel' : '—'], ['Max open per user', cfg.maxOpen], ['Close reason required', cfg.closeReason ? 'yes' : 'no'], ['DM transcript to opener', cfg.dmTranscript ? 'yes' : 'no'], ['Transcript format', cfg.transcriptFormat], ['Channel names', `\`${cfg.namePattern}\``]])] });
+  body: [rows([['Types', Object.keys(cfg.types).length], ['Log channel', cfg.log ? `<#${cfg.log}>` : '—'], ['Transcripts to', cfg.transcripts ? `<#${cfg.transcripts}>` : cfg.log ? 'log channel' : '—'], ['Max open per user', cfg.maxOpen], ['After closing', cfg.closeMode === 'keep' ? `keep ${cfg.retainHours ?? 48}h, reopen possible` : 'delete the channel'], ['Close reason required', cfg.closeReason ? 'yes' : 'no'], ['DM transcript to opener', cfg.dmTranscript ? 'yes' : 'no'], ['Transcript format', cfg.transcriptFormat], ['Channel names', `\`${cfg.namePattern}\``]])] });
 const sendable = (ch: any) => !!ch?.isSendable?.() && ch.guild;
 
 export const H: Record<string, Handler> = {
@@ -110,6 +138,8 @@ export const H: Record<string, Handler> = {
     if (a.remind_hours !== undefined) cfg.remindHours = Number(a.remind_hours) > 0 ? Math.min(168, Math.floor(Number(a.remind_hours))) : undefined;
     if (a.transcript_format) { const f = String(a.transcript_format).toLowerCase() as TranscriptFormat; if (!FORMATS.includes(f)) return `⛔ transcript_format: ${FORMATS.join(' | ')}`; cfg.transcriptFormat = f; }
     if (a.name_pattern) { if (!validPattern(String(a.name_pattern))) return '⛔ Name pattern must be ≤ 40 characters and include `{number}`. Tokens: `{type}` `{number}` `{user}`.'; cfg.namePattern = String(a.name_pattern); }
+    if (a.close_mode) { if (!['delete', 'keep'].includes(String(a.close_mode))) return '⛔ close_mode: delete | keep.'; cfg.closeMode = a.close_mode; }
+    if (a.retain_hours !== undefined) cfg.retainHours = Math.min(720, Math.max(1, Math.floor(Number(a.retain_hours))));
     saveCfg(c.store, c.guild.id, cfg); return settings(cfg);
   },
   async 'ticket.quicksetup'(c) {
@@ -142,11 +172,24 @@ export const H: Record<string, Handler> = {
     const cfg = cfgOf(c.store, c.guild.id), r = typeOr(cfg, c.a.id); if (!r.ty) return `⛔ ${r.err}`; delete cfg.types[r.ty.id]; saveCfg(c.store, c.guild.id, cfg);
     return `🗑️ Removed \`${r.ty.id}\`. Open tickets stay open; panels that still show it will say the type no longer exists.`;
   },
+  async 'ticket.reopen'(c) {
+    const t = ticketOf(c.store, c.channel?.id); if (!t || t.gid !== c.guild.id) return 'Run this inside a ticket channel.'; if (!t.closed) return 'This ticket is not closed.';
+    const cfg = cfgOf(c.store, c.guild.id); if (!staffOf(c, t) && t.owner !== c.actor.id) return '⛔ Only staff or the opener can reopen this ticket.';
+    await reopenTicket(c, c.guild, c.channel as TextChannel, t, cfg, c.actor.id); return;
+  },
+  async 'ticket.delete'(c) {
+    const t = ticketOf(c.store, c.channel?.id); if (!t || t.gid !== c.guild.id) return 'Run this inside a ticket channel.';
+    const cfg = cfgOf(c.store, c.guild.id); if (!staffOf(c, t)) return '⛔ Only ticket staff can delete a ticket channel.';
+    if (!(await c.confirm(`Permanently delete this ticket channel? The transcript was ${t.closed ? 'already saved when it was closed' : 'NOT saved yet; use /ticket close to keep one'}.`))) return;
+    await deleteTicket(c, c.guild, c.channel as TextChannel, t, cfg, c.actor.id); return;
+  },
   async 'ticket.stats'(c) {
     const st = ratingStats(c.store.entries<Rating>('ticketRate', `${c.guild.id}:`).map(([, r]) => r).filter((r) => r.score > 0));
-    const open = c.store.entries<Ticket>('ticket').filter(([, t]) => t.gid === c.guild.id).length;
+    const open = c.store.entries<Ticket>('ticket').filter(([, t]) => t.gid === c.guild.id && !t.closed).length;
+    const dn = c.store.entries<any>('ticketdone', `${c.guild.id}:`).map(([, v]) => v), avg = (a: number[]) => (a.length ? fmtDur(a.reduce((x, y) => x + y, 0) / a.length) : '—');
+    const first = avg(dn.filter((x) => x.first).map((x) => x.first - x.opened)), resolve = avg(dn.map((x) => x.closed - x.opened));
     return panel({ dividers: true, title: `${EM.community.ticket} Ticket stats`, accent: COLOR.brand, icon: 'shield', ephemeral: true,
-      body: [rows([['Open now', open], ['Ratings', st.n], ['Average rating', st.n ? `${'★'.repeat(Math.round(st.avg))} ${st.avg}/5` : '—']]),
+      body: [rows([['Open now', open], ['Closed (tracked)', dn.length], ['Avg first staff reply', first], ['Avg time to close', resolve], ['Ratings', st.n], ['Average rating', st.n ? `${'★'.repeat(Math.round(st.avg))} ${st.avg}/5` : '—']]),
         st.staff.length ? `**By staff (claimed tickets)**\n${st.staff.slice(0, 10).map((x) => `> <@${x.id}> · ${x.avg}/5 from ${x.n} rating(s)`).join('\n')}` : '> No rated, claimed tickets yet.'] });
   },
   async 'ticket.types'(c) {
@@ -182,7 +225,7 @@ export const H: Record<string, Handler> = {
     const logged = await closeTicket(c, c.guild, h.ch, c.actor.id, reason); return logged ? undefined : 'Closed. No log channel is set, so the transcript was only sent to the opener (if DMs are on). Set one with `/ticket setup`.';
   },
   async 'ticket.transcript'(c) {
-    const h = here(c); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
+    const h = here(c, true); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
     return { files: await buildTranscript(h.ch, headerOf(h.t, h.cfg), h.cfg.transcriptFormat) };
   },
   async 'ticket.adduser'(c) {
@@ -211,20 +254,28 @@ export const H: Record<string, Handler> = {
     h.t.type = r.ty.id; c.store.set('ticket', h.ch.id, h.t); await refreshCard(c.guild, h.ch, h.t, h.cfg); return `✅ Moved to ${typeLine(r.ty)}${cat ? ` (${cat})` : ''}.`;
   },
   async 'ticket.info'(c) {
-    const h = here(c); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
+    const h = here(c, true); if (typeof h === 'string') return h; if (!staffOf(c, h.t) && h.t.owner !== c.actor.id) return '⛔ Only staff or the opener can do that.';
     const ty = h.cfg.types[h.t.type]; return panel({ dividers: true, title: `Ticket #${pad(h.t.number)}`, badge: `${PRIORITY_ICON[h.t.priority]} ${h.t.priority}`, accent: PRIORITY_COLOR[h.t.priority], ephemeral: true,
       body: [rows([['Opened by', `<@${h.t.owner}>`], ['Type', ty ? typeLine(ty) : h.t.type], ['Reason', h.t.reason.slice(0, 100)], ['Claimed by', h.t.claimed ? `<@${h.t.claimed}>` : '—'], ['Open for', fmtDur(Date.now() - h.t.created)]]), `**Details**\n${h.t.details.slice(0, 900)}`] });
   },
+  async 'ticket.summarize'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e;
+    const got = await (c.channel as any)?.messages?.fetch({ limit: 100 }).catch(() => null); if (!got) return '⛔ I could not read this ticket channel.';
+    const msgs = [...got.values()].reverse().map((m: any) => ({ author: m.member?.displayName ?? m.author.username, opener: m.author.id === h.t.owner, bot: m.author.bot, text: m.content ?? '' }));
+    const text = transcriptForAi(msgs); if (!text) return eph('Nothing to summarise yet: this ticket has no messages from people.');
+    const r = await callAI(summarySystem(Object.keys(h.cfg.types)), text);
+    return r.ok ? { content: `${r.text.slice(0, 1700)}\n\n-# AI summary of the last ${msgs.length} messages. Suggestions only; nothing was changed.`, allowedMentions: { parse: [] as never[] }, flags: MessageFlags.Ephemeral } : eph(r.notice);
+  },
   async 'ticket.list'(c) {
     const cfg = cfgOf(c.store, c.guild.id), only = c.a.type ? slug(String(c.a.type)) : undefined;
-    const l = c.store.entries<Ticket>('ticket').filter(([, t]) => t.gid === c.guild.id && (!only || t.type === only) && (!c.a.user || t.owner === c.a.user.id)).sort((a, b) => a[1].number - b[1].number);
+    const l = c.store.entries<Ticket>('ticket').filter(([, t]) => t.gid === c.guild.id && !t.closed && (!only || t.type === only) && (!c.a.user || t.owner === c.a.user.id)).sort((a, b) => a[1].number - b[1].number);
     return panel({ dividers: true, title: 'Open tickets', badge: `${l.length} open`, accent: COLOR.brand, icon: 'shield', ephemeral: true,
       body: [l.slice(0, 20).map(([ch, t]) => `> ${PRIORITY_ICON[t.priority]} **#${pad(t.number)}** <#${ch}> · ${cfg.types[t.type]?.label ?? t.type} · <@${t.owner}> · ${t.claimed ? `claimed by <@${t.claimed}>` : '**unclaimed**'}`).join('\n') || '> No open tickets.'] });
   },
 };
 
 async function claimTicket(c: Pick<HCtx, 'client' | 'store' | 'guild'>, h: { t: Ticket; ch: TextChannel; cfg: TicketCfg }, by: string | undefined) {
-  h.t.claimed = by; c.store.set('ticket', h.ch.id, h.t); await refreshCard(c.guild, h.ch, h.t, h.cfg);
+  h.t.claimed = by; c.store.set('ticket', h.ch.id, h.t); await refreshCard(c.guild, h.ch, h.t, h.cfg); void tlog(c, c.guild, h.cfg, h.t, by ? `🙋 assigned to <@${by}>` : '↩️ unclaimed');
   return by ? `🙋 <@${by}> is handling this ticket.` : '↩️ Ticket unclaimed.';
 }
 
@@ -269,18 +320,38 @@ export const component: Module['component'] = async (i, d) => {
     const ch = await i.guild.channels.create({ name: ticketName(cfg.namePattern, ty.id, n, i.user.username), type: ChannelType.GuildText, parent: cat && cat.type === ChannelType.GuildCategory ? cat.id : undefined, permissionOverwrites: ow, topic: `Ticket #${pad(n)} · ${ty.label} · ${i.user.tag}`.slice(0, 1000), reason: `ticket #${n} opened by ${i.user.tag}` }).catch((e: Error) => e);
     if (ch instanceof Error) return void i.editReply({ content: `⚠️ Could not create the ticket channel: ${ch.message.slice(0, 150)}. Check my permissions and the type's category.` });
     const t: Ticket = { gid: i.guildId, owner: i.user.id, type: ty.id, number: n, reason: reason.slice(0, 100), details, priority: ty.priority, created: Date.now(), shot };
-    const msg = await ch.send({ ...ticketCard(t, ty), allowedMentions: { users: [i.user.id], roles: ty.roles } }); t.msg = msg.id; d.store.set('ticket', ch.id, t);
+    const msg = await ch.send({ ...ticketCard(t, ty, Object.values(cfg.types)), allowedMentions: { users: [i.user.id], roles: ty.roles } }); t.msg = msg.id; d.store.set('ticket', ch.id, t);
     audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: 'ticket.open', phase: 'ok', detail: `#${n} ${ty.id}: ${t.reason}` });
-    return void i.editReply({ content: `🎫 Your ticket is ready: ${ch}` });
+    void tlog(d, i.guild, cfg, t, `🆕 opened by <@${i.user.id}> (${ty.label})`); return void i.editReply({ content: `🎫 Your ticket is ready: ${ch}` });
   }
   const t = ticketOf(d.store, i.channelId); if (!t || t.gid !== i.guildId) return void refuse(i, 'This is not an open ticket.');
   const staff = isStaff([...i.member.roles.cache.keys()], cfg.types[t.type], i.member.permissions.has(P.ManageMessages));
   const why = gate(d, i, { feature: `ticket.${kind}`, module: 'tickets', ms: 800 }); if (why) return void refuse(i, why);
+  if (t.closed && !['reopen', 'del', 'delc', 'tr'].includes(kind)) return void refuse(i, 'This ticket is closed. Reopen it first.');
+  if (kind === 'reopen') { if (!t.closed) return void refuse(i, 'This ticket is not closed.'); if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can reopen this ticket.'); await i.deferUpdate().catch(() => {}); return void reopenTicket(d, i.guild, i.channel, t, cfg, i.user.id); }
+  if (kind === 'del') { if (!staff) return void refuse(i, '⛔ Only ticket staff can delete a ticket channel.'); return void i.reply({ content: `Permanently delete this channel?${t.closed ? '' : ' No transcript has been saved yet.'}`, flags: MessageFlags.Ephemeral, components: [row(btn('tickets:delc', 'Yes, delete it', ButtonStyle.Danger))] }); }
+  if (kind === 'delc') { if (!staff) return void refuse(i, '⛔ Only ticket staff can delete a ticket channel.'); await i.update({ content: 'Deleting…', components: [] }).catch(() => {}); return void deleteTicket(d, i.guild, i.channel, t, cfg, i.user.id); }
+  if (kind === 'rn') { if (!staff) return void refuse(i, '⛔ Only ticket staff can rename.'); return void i.showModal(new ModalBuilder().setCustomId('tickets:rnm').setTitle('Rename ticket').addLabelComponents(new LabelBuilder().setLabel('New channel name').setTextInputComponent(new TextInputBuilder().setCustomId('n').setStyle(TextInputStyle.Short).setMaxLength(60).setRequired(true)))); }
+  if (kind === 'rnm' && i.isModalSubmit()) { if (!staff) return void refuse(i, '⛔ Only ticket staff can rename.'); const n = sanitizeName(i.fields.getTextInputValue('n')); if (!n) return void refuse(i, 'Use letters, numbers, `-` or `_`.'); await i.channel.setName(n, `renamed by ${i.user.tag}`); void tlog(d, i.guild, cfg, t, `📝 renamed to \`${n}\` by <@${i.user.id}>`); return void i.reply(eph(`✅ Renamed to \`${n}\`.`)); }
+  if (kind === 'nf') {
+    if (t.notified && Date.now() - t.notified < 600_000) return void refuse(i, 'Someone was notified a few minutes ago. Please wait before pinging again.');
+    const users = staff ? [t.owner] : t.claimed ? [t.claimed] : [], roles = staff || t.claimed ? [] : (cfg.types[t.type]?.roles ?? []);
+    if (!users.length && !roles.length) return void refuse(i, 'There is no one to notify yet.');
+    t.notified = Date.now(); d.store.set('ticket', i.channelId, t);
+    return void i.reply({ content: `🔔 ${[...users.map((u: string) => `<@${u}>`), ...roles.map((r: string) => `<@&${r}>`)].join(' ')}: <@${i.user.id}> is asking for attention in this ticket.`, allowedMentions: { users, roles } });
+  }
+  if (kind === 'mv') {
+    if (!staff) return void refuse(i, '⛔ Only ticket staff can change the category.'); const ty = cfg.types[i.values?.[0]]; if (!ty) return void refuse(i, 'That type no longer exists.');
+    const cat = ty.category && i.guild.channels.cache.get(ty.category); if (cat && cat.type === ChannelType.GuildCategory) await i.channel.setParent(cat.id, { lockPermissions: false }).catch(() => {});
+    for (const rid of ty.roles.filter((x: string) => i.guild.roles.cache.has(x))) await i.channel.permissionOverwrites.edit(rid, { ViewChannel: true, SendMessages: true, ManageMessages: true, ReadMessageHistory: true, AttachFiles: true }).catch(() => {});
+    t.type = ty.id; d.store.set('ticket', i.channelId, t); void tlog(d, i.guild, cfg, t, `📂 moved to ${ty.label} by <@${i.user.id}>`);
+    return void i.update(edit(ticketCard(t, ty, Object.values(cfg.types))));
+  }
   if (kind === 'claim') {
     if (!staff) return void refuse(i, '⛔ Only ticket staff can claim.');
     if (t.claimed && t.claimed !== i.user.id && !i.member.permissions.has(P.ManageGuild)) return void refuse(i, `Already claimed by <@${t.claimed}>. Use /ticket transfer to hand it over.`);
     t.claimed = t.claimed === i.user.id ? undefined : i.user.id; d.store.set('ticket', i.channelId, t);
-    return void i.update(edit(ticketCard(t, cfg.types[t.type])));
+    void tlog(d, i.guild, cfg, t, t.claimed ? `🙋 claimed by <@${i.user.id}>` : `↩️ unclaimed by <@${i.user.id}>`); return void i.update(edit(ticketCard(t, cfg.types[t.type], Object.values(cfg.types))));
   }
   if (kind === 'close') { if (!staff && t.owner !== i.user.id) return void refuse(i, '⛔ Only staff or the opener can close this ticket.'); return void i.showModal(closeModal(cfg.closeReason)); }
   if (kind === 'tr') { // transcript for staff or the opener, sent privately
@@ -297,6 +368,7 @@ export const component: Module['component'] = async (i, d) => {
       if (isStaff([...m.roles.cache.keys()], cfg.types[t.type], m.permissions.has(P.ManageMessages))) return void refuse(i, '⛔ That person is staff for this ticket.');
       await i.channel.permissionOverwrites.delete(uid);
     } else await i.channel.permissionOverwrites.edit(uid, { ViewChannel: true, SendMessages: true, ReadMessageHistory: true, AttachFiles: true });
+    void tlog(d, i.guild, cfg, t, kind === 'add' ? `➕ <@${uid}> added by <@${i.user.id}>` : `➖ <@${uid}> removed by <@${i.user.id}>`);
     audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, targetId: uid, feature: `ticket.${kind === 'add' ? 'adduser' : 'removeuser'}`, phase: 'ok', detail: `#${t.number}` });
     return void i.reply({ content: kind === 'add' ? `➕ <@${uid}> was added to this ticket by <@${i.user.id}>.` : `➖ <@${uid}> was removed from this ticket by <@${i.user.id}>.`, allowedMentions: { users: kind === 'add' ? [uid] : [] } });
   }
@@ -307,11 +379,23 @@ export const component: Module['component'] = async (i, d) => {
 };
 
 /** Inactivity reminders: every 15 minutes, ping the opener (and the claimer) in tickets that went quiet. */
+export const jobs: Module['jobs'] = {
+  /** Retention: a closed-but-kept ticket channel is deleted after the configured hours, unless it was reopened or closed again since. */
+  async tdel(job, d) {
+    const t = ticketOf(d.store, job.data.ch); if (!t?.closed || t.closed.ts !== job.data.ts) return;
+    d.store.del('ticket', job.data.ch); await (d.client.channels.cache.get(job.data.ch) as any)?.delete?.('ticket retention elapsed').catch(() => {});
+  },
+};
+
 export const hook: Module['hook'] = (d) => {
+  d.client.on('messageCreate', (m) => { // first staff reply time, for the stats
+    if (!m.guildId || m.author.bot) return; const tk = ticketOf(d.store, m.channelId); if (!tk || tk.closed || tk.firstReply || m.author.id === tk.owner) return;
+    if (isStaff([...(m.member?.roles.cache.keys() ?? [])], cfgOf(d.store, tk.gid).types[tk.type], !!m.member?.permissions.has(P.ManageMessages))) { tk.firstReply = Date.now(); d.store.set('ticket', m.channelId, tk); }
+  });
   const t = setInterval(async () => {
     const now = Date.now();
     for (const [chId, tk] of d.store.entries<Ticket>('ticket')) {
-      const hours = cfgOf(d.store, tk.gid).remindHours; if (!hours) continue;
+      if (tk.closed) continue; const hours = cfgOf(d.store, tk.gid).remindHours; if (!hours) continue;
       const ch: any = d.client.channels.cache.get(chId); const last = ch?.lastMessageId ?? null; if (!last) continue;
       const ts = Number((BigInt(last) >> 22n) + 1420070400000n);
       if (!needsReminder(tk, last, ts, now, hours)) continue;

@@ -46,6 +46,14 @@ const L: Record<string, () => Promise<Module>> = {
   panels: () => import('../modules/panels/index.ts'),
   core: () => import('../modules/core.ts'),
   snipe: () => import('../modules/snipe/index.ts'),
+  sentinel: () => import('../modules/sentinel/index.ts'),
+  modreport: () => import('../modules/modreport/index.ts'),
+  repeat: () => import('../modules/repeat/index.ts'),
+  suspicious: () => import('../modules/suspicious/index.ts'),
+  engage: () => import('../modules/engage/index.ts'),
+  polls: () => import('../modules/polls/index.ts'),
+  apply: () => import('../modules/apply/index.ts'),
+  events: () => import('../modules/events/index.ts'),
   welcomebanner: () => import('../modules/welcomebanner/index.ts'),
 };
 
@@ -53,7 +61,7 @@ const cache: Record<string, Module> = {};
 
 export const MODULE_NAMES = Object.keys(L);
 /** Modules that must subscribe to gateway events at startup. */
-export const HOOK_MODULES = ['snipe', 'welcomebanner', 'automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets', 'aimod', 'giveaways', 'doomsday'];
+export const HOOK_MODULES = ['suspicious', 'onboarding', 'engage', 'repeat', 'snipe', 'welcomebanner', 'automod', 'community', 'security', 'afk', 'economy', 'ai', 'logs', 'jail', 'prefix', 'quick', 'honeypot', 'antiscam', 'firewall', 'invites', 'sticky', 'cleanup', 'verification', 'autoresponder', 'tickets', 'aimod', 'giveaways', 'doomsday'];
 
 export const loadModule = async (name: string): Promise<Module> => {
   if (cache[name]) return cache[name];

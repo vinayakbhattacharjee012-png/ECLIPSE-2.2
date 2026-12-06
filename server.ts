@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
+import { reportError } from './bot/src/core/sentinel.ts';
 import { commandsOverview } from './bot/src/modules/help/index.ts';
 import { registerDashboard } from './dashboard-api.ts';
 import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
@@ -19,11 +20,16 @@ const HEARTBEAT_INTERVAL_MS = 5 * 60 * 1000;
 
 process.on('unhandledRejection', (reason) => {
   console.error('[server] Unhandled promise rejection (kept alive):', reason);
+  void sentinelReport(reason, 'process.unhandledRejection');
 });
 
 process.on('uncaughtException', (err) => {
   console.error('[server] Uncaught exception (kept alive):', err);
+  void sentinelReport(err, 'process.uncaughtException');
 });
+
+/** Records a process-level error for Sentinel. eclipseRuntime loads later, so this waits for it safely. */
+const sentinelReport = (err: unknown, module: string) => { try { return reportError({ store: eclipseRuntime.getStore(), client: eclipseRuntime.liveClient }, err, module); } catch { return undefined; } };
 
 interface StoredCredential {
   salt: string;

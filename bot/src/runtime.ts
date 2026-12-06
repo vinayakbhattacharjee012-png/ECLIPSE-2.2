@@ -383,6 +383,9 @@ class EclipseRuntime {
   /** The live Discord client (null until logged in); used by the web dashboard. */
   getClient(): Client | null { return this.client; }
 
+  /** The live Discord client, or null while the bot is offline. Used by Sentinel to post alerts. */
+  get liveClient(): Client | null { return this.client; }
+
   getStore(): Store {
     if (!this.storeInstance) {
       const env = getEnv();

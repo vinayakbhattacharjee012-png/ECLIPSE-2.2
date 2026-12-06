@@ -1,5 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, TextDisplayBuilder, TextInputBuilder, TextInputStyle, MessageFlags } from 'discord.js';
 import { audit } from '../../core/audit.ts';
+import { mark } from '../onboarding/index.ts';
 import { gate, refuse } from '../../core/guard.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
@@ -10,7 +11,7 @@ import { successEmbed, warnEmbed } from '../../ui/theme.ts';
 import { CHALLENGE_TTL, COOLDOWN_MS, LEVELS, MAX_TRIES, check, makeChallenge, needsChallenge, resolveLevel, type Difficulty, type Failure, type Level, type Mode } from './challenge.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
-export interface VerifyCfg { level?: Level; mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string; logChannel?: string; unverified?: string; kickAfterHours?: number; maxTries?: number; welcomeDm?: boolean ; off?: boolean; message?: string ; flow?: Flow; pages?: string[]; question?: string; answer?: string }
+export interface VerifyCfg { level?: Level; mode: Mode; role: string; channel?: string; difficulty: Difficulty; failure: Failure; minAgeDays: number; quarantine?: string; logChannel?: string; unverified?: string; joinRole?: string; kickAfterHours?: number; maxTries?: number; welcomeDm?: boolean ; off?: boolean; message?: string ; flow?: Flow; pages?: string[]; question?: string; answer?: string }
 export const cfgOf = (s: Deps['store'], gid: string) => s.get<VerifyCfg>('cfg:verify', gid);
 const label = { button: 'Button click', captcha: 'Math / code captcha', hybrid: 'Account-age + captcha' } as const;
 const failLabel = { silent: 'Silent (try again)', cooldown: 'Retry cooldown (5 min)', quarantine: 'Quarantine', kick: 'Kick' } as const;
@@ -39,11 +40,12 @@ export const H: Record<string, Handler> = {
     const g = cfgOf(c.store, c.guild.id); if (!g) return 'Run `/verify setup` first.';
     if (c.a.log_channel) g.logChannel = c.a.log_channel.id;
     if (c.a.unverified_role) { const e = checkRole(c.guild, c.actor, c.a.unverified_role); if (e) return `⛔ ${e}`; g.unverified = c.a.unverified_role.id; }
+    if (c.a.join_role) { const e = checkRole(c.guild, c.actor, c.a.join_role); if (e) return `⛔ ${e}`; g.joinRole = c.a.join_role.id; }
     if (c.a.kick_after_hours !== undefined) g.kickAfterHours = Number(c.a.kick_after_hours) || undefined;
     if (c.a.max_tries !== undefined) g.maxTries = Math.min(10, Math.max(1, Number(c.a.max_tries)));
     if (c.a.welcome_dm !== undefined) g.welcomeDm = !!c.a.welcome_dm;
     c.store.set('cfg:verify', c.guild.id, g);
-    return `✅ Log ${g.logChannel ? `<#${g.logChannel}>` : 'off'} · unverified role ${g.unverified ? `<@&${g.unverified}>` : 'off'} · auto-kick ${g.kickAfterHours ? `${g.kickAfterHours}h` : 'off'} · tries ${g.maxTries ?? MAX_TRIES} · welcome DM ${g.welcomeDm ? 'on' : 'off'}`;
+    return `✅ Log ${g.logChannel ? `<#${g.logChannel}>` : 'off'} · unverified role ${g.unverified ? `<@&${g.unverified}>` : 'off'} · join role ${g.joinRole ? `<@&${g.joinRole}>` : 'off'} · auto-kick ${g.kickAfterHours ? `${g.kickAfterHours}h` : 'off'} · tries ${g.maxTries ?? MAX_TRIES} · welcome DM ${g.welcomeDm ? 'on' : 'off'}`;
   },
   async 'verify.stats'(c) {
     const s = c.store.get<Record<string, number>>('vstat', c.guild.id) ?? { pass: 0, fail: 0, kicked: 0 }, pending = c.store.entries('vjoin', `${c.guild.id}:`).length;
@@ -62,7 +64,7 @@ export const H: Record<string, Handler> = {
   async 'verify.override'(c) {
     const g = cfgOf(c.store, c.guild.id); if (!g) return 'Not configured.'; const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
     const role = c.guild.roles.cache.get(g.role); if (!role || isDangerous(role) || c.me.roles.highest.position <= role.position) return '⛔ I cannot assign the verification role.';
-    await t.member.roles.add(role, `verify override by ${c.actor.user.tag}`); c.store.del('vfail', `${c.guild.id}:${t.member.id}`); return `✅ Verified ${t.member}.`;
+    await t.member.roles.add(role, `verify override by ${c.actor.user.tag}`); c.store.del('vfail', `${c.guild.id}:${t.member.id}`); mark(c.store, c.guild.id, t.member.id, 'verified'); return `✅ Verified ${t.member}.`;
   },
 };
 
@@ -71,7 +73,7 @@ async function vlog(d: Deps, g: any, cfg: VerifyCfg, text: string) { const ch: a
 async function grant(i: any, d: Deps, g: VerifyCfg, how: string) {
   const role = i.guild.roles.cache.get(g.role);
   if (!role || isDangerous(role) || i.guild.members.me.roles.highest.position <= role.position) return false;
-  await i.member.roles.add(role, `verification (${how})`); d.store.del('vfail', `${i.guildId}:${i.user.id}`); d.store.del('vjoin', `${i.guildId}:${i.user.id}`);
+  await i.member.roles.add(role, `verification (${how})`); d.store.del('vfail', `${i.guildId}:${i.user.id}`); d.store.del('vjoin', `${i.guildId}:${i.user.id}`); mark(d.store, i.guildId, i.user.id, 'verified');
   if (g.unverified) await i.member.roles.remove(g.unverified, 'verified').catch(() => {});
   stat(d, i.guildId, 'pass'); void vlog(d, i.guild, g, `✅ ${i.user} verified (${how}).`);
   if (g.welcomeDm) void i.user.send(`Welcome to **${i.guild.name}**! You are verified.`).catch(() => {});
@@ -143,6 +145,7 @@ export const hook: Module['hook'] = (d) => {
     const g = cfgOf(d.store, m.guild.id); if (!g || g.off || m.user.bot) return;
     d.store.set('vjoin', `${m.guild.id}:${m.id}`, Date.now());
     if (g.unverified) await m.roles.add(g.unverified, 'awaiting verification').catch(() => {});
+    if (g.joinRole) await m.roles.add(g.joinRole, 'member role on join').catch(() => {});
   });
   setInterval(async () => {
     for (const [k, ts] of d.store.entries<number>('vjoin', '')) {

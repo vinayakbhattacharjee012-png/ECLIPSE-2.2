@@ -34,7 +34,7 @@ export function render(tab: Tab, d: Pick<Deps, 'store'>, g: Guild, tier: Tier, n
   const am = amCfg(d.store, g.id), amOn = Object.entries(am.rules).filter(([, x]) => x.on), vs = d.store.get<Record<string, number>>('vstat', g.id) ?? { pass: 0, fail: 0, kicked: 0 }, waiting = d.store.entries('vjoin', `${g.id}:`).length;
   const aps = d.store.entries<Appeal>('appeals', `${g.id}:`).map(([, x]) => x), openAps = aps.filter((x) => x.status === 'open'), last = s.incidents[s.incidents.length - 1];
   const dv = tab === 'doomsday' ? doomsdayView(d.store, g, now) : null, alertCh = resolveLogChannelId(d.store, g.id, 'security');
-  const tk = ticketCfg(d.store, g.id), openTk = d.store.entries<Ticket>('ticket').filter(([, x]) => x.gid === g.id), rated = ratingStats(d.store.entries<Rating>('ticketRate', `${g.id}:`).map(([, x]) => x).filter((x) => x.score > 0));
+  const tk = ticketCfg(d.store, g.id), openTk = d.store.entries<Ticket>('ticket').filter(([, x]) => x.gid === g.id && !x.closed), rated = ratingStats(d.store.entries<Rating>('ticketRate', `${g.id}:`).map(([, x]) => x).filter((x) => x.score > 0));
   const lc = logsCfg(d.store, g.id), day = (d.store.get<AuditRec[]>('audit', g.id) ?? []).filter((x) => now - x.ts < 86_400_000);
   const body: Record<Tab, string[]> = {
     doomsday: dv?.body ?? [],
