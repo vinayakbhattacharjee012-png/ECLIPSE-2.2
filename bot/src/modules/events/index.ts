@@ -1,5 +1,6 @@
 // Community events: create, register (with capacity + waitlist), reminders, check-in, host controls, export.
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel, MessageFlags, PermissionFlagsBits as P, type Guild } from 'discord.js';
+import { emitEclipse } from '../../core/bus.ts';
 import { audit } from '../../core/audit.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
@@ -197,6 +198,7 @@ export const component: Module['component'] = async (i, d) => {
     if (r === 'closed') return void i.reply(eph('Registration for this event is closed.'));
     if (r === 'dup') return void i.reply(eph('You are already registered (or on the waitlist).'));
     save(d.store, e); await refresh(g, e);
+    emitEclipse({ type: 'event_register', gid: g.id, uid, key: `${e.n}:${uid}`, channelId: i.channelId, event: { n: e.n, title: e.title, going: e.going.length } });
     const pos = e.wait.indexOf(uid) + 1;
     void dm(d, uid, r === 'in' ? `✅ You are registered for **${e.title}** (<t:${Math.floor(e.start / 1000)}:F>). Registration #${n}-${e.going.indexOf(uid) + 1}.` : `🕒 **${e.title}** is full. You are #${pos} on the waitlist.`);
     return void i.reply(eph(r === 'in' ? `✅ You are registered for **${e.title}**. Reminders will be sent before it starts.` : `🕒 The event is full. You are **#${pos}** on the waitlist and will be added if a place opens.`));

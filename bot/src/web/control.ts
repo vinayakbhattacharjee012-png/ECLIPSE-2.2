@@ -6,6 +6,7 @@ import { funnel, needsVerify, type Prog } from '../modules/onboarding/index.ts';
 import { DEFAULT_MIN, type SusCfg, type SusRec } from '../modules/suspicious/index.ts';
 import type { Case } from '../modules/util.ts';
 import { PermissionFlagsBits } from 'discord.js';
+import { badSla, PRIORITIES, ratingStats, slaOf, slaState, type Rating, type Sla, type Ticket } from '../modules/tickets/config.ts';
 import { GUARDS, cfgOf as secCfg, saveSec } from '../modules/security/engine.ts';
 import { raidCfg } from '../modules/security/raid.ts';
 import { cfgOf as amCfg } from '../modules/automod.ts';
@@ -191,5 +192,34 @@ export function incidentAction(d: D, g: G, m: any, id: string, kind: string, b: 
   } else return { ok: false, error: 'Unknown action.' };
   saveSec(d.store, g.id, sec as any);
   audit(d.store, d.client, { guildId: g.id, userId: m.id, feature: `incident.${kind}`, phase: 'ok', detail: `${x.guard} ${id} (dashboard)`.slice(0, 180) });
+  return { ok: true };
+}
+
+/** Ticket operations: live queue with SLA state, and per-staff performance. Listed alphabetically, never ranked by volume. */
+export function ticketOps(d: D, g: G, now = Date.now()) {
+  const sla = slaOf(d.store, g.id), open = (d.store.entries('ticket') as [string, Ticket][]).filter(([, t]) => t.gid === g.id && !t.closed);
+  const done = (d.store.entries('ticketdone', `${g.id}:`) as [string, any][]).map(([, v]) => v), rates = (d.store.entries('ticketRate', `${g.id}:`) as [string, Rating][]).map(([, v]) => v);
+  const avg = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null), staff: Record<string, { handled: number; first: number[]; resolve: number[]; open: number }> = {};
+  const S = (id: string) => (staff[id] ??= { handled: 0, first: [], resolve: [], open: 0 });
+  for (const x of done) if (x.claimed) { const s = S(x.claimed); s.handled++; if (x.first && x.first >= x.opened) s.first.push(x.first - x.opened); if (x.closed >= x.opened) s.resolve.push(x.closed - x.opened); }
+  for (const [, t] of open) if (t.claimed) S(t.claimed).open++;
+  const rs = ratingStats(rates), rated = new Map(rs.staff.map((r) => [r.id, r]));
+  const queue = open.map(([ch, t]) => { const s = slaState(t, sla, now); return { ch, n: t.number, type: t.type, priority: t.priority, owner: nameOf(g, t.owner) ?? t.owner, claimed: t.claimed ? nameOf(g, t.claimed) ?? t.claimed : null, created: t.created, replied: !!t.firstReply, sla: s.state, due: s.state === 'off' ? null : t.firstReply ? s.resolveDue : Math.min(s.firstDue, s.resolveDue) }; })
+    .sort((a, b) => PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority) || a.created - b.created);
+  const allFirst = done.filter((x) => x.first && x.first >= x.opened).map((x) => x.first - x.opened), allRes = done.filter((x) => x.closed >= x.opened).map((x) => x.closed - x.opened);
+  return {
+    sla, queue,
+    totals: { open: open.length, unclaimed: open.filter(([, t]) => !t.claimed).length, overdue: queue.filter((q) => q.sla === 'first_due' || q.sla === 'resolve_due').length, closed: done.length,
+      avgFirstMin: allFirst.length ? Math.round(avg(allFirst)! / 60_000) : null, avgResolveHours: allRes.length ? Math.round(avg(allRes)! / 360_000) / 10 : null, rating: rs.n ? { avg: rs.avg, n: rs.n } : null },
+    staff: Object.entries(staff).map(([id, s]) => ({ id, name: nameOf(g, id) ?? id, handled: s.handled, open: s.open, avgFirstMin: s.first.length ? Math.round(avg(s.first)! / 60_000) : null, avgResolveHours: s.resolve.length ? Math.round(avg(s.resolve)! / 360_000) / 10 : null, rating: rated.get(id) ? { avg: rated.get(id)!.avg, n: rated.get(id)!.n } : null }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}
+export function saveTicketSla(d: D, g: G, actor: string, b: any) {
+  const num = (o: any) => Object.fromEntries(PRIORITIES.map((p) => [p, Number(o?.[p])])) as Sla['first'];
+  const next: Sla = { on: !!b.on, first: num(b.first), resolve: num(b.resolve) }, bad = badSla(next);
+  if (bad) return { ok: false, error: bad };
+  d.store.set('cfg:ticketsla', g.id, next);
+  audit(d.store, d.client, { guildId: g.id, userId: actor, feature: 'tickets.sla', phase: 'ok', detail: `${next.on ? 'on' : 'off'} (dashboard)` });
   return { ok: true };
 }

@@ -1,6 +1,7 @@
 // Staff recruitment: generated panel, guided multi-step application, private review card with decisions, interviews and a full history.
 // Approving never assigns a role by itself: `/recruit grant` is a separate, confirmed step that can never give administrator-level roles.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
+import { emitEclipse } from '../../core/bus.ts';
 import { audit } from '../../core/audit.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import { schedule } from '../../core/scheduler.ts';
@@ -274,6 +275,7 @@ export async function submit(d: Deps, iv: Iv, now = Date.now()): Promise<boolean
   if (!m) { fresh.next -= 1; d.store.set('cfg:recruit', iv.gid, fresh); return false; }
   a.msg = m.id; save(d.store, a); d.store.del('iv', iv.uid); stat(d, iv.gid, 'completed');
   audit(d.store, d.client as any, { guildId: iv.gid, userId: iv.uid, feature: 'recruit.submit', phase: 'ok', detail: `#${a.id} ${iv.pos}` });
+  emitEclipse({ type: 'app_submitted', gid: iv.gid, uid: iv.uid, key: String(a.id), app: { id: a.id, pos: POSITIONS[iv.pos]?.label ?? iv.pos } });
   await dm(d, iv.uid, dmEmbed(COLOR.success, '✅ APPLICATION SUBMITTED', `Your **${POSITIONS[iv.pos]?.label}** application in **${g.name}** was submitted as **#${a.id}**.\nThe team will review it and message you here with the decision. You can check on it any time with \`/recruit status\`.`));
   return true;
 }

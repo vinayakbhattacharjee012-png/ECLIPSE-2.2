@@ -11,7 +11,7 @@ export const PRIORITY_COLOR: Record<Priority, number> = { low: 0x10b981, normal:
 /** A ticket type = one button/option on the panel. `category` is WHERE its channels are created; `roles` are who handles it. */
 export interface TicketType { id: string; label: string; emoji?: string; description: string; category?: string; roles: string[]; reasons: string[]; welcome?: string; priority: Priority; questions?: string[] }
 export interface TicketCfg { types: Record<string, TicketType>; log?: string; transcripts?: string; maxOpen: number; closeReason: boolean; dmTranscript: boolean; namePattern: string; transcriptFormat: TranscriptFormat; remindHours?: number; closeMode?: 'delete' | 'keep'; retainHours?: number }
-export interface Ticket { gid: string; owner: string; type: string; number: number; reason: string; details: string; priority: Priority; created: number; claimed?: string; msg?: string; shot?: string; reminded?: string; closed?: { by: string; ts: number; reason: string }; firstReply?: number; notified?: number }
+export interface Ticket { gid: string; owner: string; type: string; number: number; reason: string; details: string; priority: Priority; created: number; claimed?: string; msg?: string; shot?: string; reminded?: string; closed?: { by: string; ts: number; reason: string }; firstReply?: number; notified?: number; breach?: string }
 
 export const MAX_TYPES = 25, MAX_BUTTON_TYPES = 10;
 export const freshCfg = (): TicketCfg => ({ types: {}, maxOpen: 1, closeReason: false, dmTranscript: true, namePattern: '{type}-{number}', transcriptFormat: 'text' });
@@ -74,6 +74,25 @@ export const parseQuestions = (v: unknown) => String(v ?? '').split('|').map((q)
 /** Remind when the last message is older than the limit and we have not reminded since that message. Pure, for tests. */
 export const needsReminder = (t: Pick<Ticket, 'reminded'>, lastId: string | null, lastTs: number, now: number, hours?: number) =>
   !!hours && !!lastId && t.reminded !== lastId && now - lastTs >= hours * 3_600_000;
+/** SLA targets in minutes per priority. Off by default so nothing alerts until a server opts in. */
+export interface Sla { on: boolean; first: Record<Priority, number>; resolve: Record<Priority, number> }
+export const DEFAULT_SLA: Sla = { on: false, first: { urgent: 15, high: 60, normal: 240, low: 720 }, resolve: { urgent: 240, high: 720, normal: 2880, low: 4320 } };
+export const slaOf = (s: Store, gid: string): Sla => { const v = s.get<Sla>('cfg:ticketsla', gid); return v ? { on: !!v.on, first: { ...DEFAULT_SLA.first, ...v.first }, resolve: { ...DEFAULT_SLA.resolve, ...v.resolve } } : structuredClone(DEFAULT_SLA); };
+/** Whole minutes, 1 minute to 30 days, and a first-response target no later than the resolution target. */
+export function badSla(x: Sla): string | null {
+  for (const p of PRIORITIES) {
+    const f = x.first[p], r = x.resolve[p];
+    if (![f, r].every((n) => Number.isInteger(n) && n >= 1 && n <= 43_200)) return 'Targets are whole minutes from 1 to 43200 (30 days).';
+    if (f > r) return `The ${p} first-response target must not be later than its resolution target.`;
+  }
+  return null;
+}
+/** Where an open ticket stands against its SLA. Resolution overdue outranks first-response overdue. */
+export function slaState(t: Pick<Ticket, 'created' | 'priority' | 'firstReply' | 'closed'>, sla: Sla, now: number): { state: 'ok' | 'first_due' | 'resolve_due' | 'off'; firstDue: number; resolveDue: number } {
+  const p = isPriority(t.priority) ? t.priority : 'normal', firstDue = t.created + sla.first[p] * 60_000, resolveDue = t.created + sla.resolve[p] * 60_000;
+  if (!sla.on || t.closed) return { state: 'off', firstDue, resolveDue };
+  return { state: now >= resolveDue ? 'resolve_due' : !t.firstReply && now >= firstDue ? 'first_due' : 'ok', firstDue, resolveDue };
+}
 export interface Rating { score: number; owner: string; claimed?: string; ts: number }
 /** Average rating overall and per staff member who claimed the ticket. Pure, for tests. */
 export function ratingStats(list: Rating[]) {

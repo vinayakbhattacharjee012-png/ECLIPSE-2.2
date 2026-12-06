@@ -1,10 +1,11 @@
 import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, ChannelType, FileUploadBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type TextChannel } from 'discord.js';
+import { emitEclipse } from '../../core/bus.ts';
 import { audit } from '../../core/audit.ts';
 import { gate, refuse } from '../../core/guard.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { eph, fmtDur } from '../util.ts';
-import { needsReminder, parseQuestions, ratingStats, summarySystem, transcriptForAi, type Rating } from './config.ts';
+import { needsReminder, slaOf, slaState, parseQuestions, ratingStats, summarySystem, transcriptForAi, type Rating } from './config.ts';
 import { callAI } from '../ai.ts';
 import { schedule } from '../../core/scheduler.ts';
 import { FORMATS, MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, formatTranscriptHtml, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType, type TranscriptFormat } from './config.ts';
@@ -99,6 +100,7 @@ async function closeTicket(d: Lite, guild: Guild, ch: TextChannel, by: string, r
   }
   if (cfg.dmTranscript) await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `Your ticket **#${pad(t.number)}** in **${guild.name}** was closed${reason ? `: ${reason.slice(0, 200)}` : '.'} Transcript attached.`, files: files.map((f) => new AttachmentBuilder(f.attachment as Buffer, { name: f.name ?? 'transcript.txt' })) }).catch(() => {});
   audit(d.store, d.client, { guildId: guild.id, userId: by, feature: 'ticket.close', phase: 'ok', detail: `#${t.number} ${reason}`.slice(0, 200) });
+  emitEclipse({ type: 'ticket_close', gid: guild.id, uid: t.owner, key: `${t.number}:${t.created}`, ticket: { number: t.number, type: t.type, priority: t.priority } });
   const rate = new ActionRowBuilder<ButtonBuilder>().addComponents([1, 2, 3, 4, 5].map((n) => new ButtonBuilder().setCustomId(`tickets:rate:${guild.id}:${t.number}:${n}`).setLabel('★'.repeat(n)).setStyle(n >= 4 ? ButtonStyle.Success : ButtonStyle.Secondary)));
   d.store.set('ticketRate', `${guild.id}:${t.number}`, { owner: t.owner, claimed: t.claimed, ts: Date.now(), score: 0 });
   await (await d.client.users.fetch(t.owner).catch(() => null))?.send({ content: `How was your support for ticket **#${pad(t.number)}** in **${guild.name}**? Tap a rating.`, components: [rate] }).catch(() => {});
@@ -322,6 +324,7 @@ export const component: Module['component'] = async (i, d) => {
     const t: Ticket = { gid: i.guildId, owner: i.user.id, type: ty.id, number: n, reason: reason.slice(0, 100), details, priority: ty.priority, created: Date.now(), shot };
     const msg = await ch.send({ ...ticketCard(t, ty, Object.values(cfg.types)), allowedMentions: { users: [i.user.id], roles: ty.roles } }); t.msg = msg.id; d.store.set('ticket', ch.id, t);
     audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: 'ticket.open', phase: 'ok', detail: `#${n} ${ty.id}: ${t.reason}` });
+    emitEclipse({ type: 'ticket_open', gid: i.guildId, uid: i.user.id, key: String(n), channelId: ch.id, ticket: { number: n, type: ty.id, priority: t.priority } });
     void tlog(d, i.guild, cfg, t, `🆕 opened by <@${i.user.id}> (${ty.label})`); return void i.editReply({ content: `🎫 Your ticket is ready: ${ch}` });
   }
   const t = ticketOf(d.store, i.channelId); if (!t || t.gid !== i.guildId) return void refuse(i, 'This is not an open ticket.');
@@ -395,12 +398,20 @@ export const hook: Module['hook'] = (d) => {
   const t = setInterval(async () => {
     const now = Date.now();
     for (const [chId, tk] of d.store.entries<Ticket>('ticket')) {
-      if (tk.closed) continue; const hours = cfgOf(d.store, tk.gid).remindHours; if (!hours) continue;
+      if (tk.closed) continue;
+      // SLA: alert the ticket log once per state, so a restart or the next tick never repeats it.
+      const sla = slaOf(d.store, tk.gid), st = slaState(tk, sla, now).state;
+      if ((st === 'first_due' || st === 'resolve_due') && tk.breach !== st) {
+        const logId = cfgOf(d.store, tk.gid).log, log: any = logId ? d.client.channels.cache.get(logId) : null;
+        d.store.set('ticket', chId, { ...tk, breach: st }); tk.breach = st;
+        if (log?.isSendable?.()) await log.send({ content: `⏱️ SLA ${st === 'first_due' ? 'first response' : 'resolution'} overdue · <#${chId}> · #${tk.number} · ${tk.priority}${tk.claimed ? ` · claimed by <@${tk.claimed}>` : ' · unclaimed'}`, allowedMentions: { parse: [] } }).catch(() => {});
+      }
+      const hours = cfgOf(d.store, tk.gid).remindHours; if (!hours) continue;
       const ch: any = d.client.channels.cache.get(chId); const last = ch?.lastMessageId ?? null; if (!last) continue;
       const ts = Number((BigInt(last) >> 22n) + 1420070400000n);
       if (!needsReminder(tk, last, ts, now, hours)) continue;
       const m = await ch.send({ content: `⏰ This ticket has been quiet for ${hours}h. <@${tk.owner}>${tk.claimed ? ` <@${tk.claimed}>` : ''}, is there anything else? If not, it can be closed.`, allowedMentions: { users: [tk.owner, ...(tk.claimed ? [tk.claimed] : [])] } }).catch(() => null);
       if (m) d.store.set('ticket', chId, { ...tk, reminded: m.id });
     }
-  }, 15 * 60_000); t.unref();
+  }, 5 * 60_000); t.unref();
 };

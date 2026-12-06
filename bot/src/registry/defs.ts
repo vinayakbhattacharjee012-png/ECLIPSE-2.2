@@ -24,6 +24,11 @@ d('moderation', 'mod', 'timeout', 'Timeout a member', { g: 3, p: 'ModerateMember
 d('moderation', 'mod', 'unmute', 'Remove a timeout', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
 d('moderation', 'mod', 'warn', 'Warn a member (logged as a case)', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s,severity:i', ax: axis({ reason: REASONS, severity: SEVERITY }), ctx: { type: 'user', label: 'Eclipse Warn' } });
 d('moderation', 'mod', 'cases', 'List cases for a user', { g: 3, p: 'ModerateMembers', o: 'user:u!' });
+d('automation', 'automation', 'list', 'List Automation Studio workflows and their health', { p: 'ManageGuild', e: true });
+d('automation', 'automation', 'pause', 'Pause a workflow (by name or id)', { p: 'ManageGuild', risk: true, o: 'workflow:s!' });
+d('automation', 'automation', 'resume', 'Resume a published workflow', { p: 'ManageGuild', risk: true, o: 'workflow:s!' });
+d('automation', 'automation', 'history', 'The last automation runs and any errors', { p: 'ManageGuild', e: true });
+d('automation', 'automation', 'switch', 'Switch every workflow on or off for this server', { p: 'ManageGuild', risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('casework', 'casework', 'view', 'Open a case with status, assignee, notes and evidence', { g: 3, p: 'ModerateMembers', e: true, o: 'id:i!' });
 d('casework', 'casework', 'status', 'Set a case to open, review, escalated or resolved', { g: 3, p: 'ModerateMembers', o: 'id:i!,status:s!', ax: axis({ status: ['open', 'review', 'escalated', 'resolved'] }) });
 d('casework', 'casework', 'assign', 'Assign a case to a moderator (or unassign it)', { g: 3, p: 'ModerateMembers', o: 'id:i!,staff:u,unassign:b' });
