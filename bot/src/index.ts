@@ -26,7 +26,7 @@ const FATAL_CLOSE_CODES = new Set([4004, 4013, 4014]);
 
 const client = new Client({
   // MessageContent + GuildMembers are privileged intents: enable them in the Developer Portal.
-  intents: [G.Guilds, G.GuildMembers, G.GuildMessages, G.MessageContent, G.GuildModeration, G.GuildWebhooks, G.GuildMessageReactions, G.GuildVoiceStates, G.GuildInvites],
+  intents: [G.Guilds, G.GuildMembers, G.GuildMessages, G.DirectMessages, G.MessageContent, G.GuildModeration, G.GuildWebhooks, G.GuildMessageReactions, G.GuildVoiceStates, G.GuildInvites],
   partials: [Partials.Message, Partials.Reaction, Partials.Channel],
   makeCache: Options.cacheWithLimits({
     ...Options.DefaultMakeCacheSettings,

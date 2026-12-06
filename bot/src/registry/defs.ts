@@ -329,11 +329,16 @@ d('engage', 'quest', 'list', 'Your daily and weekly quests and progress', { e: t
 d('engage', 'quest', 'create', 'Create a custom quest', { p: 'ManageGuild', risk: true, o: 'name:s!,signal:s!,target:i,period:s,points:i,description:s', ax: axis({ signal: ['msg', 'event', 'suggest'], period: ['daily', 'weekly'], target: [1, 3, 5, 10, 25] }) });
 d('engage', 'quest', 'remove', 'Turn a quest off', { p: 'ManageGuild', risk: true, o: 'id:s!' });
 d('apply', 'recruit', 'setup', 'Publish the staff application panel and set the private review channel and reviewer role', { p: 'ManageGuild', risk: true, o: 'review_channel:c!,reviewer_role:r!,panel_channel:c,cooldown_days:i', ax: axis({ cooldown_days: [0, 7, 14, 30, 60] }) });
-d('apply', 'recruit', 'config', 'Reapply cooldown and the suggested role for each position', { p: 'ManageGuild', risk: true, o: 'cooldown_days:i,position:s,role:r', ax: axis({ position: ['moderator', 'administrator', 'support', 'community_manager', 'event_manager'], cooldown_days: [0, 7, 14, 30, 60] }) });
-d('apply', 'recruit', 'list', 'List applications (reviewers only)', { e: true, o: 'status:s', ax: axis({ status: ['pending', 'info', 'hold', 'interview', 'approved', 'rejected', 'withdrawn'] }) });
+d('apply', 'recruit', 'config', 'Reapply cooldown, interview time limit and the suggested role for each position', { p: 'ManageGuild', risk: true, o: 'cooldown_days:i,interview_hours:i,position:s,role:r', ax: axis({ position: ['trial_moderator', 'moderator', 'senior_moderator', 'administrator', 'support', 'event_manager'], cooldown_days: [0, 7, 14, 30, 60], interview_hours: [6, 12, 24, 48, 72] }) });
+d('apply', 'recruit', 'list', 'List applications, or one member\'s history (reviewers only)', { e: true, o: 'status:s,user:u', ax: axis({ status: ['pending', 'info', 'hold', 'interview', 'approved', 'rejected', 'withdrawn'] }) });
 d('apply', 'recruit', 'view', 'Open one application with its full history (reviewers only)', { e: true, o: 'id:i!' });
 d('apply', 'recruit', 'feedback', 'Record interview feedback (reviewers only)', { o: 'id:i!,text:s!' });
 d('apply', 'recruit', 'grant', 'Give the staff role to an approved applicant, after confirmation', { p: 'ManageRoles', risk: true, o: 'id:i!,role:r' });
+d('apply', 'recruit', 'toggle', 'Open or close recruitment (the panel updates)', { p: 'ManageGuild', risk: true, o: 'open:b' });
+d('apply', 'recruit', 'question', 'View or edit the interview questions (max 10, 50 points each)', { p: 'ManageGuild', risk: true, e: true, o: 'number:i,text:s,category:s', ax: axis({ number: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }) });
+d('apply', 'recruit', 'blacklist', 'Block or unblock a member from applying', { p: 'ManageGuild', risk: true, o: 'user:u!,remove:b' });
+d('apply', 'recruit', 'stats', 'Recruitment analytics (reviewers only)', { e: true });
+d('apply', 'recruit', 'export', 'Export all applications as CSV (reviewers only)', { e: true });
 d('apply', 'recruit', 'status', 'Check your own application', { e: true });
 d('apply', 'recruit', 'withdraw', 'Withdraw your open application', { e: true });
 d('onboarding', 'onboard', 'setup', 'Post rules with an Accept button, starter roles and interest picker', { p: 'ManageRoles', risk: true, o: 'channel:c!,template:s,rules:s,starter_roles:s,interests:s', ax: axis({ template: ['community', 'gaming', 'study', 'creative'] }) });

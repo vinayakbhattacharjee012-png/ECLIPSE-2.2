@@ -481,6 +481,7 @@ class EclipseRuntime {
       G.Guilds,
       ...(usePrivileged ? [G.GuildMembers] : []),
       G.GuildMessages,
+      G.DirectMessages,
       ...(usePrivileged ? [G.MessageContent] : []),
       G.GuildModeration,
       G.GuildWebhooks,
