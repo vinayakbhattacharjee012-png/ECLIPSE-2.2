@@ -165,6 +165,9 @@ export function registerDashboard(app: Express) {
   route('get', '/incidents', ({ d, g, m }) => ctl.incidentList(d, g, m));
   route('post', '/incidents/:id/:kind', ({ d, g, m }, req) => ctl.incidentAction(d, g, m, decodeURIComponent(req.params.id), String(req.params.kind), req.body ?? {}));
   route('get', '/ticketops', ({ d, g }) => ctl.ticketOps(d, g));
+  route('get', '/ticketops/ticket/:n', ({ d, g }, req) => ctl.ticketFlow(d, g, Number(req.params.n)));
+  route('post', '/ticketops/ticket/:n/:kind', ({ d, g, m }, req) => ctl.ticketFlowAct(d, g, m.id, Number(req.params.n), String(req.params.kind), req.body ?? {}));
+  route('put', '/ticketops/flow', ({ d, g, m }, req) => ctl.saveTicketFlow(d, g, m.id, req.body ?? {}));
   route('put', '/ticketops/sla', ({ d, g, m }, req) => ctl.saveTicketSla(d, g, m.id, req.body ?? {}));
   route('get', '/auto/catalog', () => auto.catalog());
   route('get', '/auto/overview', ({ d, g }) => auto.overview(d, g));

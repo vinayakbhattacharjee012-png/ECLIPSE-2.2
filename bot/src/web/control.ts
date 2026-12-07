@@ -12,6 +12,7 @@ import { raidCfg } from '../modules/security/raid.ts';
 import { cfgOf as amCfg } from '../modules/automod.ts';
 import { canOperate as doomOperator, stateOf as doomState } from '../modules/doomsday/index.ts';
 import { audit } from '../core/audit.ts';
+import { addNote as addTicketNote, flowOf, movesOf, moveTo, saveMoves, stageOf, STAGES } from '../modules/tickets/flow.ts';
 import { addEvidence, addNote, assign, extraOf, setStatus, STATUSES } from '../modules/casework/index.ts';
 
 type D = { store: any; client?: any };
@@ -204,11 +205,11 @@ export function ticketOps(d: D, g: G, now = Date.now()) {
   for (const x of done) if (x.claimed) { const s = S(x.claimed); s.handled++; if (x.first && x.first >= x.opened) s.first.push(x.first - x.opened); if (x.closed >= x.opened) s.resolve.push(x.closed - x.opened); }
   for (const [, t] of open) if (t.claimed) S(t.claimed).open++;
   const rs = ratingStats(rates), rated = new Map(rs.staff.map((r) => [r.id, r]));
-  const queue = open.map(([ch, t]) => { const s = slaState(t, sla, now); return { ch, n: t.number, type: t.type, priority: t.priority, owner: nameOf(g, t.owner) ?? t.owner, claimed: t.claimed ? nameOf(g, t.claimed) ?? t.claimed : null, created: t.created, replied: !!t.firstReply, sla: s.state, due: s.state === 'off' ? null : t.firstReply ? s.resolveDue : Math.min(s.firstDue, s.resolveDue) }; })
+  const queue = open.map(([ch, t]) => { const s = slaState(t, sla, now); return { stage: stageOf(flowOf(d.store, g.id, t.number), t), ch, n: t.number, type: t.type, priority: t.priority, owner: nameOf(g, t.owner) ?? t.owner, claimed: t.claimed ? nameOf(g, t.claimed) ?? t.claimed : null, created: t.created, replied: !!t.firstReply, sla: s.state, due: s.state === 'off' ? null : t.firstReply ? s.resolveDue : Math.min(s.firstDue, s.resolveDue) }; })
     .sort((a, b) => PRIORITIES.indexOf(b.priority) - PRIORITIES.indexOf(a.priority) || a.created - b.created);
   const allFirst = done.filter((x) => x.first && x.first >= x.opened).map((x) => x.first - x.opened), allRes = done.filter((x) => x.closed >= x.opened).map((x) => x.closed - x.opened);
   return {
-    sla, queue,
+    sla, queue, stages: [...STAGES], moves: movesOf(d.store, g.id),
     totals: { open: open.length, unclaimed: open.filter(([, t]) => !t.claimed).length, overdue: queue.filter((q) => q.sla === 'first_due' || q.sla === 'resolve_due').length, closed: done.length,
       avgFirstMin: allFirst.length ? Math.round(avg(allFirst)! / 60_000) : null, avgResolveHours: allRes.length ? Math.round(avg(allRes)! / 360_000) / 10 : null, rating: rs.n ? { avg: rs.avg, n: rs.n } : null },
     staff: Object.entries(staff).map(([id, s]) => ({ id, name: nameOf(g, id) ?? id, handled: s.handled, open: s.open, avgFirstMin: s.first.length ? Math.round(avg(s.first)! / 60_000) : null, avgResolveHours: s.resolve.length ? Math.round(avg(s.resolve)! / 360_000) / 10 : null, rating: rated.get(id) ? { avg: rated.get(id)!.avg, n: rated.get(id)!.n } : null }))
@@ -223,3 +224,16 @@ export function saveTicketSla(d: D, g: G, actor: string, b: any) {
   audit(d.store, d.client, { guildId: g.id, userId: actor, feature: 'tickets.sla', phase: 'ok', detail: `${next.on ? 'on' : 'off'} (dashboard)` });
   return { ok: true };
 }
+
+const ticketByNum = (d: D, g: G, n: number) => (d.store.entries('ticket') as [string, Ticket][]).map(([, t]) => t).find((t) => t.gid === g.id && t.number === n);
+/** Private staff view of one ticket. Only reachable by dashboard managers; the ticket channel never receives this. */
+export function ticketFlow(d: D, g: G, n: number) {
+  const t = ticketByNum(d, g, n); if (!t) return { ok: false, error: 'No such ticket.' }; const f = flowOf(d.store, g.id, n), cur = stageOf(f, t);
+  return { n, stage: cur, next: cur === 'closed' ? [] : movesOf(d.store, g.id)[cur], notes: f.notes.map((x) => ({ ts: x.ts, by: nameOf(g, x.by) ?? x.by, t: x.t })), log: f.log.slice(-20).map((x) => ({ ts: x.ts, by: nameOf(g, x.by) ?? x.by, from: x.from, to: x.to })) };
+}
+export function ticketFlowAct(d: D, g: G, actor: string, n: number, kind: string, b: any) {
+  const t = ticketByNum(d, g, n); if (!t) return { ok: false, error: 'No such ticket.' };
+  const e = kind === 'stage' ? moveTo(d.store, g.id, t, actor, String(b?.stage)) : kind === 'note' ? addTicketNote(d.store, g.id, n, actor, String(b?.text ?? '')) : 'Unknown action.';
+  if (e) return { ok: false, error: e }; audit(d.store, d.client, { guildId: g.id, userId: actor, feature: `ticket.${kind}`, phase: 'ok', detail: `#${n} (dashboard)` }); return { ok: true };
+}
+export function saveTicketFlow(d: D, g: G, actor: string, b: any) { const e = saveMoves(d.store, g.id, b?.moves); if (e) return { ok: false, error: e }; audit(d.store, d.client, { guildId: g.id, userId: actor, feature: 'tickets.workflow', phase: 'ok', detail: 'moves saved (dashboard)' }); return { ok: true }; }
