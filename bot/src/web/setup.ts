@@ -26,6 +26,7 @@ export function overview(d: D, g: Guild) {
     { id: 'events', label: 'Events channel', done: has.events, hint: 'Pick where events are announced.' },
     { id: 'suggestions', label: 'Suggestions', done: has.suggestions, hint: 'Let members share ideas.' },
     { id: 'automod', label: 'Automod', done: has.automod, hint: 'Turn on the basic filters.' },
+    { id: 'antinuke', label: 'Anti-nuke', done: has.antinuke, hint: 'Catch mass deletes, bans and channel spam automatically.' },
     { id: 'antiraid', label: 'Anti-raid', done: has.antiraid, hint: 'Flag suspicious join waves.' },
   ];
   const last = historyOf(d.store, g.id)[0];

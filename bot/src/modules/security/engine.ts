@@ -29,6 +29,18 @@ export const GUARDS: Record<string, Guard> = {
   botAdd: { label: 'Unapproved bot add', audit: A.BotAdd, limit: 0, windowSec: 60, severity: 'high', immediate: true },
   vanity: { label: 'Vanity URL change', audit: A.GuildUpdate, limit: 0, windowSec: 300, severity: 'high', immediate: true },
 };
+/** One-click protection profiles. They only tune thresholds and containment; none of them bans, and the owner still sets the punishment. */
+export const PROFILES = {
+  relaxed: { label: 'Relaxed', blurb: 'Fewer false alarms for busy staff teams: thresholds are about double the default.', scale: 2, beast: false, recovery: false, autoLock: false },
+  balanced: { label: 'Balanced', blurb: 'The default thresholds. Recovery is on so deleted channels and roles come back.', scale: 1, beast: false, recovery: true, autoLock: false },
+  strict: { label: 'Strict', blurb: 'About half the default thresholds, recovery on, and the server locks itself after a confirmed attack.', scale: 0.5, beast: false, recovery: true, autoLock: true },
+} as const;
+export type ProfileId = keyof typeof PROFILES;
+export function applyProfile(c: SecCfg, id: string): string | null {
+  const p = (PROFILES as Record<string, (typeof PROFILES)[ProfileId]>)[id]; if (!p) return `Profile must be one of: ${Object.keys(PROFILES).join(', ')}.`;
+  for (const [k, g] of Object.entries(GUARDS)) c.limits[k] = { windowSec: g.windowSec, limit: g.immediate ? g.limit : Math.min(25, Math.max(1, Math.round(g.limit * p.scale))) };
+  c.recovery = p.recovery; c.autoLock = p.autoLock; c.beast = p.beast; c.on = true; return null;
+}
 export interface SecCfg {
   on: boolean; punish: Punish; autoRestore: boolean; limits: Record<string, { limit: number; windowSec: number }>;
   trusted: string[]; quarantine?: string; approvedBots: string[]; lock?: Record<string, boolean | null>;

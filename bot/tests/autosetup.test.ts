@@ -152,3 +152,8 @@ test('binds restore the previous value only when nothing changed since', () => {
   const r2: any = applyBind(s, 'g', 'events', ids); s.set('cfg:events', 'g', { ...r2.after, remind: [1] }); assert.equal(revertBind(s, 'g', 'events', r2), 'changed');
   assert.ok('skipped' in applyBind(s, 'g', 'events', ids), 'already configured'); assert.ok('skipped' in applyBind(new Store(null), 'g', 'logs', {}), 'no channel yet');
 });
+
+test('anti-nuke bind arms it when unset and never overrides an explicit choice', () => {
+  const w = world(); const r = applyBind(w.store, 'g1', 'antinuke', {}); assert.ok('after' in r); assert.equal(w.store.get('cfg:security', 'g1').on, true);
+  const off = world(); off.store.set('cfg:security', 'g1', { on: false }); assert.ok('skipped' in applyBind(off.store, 'g1', 'antinuke', {})); assert.equal(off.store.get('cfg:security', 'g1').on, false);
+});

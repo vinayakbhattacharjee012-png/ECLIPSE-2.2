@@ -19,6 +19,7 @@ async function removal(c: Parameters<Handler>[0], kind: 'ban' | 'kick' | 'softba
   const need = botNeeds(c, kind === 'kick' ? P.KickMembers : P.BanMembers); if (need) return need;
   const u = c.a.user, t = await target(c, u); if (t.err) return `⛔ ${t.err}`;
   if (kind === 'kick' && !t.member) return 'That user is not in the server.';
+  const q = (await import('./modcenter/index.ts')).gate(c, kind, reasonOf(c), { hours: kind === 'tempban' ? Number(c.a.hours ?? 24) : undefined, days: days(c.a) }); if (q) return q;
   const reason = auditReason(c), ds = days(c.a) * 86400;
   if (kind === 'kick') await t.member!.kick(reason);
   else {

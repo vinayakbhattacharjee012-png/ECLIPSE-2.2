@@ -6,6 +6,7 @@ import { defaults as WELCOME_TEXT } from '../community.ts';
 import { DEFAULT_REMIND } from '../events/index.ts';
 import { DEFAULT_SETTINGS } from '../giveaways/model.ts';
 import { defaultLogsCfg } from '../logs/index.ts';
+import { freshSec } from '../security/engine.ts';
 import { freshRaid } from '../security/raid.ts';
 import { freshCfg } from '../tickets/config.ts';
 
@@ -20,6 +21,7 @@ export const BINDS: Record<string, Binder> = {
   events: { cfg: 'events', need: ['events.channel'], isSet: (c) => !!c?.ch, make: (c, i) => ({ remind: DEFAULT_REMIND, next: 0, ...(c ?? {}), ch: i['events.channel'] }) },
   suggestions: { cfg: 'suggest', need: ['suggestions.channel'], isSet: (c) => !!c?.channel, make: (c, i) => ({ anon: true, next: 0, ...(c ?? {}), channel: i['suggestions.channel'] }) },
   automod: { cfg: 'automod', need: [], isSet: (c) => !!c, make: () => { const a = structuredClone(DEFAULTS); for (const r of ['spam', 'duplicates', 'mentions', 'zalgo']) if (a.rules[r]) a.rules[r].on = true; return a; } },
+  antinuke: { cfg: 'security', need: [], isSet: (c) => !!c, make: () => ({ ...freshSec(), on: true }) },
   antiraid: { cfg: 'antiraid', need: [], isSet: (c) => !!c, make: () => ({ ...freshRaid(), on: true, action: 'flag', autoLock: false }) },
 };
 export const hasMap = (s: Store, gid: string): Record<string, boolean> => Object.fromEntries(Object.entries(BINDS).map(([m, b]) => [m, b.isSet(s.get(`cfg:${b.cfg}`, gid))]));

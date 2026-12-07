@@ -10,6 +10,7 @@ import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type M
 import { EIcon } from './components/EIcon';
 import GiveawaysPolished from './components/GiveawaysPolished';
 import SetupWizard from './components/SetupWizard';
+import ModerationCenter from './components/ModerationCenter';
 import InvitesPanel from './components/InvitesPanel';
 import CommunityPanel from './components/CommunityPanel';
 import { CaseManagement, EventCenter } from './components/EventsCases';
@@ -90,12 +91,13 @@ type NavTab =
   | 'secoverview'
   | 'ticketops'
   | 'automation'
-  | 'setup';
+  | 'setup'
+  | 'modcenter';
 
 const CATEGORIES = [
   { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }, { label: 'Auto Setup', id: 'setup' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
   { name: 'Community', icon: 'star', items: [{ label: 'Onboarding', id: 'onboarding' }, { label: 'Verification Gate', id: 'verification' }, { label: 'XP & Leaderboards', id: 'leveling' }, { label: 'Quests & Achievements', id: 'engage' }, { label: 'Invites Tracker', id: 'invites' }] },
-  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }, { label: 'Moderation Reports', id: 'reports' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
+  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Center', id: 'modcenter' }, { label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }, { label: 'Moderation Reports', id: 'reports' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
   { name: 'Tickets & Support', icon: 'archive', items: [{ label: 'Ticket Operations', id: 'ticketops' }, { label: 'Manage Tickets', id: 'tickets-manager' }, { label: 'Ticket Panel Builder', id: 'tickets-builder' }] },
   { name: 'Automation', icon: 'settings', items: [{ label: 'Automation Studio', id: 'automation' }] },
   { name: 'Staff', icon: 'lock', items: [{ label: 'Recruitment', id: 'recruitment' }, { label: 'Anti-Nuke & Command Access', id: 'shield' }] },
@@ -545,6 +547,7 @@ export function Dashboard() {
           {tab === 'logs' && <Logs gid={sel} api={api} onError={setErr} />}
           {tab === 'shield' && <Shield gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'giveaways' && <GiveawaysPolished gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
+          {tab === 'modcenter' && <ModerationCenter gid={sel} api={api} onError={setErr} />}
           {tab === 'setup' && <SetupWizard gid={sel} api={api} onError={setErr} />}
           {tab === 'automation' && <AutomationStudio gid={sel} api={api} onError={setErr} />}
           {tab === 'ticketops' && <TicketOps gid={sel} api={api} onError={setErr} />}

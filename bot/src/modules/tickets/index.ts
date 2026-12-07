@@ -11,6 +11,7 @@ import { schedule } from '../../core/scheduler.ts';
 import { FORMATS, MAX_BUTTON_TYPES, MAX_TYPES, PRESETS, PRIORITIES, PRIORITY_COLOR, PRIORITY_ICON, cfgOf, formatTranscript, formatTranscriptHtml, isPriority, isStaff, nextNumber, openCount, parseReasons, sanitizeName, saveCfg, slug, ticketName, validPattern, validateType, type Line, type Priority, type Ticket, type TicketCfg, type TicketType, type TranscriptFormat } from './config.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 import { COLOR } from '../../ui/theme.ts';
+import { addNote, flowOf, moveTo, stageOf } from './flow.ts';
 
 type Lite = Pick<Deps, 'client' | 'store'>;
 const btn = (id: string, label: string, style = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
@@ -243,6 +244,18 @@ export const H: Record<string, Handler> = {
   async 'ticket.rename'(c) {
     const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; const n = sanitizeName(String(c.a.name)); if (!n) return '⛔ Use letters, numbers, `-` or `_`.';
     await h.ch.setName(n, `renamed by ${c.actor.user.tag}`); return `✅ Renamed to \`${n}\`.`;
+  },
+  async 'ticket.stage'(c) {
+    const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; const err = moveTo(c.store, c.guild.id, h.t, c.actor.id, String(c.a.stage));
+    if (err) return `⛔ ${err}`; audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'ticket.stage', phase: 'ok', detail: `#${h.t.number} → ${c.a.stage}` }); return `🔁 Ticket stage is now **${c.a.stage}**.`;
+  },
+  async 'ticketnote.add'(c) { // private: only the staff member sees the reply, and nothing is posted in the channel
+    const h = here(c, true); if (typeof h === 'string') return eph(h); const e = needStaff(c, h.t); if (e) return eph(e); const err = addNote(c.store, c.guild.id, h.t.number, c.actor.id, String(c.a.text));
+    return eph(err ? `⛔ ${err}` : `🔒 Private note saved. The ticket opener can't see it.`);
+  },
+  async 'ticketnote.view'(c) {
+    const h = here(c, true); if (typeof h === 'string') return eph(h); const e = needStaff(c, h.t); if (e) return eph(e); const f = flowOf(c.store, c.guild.id, h.t.number);
+    return { content: `**Ticket #${h.t.number}** · stage **${stageOf(f, h.t)}**\n${f.notes.slice(-10).map((n) => `<t:${Math.floor(n.ts / 1000)}:R> <@${n.by}>: ${n.t}`).join('\n') || 'No private notes yet.'}`.slice(0, 1900), flags: 64, allowedMentions: { parse: [] } };
   },
   async 'ticket.priority'(c) {
     const h = here(c); if (typeof h === 'string') return h; const e = needStaff(c, h.t); if (e) return e; if (!isPriority(c.a.level)) return `⛔ level: ${PRIORITIES.join(' | ')}.`;

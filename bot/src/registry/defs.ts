@@ -29,6 +29,12 @@ d('automation', 'automation', 'pause', 'Pause a workflow (by name or id)', { p: 
 d('automation', 'automation', 'resume', 'Resume a published workflow', { p: 'ManageGuild', risk: true, o: 'workflow:s!' });
 d('automation', 'automation', 'history', 'The last automation runs and any errors', { p: 'ManageGuild', e: true });
 d('automation', 'automation', 'switch', 'Switch every workflow on or off for this server', { p: 'ManageGuild', risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
+d('modcenter', 'modcenter', 'queue', 'Requests waiting for a second staff member to approve', { g: 3, p: 'ModerateMembers', e: true });
+d('modcenter', 'modcenter', 'approve', 'Approve a queued ban, kick, softban or tempban (not your own)', { g: 2, p: 'ModerateMembers', risk: true, o: 'id:i!,note:s' });
+d('modcenter', 'modcenter', 'deny', 'Deny a queued request', { g: 2, p: 'ModerateMembers', risk: true, o: 'id:i!,note:s' });
+d('modcenter', 'modcenter', 'cancel', 'Cancel your own queued request', { g: 3, p: 'ModerateMembers', o: 'id:i!' });
+d('modcenter', 'modcenter', 'config', 'Require approval for sensitive actions', { g: 1, p: 'Administrator', risk: true, o: 'enabled:b,actions:s', ax: axis({ enabled: [true, false] }) });
+d('modcenter', 'modcenter', 'member', 'Risk profile built from recorded facts', { g: 3, p: 'ModerateMembers', e: true, o: 'user:u!' });
 d('casework', 'casework', 'view', 'Open a case with status, assignee, notes and evidence', { g: 3, p: 'ModerateMembers', e: true, o: 'id:i!' });
 d('casework', 'casework', 'status', 'Set a case to open, review, escalated or resolved', { g: 3, p: 'ModerateMembers', o: 'id:i!,status:s!', ax: axis({ status: ['open', 'review', 'escalated', 'resolved'] }) });
 d('casework', 'casework', 'assign', 'Assign a case to a moderator (or unassign it)', { g: 3, p: 'ModerateMembers', o: 'id:i!,staff:u,unassign:b' });
@@ -101,6 +107,7 @@ d('security', 'dashboard', 'dashboard', 'Interactive control dashboard', { t: 1,
 d('security', 'antinuke', 'panel', 'Anti-Nuke dashboard tab', { t: 1, e: true });
 d('security', 'antinuke', 'toggle', 'Turn anti-nuke on/off', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('security', 'antinuke', 'threshold', 'Set a guard threshold (owner only)', { t: 0, risk: true, o: 'guard:s!,limit:i!,window_sec:i!', ax: axis({ guard: GUARD_KEYS, limit: range(0, 25), window_sec: [5, 10, 20, 30, 60, 120, 300] }) });
+d('security', 'antinuke', 'profile', 'Apply a protection profile: relaxed, balanced or strict (owner only)', { t: 0, risk: true, o: 'name:s!', ax: axis({ name: ['relaxed', 'balanced', 'strict'] }) });
 d('security', 'antinuke', 'punish', 'Set the punishment (owner only)', { t: 0, risk: true, o: 'action:s!', ax: axis({ action: PUNISH }) });
 d('security', 'antinuke', 'autorestore', 'Auto-restore from latest backup after an attack', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('security', 'antinuke', 'whitelist', 'Whitelist a user/role from anti-nuke', { t: 1, risk: true, o: 'user:u,role:r,remove:b' });
@@ -198,6 +205,9 @@ d('tickets', 'ticket', 'type-edit', 'Edit a ticket type', { p: 'ManageGuild', ri
 d('tickets', 'ticket', 'type-remove', 'Remove a ticket type', { p: 'ManageGuild', risk: true, o: 'id:s!' });
 d('tickets', 'ticket', 'types', 'List ticket types, categories and reasons', { p: 'ManageGuild', e: true });
 d('tickets', 'ticket', 'panel', 'Post the ticket panel', { p: 'ManageGuild', risk: true, o: 'channel:c,style:s,title:s,description:s,types:s' });
+d('tickets', 'ticket', 'stage', 'Move this ticket along its workflow (staff)', { o: 'stage:s!', ax: axis({ stage: ['open', 'assigned', 'in_progress', 'waiting', 'resolved'] }) });
+d('tickets', 'ticketnote', 'add', 'Add a private staff note to this ticket', { e: true, o: 'text:s!' });
+d('tickets', 'ticketnote', 'view', 'Read this ticket’s private staff notes and stage', { e: true });
 d('tickets', 'ticket', 'claim', 'Claim this ticket');
 d('tickets', 'ticket', 'unclaim', 'Release your claim on this ticket');
 d('tickets', 'ticket', 'transfer', 'Hand this ticket to another staff member', { o: 'user:u!' });

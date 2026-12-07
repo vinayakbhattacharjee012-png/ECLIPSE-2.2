@@ -16,6 +16,7 @@ export const MODULES: ModuleDef[] = [
   { id: 'applications', label: 'Staff applications', desc: 'A private channel where staff applications are reviewed. Publish the panel with /recruit setup.', icon: 'clipboard' },
   { id: 'suggestions', label: 'Suggestions', desc: 'A channel where members post ideas.', icon: 'bulb', binds: 'Use it as the suggestions channel' },
   { id: 'automod', label: 'Automod', desc: 'Turns on spam, duplicate, mass-mention and zalgo filters.', icon: 'filter', binds: 'Enable the four basic filters' },
+  { id: 'antinuke', label: 'Anti-nuke', desc: 'Turns on automatic protection: mass channel, role, ban and webhook actions by anyone who is not the owner or trusted are caught and contained.', icon: 'shield', binds: 'Arm anti-nuke' },
   { id: 'antiraid', label: 'Basic anti-raid', desc: 'Flags suspicious join waves. It never kicks or locks anything on its own.', icon: 'radar', binds: 'Enable raid flagging' },
   { id: 'community', label: 'Community channels', desc: 'Starter chat channels that suit the server type.', icon: 'chat' },
 ];
@@ -48,7 +49,7 @@ export const BASE: Spec[] = [
 
 export interface Preset { id: string; label: string; blurb: string; icon: string; modules: string[]; extra: Spec[] }
 const C = (id: string, name: string, why: string, kind: SpecKind = 'text', topic?: string): Spec => S(`community.${id}`, 'community', kind, name, why, { parent: 'cat.community', ...(topic ? { topic } : {}) });
-const CORE = ['logs', 'welcome', 'announcements', 'staff', 'automod', 'antiraid', 'community'];
+const CORE = ['logs', 'welcome', 'announcements', 'staff', 'automod', 'antinuke', 'antiraid', 'community'];
 export const PRESETS: Preset[] = [
   { id: 'gaming', label: 'Gaming community', icon: 'gamepad', blurb: 'Squads, clips and events.', modules: [...CORE, 'verification', 'giveaways', 'events', 'tickets'],
     extra: [C('chat', 'game-chat', 'Main chat.'), C('lfg', 'looking-for-group', 'Find teammates.'), C('clips', 'clips', 'Share highlights.'), C('lounge', 'Lounge', 'Voice hangout.', 'voice')] },

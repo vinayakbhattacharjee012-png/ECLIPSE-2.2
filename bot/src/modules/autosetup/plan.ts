@@ -59,7 +59,7 @@ export function buildPlan(snap: Snap, presetId: string, wanted?: string[]): Plan
   // Configuration binds: only when nothing is configured yet.
   for (const m of MODULES) {
     if (!m.binds || !modules.includes(m.id)) continue;
-    const needsChannel = !['automod', 'antiraid'].includes(m.id), dep = needsChannel ? items.find((i) => i.module === m.id && i.kind === 'text' && i.id.endsWith(m.id === 'tickets' ? '.log' : '.channel')) : null;
+    const needsChannel = !['automod', 'antiraid', 'antinuke'].includes(m.id), dep = needsChannel ? items.find((i) => i.module === m.id && i.kind === 'text' && i.id.endsWith(m.id === 'tickets' ? '.log' : '.channel')) : null;
     const base: Item = { id: `bind.${m.id}`, module: m.id, kind: 'config', name: m.binds, status: 'set' };
     if (snap.has[m.id]) items.push({ ...base, status: 'kept', reason: 'This is already configured. It will not be changed.' });
     else if (dep && dep.status === 'blocked') items.push({ ...base, status: 'blocked', reason: 'The channel it needs cannot be created.' });

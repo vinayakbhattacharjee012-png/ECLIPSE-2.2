@@ -24,6 +24,8 @@ export const ROOT_DESC: Record<string, string> = {
   quest: 'Daily and weekly quests',
   recruit: 'Staff applications, reviews and interviews',
   casework: 'Case status, assignment, notes and evidence',
+  ticketnote: 'Private staff notes on a ticket (the opener never sees them)',
+  modcenter: 'Approval queue for sensitive actions and member risk profiles',
   automation: 'Automation Studio workflows: list, pause, resume, history',
   event: 'Community events: registration, waitlist, reminders, check-in',
   onboard: 'Rules acceptance, starter roles and interests',

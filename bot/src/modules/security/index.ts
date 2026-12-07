@@ -12,7 +12,7 @@ import { target } from '../util.ts';
 import { isTab, render, type Tab } from './dashboard.ts';
 import { applyToggle, isToggleKey } from './controlcenter.ts';
 import { confirmUI } from '../../core/dispatch.ts';
-import { GUARDS, cfgOf, isWhitelisted, saveSec, slide, tripped, type Punish } from './engine.ts';
+import { GUARDS, PROFILES, applyProfile, cfgOf, freshSec, type ProfileId, isWhitelisted, saveSec, slide, tripped, type Punish } from './engine.ts';
 import { lockdown, recover } from './lockdown.ts';
 import { raidCfg, saveRaid, scoreJoin, surge, type RaidAction } from './raid.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
@@ -121,6 +121,7 @@ export const H: Record<string, Handler> = {
     const s = cfgOf(c.store, c.guild.id), k = String(c.a.guard); if (!GUARDS[k]) return `Guards: ${Object.keys(GUARDS).join(', ')}`;
     s.limits[k] = { limit: Math.min(25, Math.max(0, Number(c.a.limit))), windowSec: Math.min(300, Math.max(1, Number(c.a.window_sec))) }; saveSec(c.store, c.guild.id, s); return `✅ ${GUARDS[k].label}: ${s.limits[k].limit} per ${s.limits[k].windowSec}s.`;
   },
+  async 'antinuke.profile'(c) { const s = cfgOf(c.store, c.guild.id), e = applyProfile(s, String(c.a.name)); if (e) return `⛔ ${e}`; saveSec(c.store, c.guild.id, s); const p = PROFILES[String(c.a.name) as ProfileId]; return `✅ **${p.label}** profile applied and anti-nuke is on. ${p.blurb} Punishment stays **${s.punish}**; change it with /antinuke punish.`; },
   async 'antinuke.punish'(c) { const s = cfgOf(c.store, c.guild.id), p = String(c.a.action) as Punish; if (!PUNISH.includes(p)) return `action: ${PUNISH.join(' | ')}`; s.punish = p; saveSec(c.store, c.guild.id, s); return `✅ Punishment: **${p}**.`; },
   async 'antinuke.autorestore'(c) { const s = cfgOf(c.store, c.guild.id); s.autoRestore = !!c.a.enabled; saveSec(c.store, c.guild.id, s); return `♻️ Auto-restore from latest backup: **${s.autoRestore ? 'on' : 'off'}**.`; },
   async 'antinuke.whitelist'(c) {
@@ -222,6 +223,7 @@ export const component: Module['component'] = async (i, d) => {
 
 export const hook: Module['hook'] = (d) => {
   const c = d.client, on = (g: Guild) => cfgOf(d.store, g.id).on, isCat = (x: any) => x.type === ChannelType.GuildCategory;
+  c.on('guildCreate', (g) => { if (!d.store.get('cfg:security', g.id)) saveSec(d.store, g.id, { ...freshSec(), on: true }); }); // new servers start armed; an explicit off is never overridden
   c.on('channelCreate', (x) => void watch(d, x.guild, isCat(x) ? 'categoryCreate' : 'channelCreate'));
   c.on('channelDelete', (x) => 'guild' in x && void watch(d, x.guild, isCat(x) ? 'categoryDelete' : 'channelDelete', { recover: () => x.guild.channels.create(channelClone(x)) }));
   c.on('channelUpdate', (o, n) => 'guild' in n && void watch(d, n.guild, isCat(n) ? 'categoryUpdate' : 'channelUpdate'));

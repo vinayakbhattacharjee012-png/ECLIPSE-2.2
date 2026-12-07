@@ -32,7 +32,7 @@ test('ROOT_DESC maps every slash root cleanly with no stale keys', () => {
 /** Discord counts command, option and choice names and descriptions (not JSON syntax) toward its 8000-character cap; we hold ourselves to 6000. */
 const discordSize = (o: any): number => (o.name?.length ?? 0) + (o.description?.length ?? 0) + (o.options ?? []).reduce((n: number, x: any) => n + discordSize(x), 0) + (o.choices ?? []).reduce((n: number, x: any) => n + String(x.name).length + String(x.value).length, 0);
 test('slash payload stays within Discord limits', () => {
-  const cmds = buildCommands(); assert.equal(cmds.length, 93, `${cmds.length} top-level`); // Discord allows 100
+  const cmds = buildCommands(); assert.equal(cmds.length, 95, `${cmds.length} top-level`); // Discord allows 100
   for (const c of cmds) {
     assert.ok(discordSize(c) <= 6000, `${c.name} payload too big (${discordSize(c)})`); assert.ok(!c.options || c.options.length <= 25, c.name);
     for (const s of c.options ?? []) assert.ok((s.options?.length ?? 0) <= 25, `${c.name} ${s.name}: Discord allows 25 options per subcommand`);
