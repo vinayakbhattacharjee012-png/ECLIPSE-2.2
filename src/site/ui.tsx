@@ -155,7 +155,8 @@ export function Footer() {
 /* ───────── marketing sections ───────── */
 export function Hero() {
   return (
-    <section className="relative overflow-hidden">
+    <section className="group/hero relative overflow-hidden" onPointerMove={(e) => { const r = e.currentTarget.getBoundingClientRect(); e.currentTarget.style.setProperty('--mx', `${e.clientX - r.left}px`); e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`); }}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 hidden opacity-0 transition-opacity duration-500 group-hover/hero:opacity-100 md:block" style={{ background: 'radial-gradient(420px circle at var(--mx,50%) var(--my,30%), rgba(139,92,246,.16), transparent 65%)' }} />
       <div aria-hidden className="float-slow pointer-events-none absolute -top-48 left-1/2 h-[30rem] w-[60rem] -translate-x-1/2 rounded-full bg-[#8B5CF6]/25 blur-[130px]" />
       <div aria-hidden className="float-slow pointer-events-none absolute right-[-10rem] top-40 h-72 w-72 rounded-full bg-[#D946EF]/15 blur-[110px] [animation-delay:-6s]" />
       <div aria-hidden className="eclipse-ring pointer-events-none absolute left-1/2 top-24 hidden h-[26rem] w-[26rem] -translate-x-1/2 rounded-full sm:block" />

@@ -1,5 +1,6 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from './router';
+import { HeroDemo } from './hero-demo';
 import { ShowcaseMarquee } from './showcase';
 import { btnGhost, Container, CTASection, FeatureGrid, Hero, ProductPreview, SectionHead, SecurityShowcase, StatisticsSection } from './ui';
 
@@ -7,6 +8,7 @@ export function Home() {
   return (
     <>
       <Hero />
+      <HeroDemo />
       <ShowcaseMarquee />
       <StatisticsSection />
       <section className="py-20"><Container>
