@@ -143,7 +143,7 @@ export function Footer() {
       <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2"><Logo /><p className="mt-4 max-w-xs text-sm leading-relaxed text-[#A1A1AA]">Moderation, security and community management for Discord, in one platform.</p>
           {data?.supportUrl && <a href={data.supportUrl} target="_blank" rel="noreferrer noopener" className="mt-5 inline-flex items-center gap-1.5 text-sm text-[#A78BFA] hover:text-white">Join the support server <ExternalLink size={13} aria-hidden /></a>}</div>
-        {col('Product', [['/features', 'Features'], ['/commands', 'Commands'], ['/security', 'Security'], ['/dashboard', 'Dashboard'], ['/assistant', 'Assistant']])}
+        {col('Product', [['/features', 'Features'], ['/commands', 'Commands'], ['/protection', 'Protection'], ['/security', 'Security disclosure'], ['/dashboard', 'Dashboard'], ['/assistant', 'Assistant']])}
         {col('Resources', [['/docs', 'Documentation'], ['/getting-started', 'Getting started'], ['/faq', 'FAQ'], ['/about', 'About'], ['/changelog', 'Changelog'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']])}
         {col('Legal', [['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy']])}
       </Container>

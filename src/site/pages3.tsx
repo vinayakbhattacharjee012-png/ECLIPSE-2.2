@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { DOCS, FAQ, FEATURES, SECURITY_LAYERS } from './data';
 import { buildIndex } from './extras';
 import { Link, navigate, usePath } from './router';
-import { AddToDiscord, btnGhost, Container, CTASection, cx, FAQAccordion, PageHeader, Reveal, SectionHead, useCommands } from './ui';
+import { AddToDiscord, btnGhost, btnPrimary, Container, CTASection, cx, FAQAccordion, PageHeader, Reveal, SectionHead, useCommands } from './ui';
 
 /* ───────── /search?q= ───────── */
 export function SearchPage() {
@@ -73,6 +73,29 @@ export function About() {
         <section><SectionHead title="How it protects a server" />
           <ul className="grid gap-3 md:grid-cols-2">{SECURITY_LAYERS.map((l) => <li key={l.title} className="rounded-xl border border-[#272333] bg-[#17171D] p-4"><span className="block text-sm font-medium text-white">{l.title}</span><span className="mt-1 block text-xs leading-relaxed text-[#A1A1AA]">{l.text}</span></li>)}</ul></section>
         <section className="mx-auto max-w-3xl rounded-2xl border border-[#272333] bg-[#111114] p-8 text-center text-sm leading-relaxed text-[#A1A1AA]">See <Link to="/privacy" className="text-[#A78BFA] underline">what we store</Link>, check <Link to="/status" className="text-[#A78BFA] underline">live status</Link>, or read the <Link to="/changelog" className="text-[#A78BFA] underline">changelog</Link>.</section>
+      </Container>
+    </>
+  );
+}
+
+/* ───────── /security: vulnerability disclosure ───────── */
+const SEVERITY: [string, string][] = [
+  ['Critical', 'Remote code execution, token or secret exposure, or a flaw that lets someone take over servers or accounts at scale.'],
+  ['High', 'Bypass of anti-nuke, anti-raid or permission controls, or unauthorised access to another server’s data.'],
+  ['Medium', 'Limited data exposure, or an abuse path that needs unusual conditions or staff access.'],
+  ['Low', 'Hardening issues and minor information leaks with little practical impact.'],
+];
+export function SecurityDisclosure() {
+  return (
+    <>
+      <PageHeader eyebrow="Security" title="Report a vulnerability." text="If you have found a security problem in ECLIPSE, tell us privately first. We would rather fix it before anyone else is affected.">
+        <Link to="/support" className={btnPrimary}>Open the support server</Link>
+      </PageHeader>
+      <Container className="grid gap-6 py-14 md:grid-cols-2">
+        <section className="rounded-2xl border border-[#272333] bg-[#17171D] p-6"><SectionHead title="How to report" /><ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed text-[#A1A1AA]"><li>Do not post the details publicly, in the support server or anywhere else.</li><li>Ask in the support server for a private channel for security reports, or send a short message there that asks for one.</li><li>Include what you found, the steps to reproduce it, and the impact you expect. Never include another person’s token, password or personal data.</li></ol></section>
+        <section className="rounded-2xl border border-[#272333] bg-[#17171D] p-6"><SectionHead title="What to expect" /><ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-[#A1A1AA]"><li>We aim to acknowledge your report within a few days.</li><li>We will confirm the severity, keep you informed, and credit you if you want.</li><li>Please give us a reasonable time to fix the issue before you disclose it publicly.</li></ul></section>
+        <section className="rounded-2xl border border-[#272333] bg-[#17171D] p-6 md:col-span-2"><SectionHead title="Severity" /><dl className="grid gap-3 md:grid-cols-2">{SEVERITY.map(([k, v]) => <div key={k} className="rounded-xl border border-[#272333] p-4"><dt className="text-sm font-semibold text-white">{k}</dt><dd className="mt-1 text-sm text-[#A1A1AA]">{v}</dd></div>)}</dl></section>
+        <section className="rounded-2xl border border-[#272333] bg-[#111114] p-6 md:col-span-2 text-sm leading-relaxed text-[#A1A1AA]"><p>Security reports are handled privately, and we do not publish vulnerability details or infrastructure configuration. The <Link to="/protection" className="text-[#A78BFA] underline">protection overview</Link> describes what ECLIPSE does; this page explains how to report a flaw in it.</p></section>
       </Container>
     </>
   );

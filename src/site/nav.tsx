@@ -5,7 +5,7 @@ import { Link, usePath } from './router';
 import { AddToDiscord, btnGhost, btnPrimary, Container, cx, Logo, OpenDashboard } from './ui';
 
 export const FEATURE_PAGES: [string, string][] = [['/features', 'All features'], ['/moderation', 'Moderation'], ['/automod', 'AutoMod'], ['/leveling', 'Leveling'], ['/tickets', 'Tickets'], ['/antinuke', 'Anti-Nuke'], ['/antiraid', 'Anti-Raid'], ['/verification', 'Verification'], ['/giveaways', 'Giveaways'], ['/polls', 'Polls'], ['/logging', 'Logging'], ['/invites', 'Invite tracking']];
-const NAV: [string, string][] = [['/security', 'Security'], ['/commands', 'Commands'], ['/docs', 'Docs'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']];
+const NAV: [string, string][] = [['/protection', 'Protection'], ['/commands', 'Commands'], ['/docs', 'Docs'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']];
 const link = (on: boolean) => cx('rounded-lg px-3 py-2 text-sm font-medium transition-colors', on ? 'bg-white/[0.07] text-white' : 'text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white');
 
 function FeaturesMenu({ path }: { path: string }) {

@@ -16,6 +16,7 @@ const Features = P1('Features'), Commands = P1('Commands'), Security = P1('Secur
 const Status = P2('Status'), Changelog = P2('Changelog'), Community = P2('Community'), Assistant = P2('Assistant'), Detail = P2('FeatureDetail');
 const P3 = (n: string) => pg(() => import('./site/pages3'), n), SearchPage = P3('SearchPage'), FaqPage = P3('FaqPage'), GettingStarted = P3('GettingStarted'), About = P3('About');
 // legal pages are small and load with the shell, so the footer never jumps while a lazy chunk arrives
+const SecurityDisclosure = P3('SecurityDisclosure');
 const Terms = TermsPage, Privacy = PrivacyPage;
 
 interface Route { el: ComponentType<any>; title: string; desc: string }
@@ -41,7 +42,8 @@ export const ROUTES: Record<string, Route> = {
   '/community': { el: Community, title: 'Community', desc: 'Announcements, the public roadmap, feature requests and voting for ECLIPSE.' },
   '/assistant': { el: Assistant, title: 'Assistant', desc: 'Ask the ECLIPSE assistant about setup, commands and security settings.' },
   '/commands': { el: Commands, title: 'Commands', desc: 'Search every ECLIPSE command with descriptions, usage, arguments and required permissions.' },
-  '/security': { el: Security, title: 'Security', desc: 'How ECLIPSE protects a Discord server: anti-nuke architecture, anti-raid, permission controls, moderation safeguards and security logging.' },
+  '/protection': { el: Security, title: 'Protection', desc: 'How ECLIPSE protects a Discord server: anti-nuke architecture, anti-raid, permission controls, moderation safeguards and security logging.' },
+  '/security': { el: SecurityDisclosure, title: 'Security disclosure', desc: 'Report a vulnerability in ECLIPSE responsibly: how to report, what to expect and how we classify severity.' },
   '/dashboard': { el: Dashboard, title: 'Dashboard', desc: 'Sign in with Discord to manage ECLIPSE for your server from the web dashboard.' },
   '/docs': { el: Docs, title: 'Documentation', desc: 'Getting started, installation, configuration, moderation, security, tickets, leveling and troubleshooting guides for ECLIPSE.' },
   '/status': { el: Status, title: 'Status', desc: 'Live service status for the ECLIPSE bot, API, dashboard and database.' },

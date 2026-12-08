@@ -23,7 +23,7 @@ export function Home() {
       <section className="py-20"><Container>
         <SectionHead eyebrow="Security" title="Defence in layers" text="Anti-nuke, anti-raid, permission controls and recovery tools that work together." />
         <SecurityShowcase limit={4} />
-        <div className="mt-8 text-center"><Link to="/security" className={btnGhost}>How protection works <ArrowRight size={15} aria-hidden /></Link></div>
+        <div className="mt-8 text-center"><Link to="/protection" className={btnGhost}>How protection works <ArrowRight size={15} aria-hidden /></Link></div>
       </Container></section>
       <Journey />
       <CTASection />

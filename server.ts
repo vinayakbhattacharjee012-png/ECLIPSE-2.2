@@ -240,7 +240,7 @@ async function startServer() {
   app.get('/robots.txt', (req, res) => { res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /operator\nDisallow: /api/\n\nSitemap: ${siteOrigin(req)}/sitemap.xml\n`); });
   app.get('/sitemap.xml', (req, res) => {
     const o = siteOrigin(req);
-    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/moderation', '/automod', '/leveling', '/tickets', '/antinuke', '/antiraid', '/verification', '/giveaways', '/polls', '/logging', '/invites', '/getting-started', '/faq', '/about', '/search', '/commands', '/security', '/docs', '/changelog', '/community', '/assistant', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/moderation', '/automod', '/leveling', '/tickets', '/antinuke', '/antiraid', '/verification', '/giveaways', '/polls', '/logging', '/invites', '/getting-started', '/faq', '/about', '/search', '/commands', '/protection', '/security', '/docs', '/changelog', '/community', '/assistant', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
   });
 
   // Operator-managed site settings (for hosts where editing environment variables is awkward). Values are write-only: the API reports set/unset, never the value.
