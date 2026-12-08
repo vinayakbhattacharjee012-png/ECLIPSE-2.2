@@ -30,6 +30,17 @@ export const useSiteInfo = () => useAsync(() => getJson<SiteInfo>('/api/public/i
 export const useCommands = () => useAsync(() => getJson<Overview>('/api/bot/commands').catch(() => getJson<Overview>('/commands.json')));
 
 /* ───────── small primitives ───────── */
+/** Fades and lifts its children into view once, when scrolled to. Static for reduced-motion users or without IntersectionObserver. */
+export function Reveal({ children, delay = 0, className }: { children: ReactNode; delay?: number; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null); const [on, setOn] = useState(() => typeof IntersectionObserver === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const el = ref.current; if (on || !el) return;
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setOn(true); io.disconnect(); } }, { rootMargin: '0px 0px -8% 0px' });
+    io.observe(el); return () => io.disconnect();
+  }, [on]);
+  return <div ref={ref} style={{ transitionDelay: `${delay}ms` }} className={cx('reveal', on && 'reveal-in', className)}>{children}</div>;
+}
+
 export const cx = (...a: (string | false | undefined)[]) => a.filter(Boolean).join(' ');
 export const Container = ({ children, className }: { children: ReactNode; className?: string }) => <div className={cx('mx-auto w-full max-w-6xl px-5 sm:px-8', className)}>{children}</div>;
 
@@ -52,11 +63,11 @@ export const OpenDashboard = ({ className = btnGhost }: { className?: string }) 
 
 export function SectionHead({ eyebrow, title, text }: { eyebrow?: string; title: string; text?: string }) {
   return (
-    <div className="mx-auto mb-10 max-w-2xl text-center">
+    <Reveal className="mx-auto mb-10 max-w-2xl text-center">
       {eyebrow && <p className="mb-3 text-xs font-semibold uppercase tracking-[.2em] text-[#A78BFA]">{eyebrow}</p>}
       <h2 className="font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">{title}</h2>
       {text && <p className="mt-4 text-base text-[#A1A1AA]">{text}</p>}
-    </div>
+    </Reveal>
   );
 }
 
@@ -192,14 +203,14 @@ export function Footer() {
 export function Hero() {
   return (
     <section className="relative overflow-hidden">
-      <div aria-hidden className="pointer-events-none absolute -top-48 left-1/2 h-[30rem] w-[60rem] -translate-x-1/2 rounded-full bg-[#8B5CF6]/25 blur-[130px]" />
-      <div aria-hidden className="pointer-events-none absolute right-[-10rem] top-40 h-72 w-72 rounded-full bg-[#D946EF]/15 blur-[110px]" />
+      <div aria-hidden className="float-slow pointer-events-none absolute -top-48 left-1/2 h-[30rem] w-[60rem] -translate-x-1/2 rounded-full bg-[#8B5CF6]/25 blur-[130px]" />
+      <div aria-hidden className="float-slow pointer-events-none absolute right-[-10rem] top-40 h-72 w-72 rounded-full bg-[#D946EF]/15 blur-[110px] [animation-delay:-6s]" />
       <div aria-hidden className="eclipse-ring pointer-events-none absolute left-1/2 top-24 hidden h-[26rem] w-[26rem] -translate-x-1/2 rounded-full sm:block" />
       <Container className="relative flex flex-col items-center pb-20 pt-20 text-center sm:pt-28">
-        <span className="mb-7 inline-flex items-center gap-2 rounded-full border border-[#272333] bg-white/[0.03] px-4 py-1.5 text-xs font-medium text-[#C4B5FD]"><span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]" /> Discord moderation, security &amp; community platform</span>
-        <h1 className="font-display max-w-4xl text-balance text-5xl font-bold uppercase leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl">The power behind your <span className="bg-gradient-to-r from-[#A78BFA] via-[#8B5CF6] to-[#D946EF] bg-clip-text text-transparent">Discord community.</span></h1>
-        <p className="mt-7 max-w-2xl text-balance text-lg leading-relaxed text-[#A1A1AA]">One platform. Complete protection. Smarter community management. ECLIPSE brings advanced security, moderation and powerful community tools together.</p>
-        <div className="mt-10 flex flex-wrap justify-center gap-3"><AddToDiscord /><OpenDashboard /></div>
+        <span style={{ animationDelay: '60ms' }} className="hero-in mb-7 inline-flex items-center gap-2 rounded-full border border-[#272333] bg-white/[0.03] px-4 py-1.5 text-xs font-medium text-[#C4B5FD]"><span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]" /> Discord moderation, security &amp; community platform</span>
+        <h1 style={{ animationDelay: '160ms' }} className="hero-in font-display max-w-4xl text-balance text-5xl font-bold uppercase leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl">The power behind your <span className="grad-shift bg-gradient-to-r from-[#A78BFA] via-[#D946EF] to-[#A78BFA] bg-clip-text text-transparent">Discord community.</span></h1>
+        <p style={{ animationDelay: '300ms' }} className="hero-in mt-7 max-w-2xl text-balance text-lg leading-relaxed text-[#A1A1AA]">One platform. Complete protection. Smarter community management. ECLIPSE brings advanced security, moderation and powerful community tools together.</p>
+        <div style={{ animationDelay: '440ms' }} className="hero-in mt-10 flex flex-wrap justify-center gap-3"><AddToDiscord /><OpenDashboard /></div>
       </Container>
     </section>
   );
@@ -216,7 +227,7 @@ export function FeatureCard({ f, className }: { f: Feature; className?: string }
     </Link>
   );
 }
-export const FeatureGrid = ({ items = FEATURES }: { items?: Feature[] }) => <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{items.map((f) => <FeatureCard key={f.id} f={f} />)}</div>;
+export const FeatureGrid = ({ items = FEATURES }: { items?: Feature[] }) => <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{items.map((f, i) => <Reveal key={f.id} delay={(i % 3) * 80} className="h-full"><FeatureCard f={f} className="h-full" /></Reveal>)}</div>;
 
 function Counter({ to }: { to: number }) {
   const [v, setV] = useState(0);
@@ -275,12 +286,12 @@ export function SecurityShowcase({ limit }: { limit?: number }) {
   const items = SECURITY_LAYERS.slice(0, limit);
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      {items.map(({ icon: Icon, title, text, commands }) => (
-        <article key={title} className="rounded-2xl border border-[#272333] bg-[#17171D] p-6">
+      {items.map(({ icon: Icon, title, text, commands }, i) => (
+        <Reveal key={title} delay={(i % 2) * 90}><article className="h-full rounded-2xl border border-[#272333] bg-[#17171D] p-6 transition-all duration-300 hover:border-[#8B5CF6]/40 hover:shadow-[0_20px_50px_-24px_rgba(139,92,246,.5)]">
           <div className="mb-4 flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-[#8B5CF6]/12 text-[#A78BFA]"><Icon size={19} aria-hidden /></span><h3 className="font-display text-lg font-semibold text-white">{title}</h3></div>
           <p className="text-sm leading-relaxed text-[#A1A1AA]">{text}</p>
           <div className="mt-4 flex flex-wrap gap-1.5">{commands.map((c) => <code key={c} className="rounded-md border border-[#272333] bg-black/30 px-2 py-1 font-mono text-[11px] text-[#C4B5FD]">{c}</code>)}</div>
-        </article>
+        </article></Reveal>
       ))}
     </div>
   );
@@ -288,14 +299,14 @@ export function SecurityShowcase({ limit }: { limit?: number }) {
 
 export function CTASection({ title = 'Put ECLIPSE in front of your community.', text = 'Invite the bot, run /setup start and have a protected server in minutes.' }: { title?: string; text?: string }) {
   return (
-    <section className="py-10"><Container>
+    <section className="py-10"><Container><Reveal>
       <div className="relative overflow-hidden rounded-3xl border border-[#8B5CF6]/30 bg-gradient-to-br from-[#8B5CF6]/20 via-[#17171D] to-[#D946EF]/10 px-6 py-14 text-center sm:px-12">
         <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-40 w-96 -translate-x-1/2 rounded-full bg-[#8B5CF6]/30 blur-[90px]" />
         <h2 className="font-display relative mx-auto max-w-2xl text-3xl font-bold tracking-tight text-white sm:text-4xl">{title}</h2>
         <p className="relative mx-auto mt-4 max-w-xl text-[#C4C4CC]">{text}</p>
         <div className="relative mt-8 flex flex-wrap justify-center gap-3"><AddToDiscord /><OpenDashboard /></div>
       </div>
-    </Container></section>
+    </Reveal></Container></section>
   );
 }
 
