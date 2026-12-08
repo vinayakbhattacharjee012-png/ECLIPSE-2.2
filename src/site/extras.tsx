@@ -96,11 +96,11 @@ export function NotificationBell() {
 }
 
 /* ───────── global search (Ctrl/Cmd+K or /) ───────── */
-interface Hit { id: string; cat: 'Docs' | 'Commands' | 'Features' | 'Changelog' | 'FAQ' | 'Support'; title: string; sub: string; to: string; copy?: string }
+export interface Hit { id: string; cat: 'Docs' | 'Commands' | 'Features' | 'Changelog' | 'FAQ' | 'Support'; title: string; sub: string; to: string; copy?: string }
 const CATS = ['All', 'Docs', 'Commands', 'Features', 'Changelog', 'FAQ', 'Support'] as const;
 const RECENT_KEY = 'eclipse.recent.v1';
 
-function buildIndex(cmds: Overview | null): Hit[] {
+export function buildIndex(cmds: Overview | null): Hit[] {
   const h: Hit[] = [];
   for (const d of DOCS) { h.push({ id: `d:${d.id}`, cat: d.id === 'troubleshooting' ? 'Support' : 'Docs', title: d.title, sub: d.intro, to: `/docs#${d.id}` }); }
   for (const f of FEATURES) h.push({ id: `f:${f.id}`, cat: 'Features', title: f.title, sub: f.tagline, to: `/features#${f.id}` });
@@ -127,7 +127,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
     if (e.key === 'Escape') onClose();
     else if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => Math.min(s + 1, results.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => Math.max(s - 1, 0)); }
-    else if (e.key === 'Enter' && results[sel]) go(results[sel]);
+    else if (e.key === 'Enter') { if (results[sel]) go(results[sel]); else if (q.trim()) { onClose(); navigate(`/search?q=${encodeURIComponent(q.trim())}`); } }
   };
   return (
     <div className="fixed inset-0 z-[60] flex items-start justify-center px-4 pt-[12vh]" role="dialog" aria-modal="true" aria-label="Search" onKeyDown={key}>
@@ -155,7 +155,7 @@ export function SearchDialog({ open, onClose }: { open: boolean; onClose: () => 
 
 export function SearchButton({ onOpen }: { onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} aria-label="Search (Ctrl K)" className="hidden items-center gap-2 rounded-lg border border-[#272333] bg-white/[0.03] px-3 py-1.5 text-sm text-[#A1A1AA] transition-colors hover:border-[#8B5CF6]/50 hover:text-white 2xl:flex"><Search size={14} aria-hidden /> Search <kbd className="rounded border border-[#272333] px-1.5 text-[10px]">Ctrl K</kbd></button>
+    <button type="button" onClick={onOpen} aria-label="Search (Ctrl K)" className="hidden w-52 items-center gap-2 rounded-lg border border-[#272333] bg-white/[0.03] px-3 py-1.5 text-sm text-[#71717A] transition-colors hover:border-[#8B5CF6]/50 hover:text-white md:flex min-[1360px]:hidden 2xl:flex"><Search size={14} aria-hidden /> <span className="flex-1 text-left">Search…</span> <kbd className="rounded border border-[#272333] px-1.5 text-[10px]">Ctrl K</kbd></button>
   );
 }
 export function useSearchShortcut(onOpen: () => void) {

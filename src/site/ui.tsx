@@ -144,7 +144,7 @@ export function Footer() {
         <div className="lg:col-span-2"><Logo /><p className="mt-4 max-w-xs text-sm leading-relaxed text-[#A1A1AA]">Moderation, security and community management for Discord, in one platform.</p>
           {data?.supportUrl && <a href={data.supportUrl} target="_blank" rel="noreferrer noopener" className="mt-5 inline-flex items-center gap-1.5 text-sm text-[#A78BFA] hover:text-white">Join the support server <ExternalLink size={13} aria-hidden /></a>}</div>
         {col('Product', [['/features', 'Features'], ['/commands', 'Commands'], ['/security', 'Security'], ['/dashboard', 'Dashboard'], ['/assistant', 'Assistant']])}
-        {col('Resources', [['/docs', 'Documentation'], ['/changelog', 'Changelog'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']])}
+        {col('Resources', [['/docs', 'Documentation'], ['/getting-started', 'Getting started'], ['/faq', 'FAQ'], ['/about', 'About'], ['/changelog', 'Changelog'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']])}
         {col('Legal', [['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy']])}
       </Container>
       <div className="border-t border-[#272333] py-6 text-center text-xs text-[#71717A]">© {new Date().getFullYear()} ECLIPSE · Not affiliated with or endorsed by Discord Inc.</div>

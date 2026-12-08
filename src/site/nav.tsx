@@ -4,7 +4,7 @@ import { NotificationBell, SearchButton, SearchDialog, SettingsMenu, useSearchSh
 import { Link, usePath } from './router';
 import { AddToDiscord, btnGhost, btnPrimary, Container, cx, Logo, OpenDashboard } from './ui';
 
-export const FEATURE_PAGES: [string, string][] = [['/features', 'All features'], ['/moderation', 'Moderation'], ['/automod', 'AutoMod'], ['/leveling', 'Leveling'], ['/tickets', 'Tickets']];
+export const FEATURE_PAGES: [string, string][] = [['/features', 'All features'], ['/moderation', 'Moderation'], ['/automod', 'AutoMod'], ['/leveling', 'Leveling'], ['/tickets', 'Tickets'], ['/antinuke', 'Anti-Nuke'], ['/antiraid', 'Anti-Raid'], ['/verification', 'Verification'], ['/giveaways', 'Giveaways'], ['/polls', 'Polls'], ['/logging', 'Logging'], ['/invites', 'Invite tracking']];
 const NAV: [string, string][] = [['/security', 'Security'], ['/commands', 'Commands'], ['/docs', 'Docs'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']];
 const link = (on: boolean) => cx('rounded-lg px-3 py-2 text-sm font-medium transition-colors', on ? 'bg-white/[0.07] text-white' : 'text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white');
 
@@ -49,7 +49,7 @@ function MobileNavigation({ open, onClose, onSearch }: { open: boolean; onClose:
       <div ref={ref} className="absolute right-0 top-0 flex h-full w-[min(20rem,85vw)] animate-[slidein_.22s_ease-out] flex-col overflow-y-auto border-l border-[#272333] bg-[#111114] p-6">
         <div className="mb-6 flex items-center justify-between"><Logo /><button type="button" onClick={onClose} aria-label="Close menu" className="rounded-lg p-2 text-[#A1A1AA] hover:bg-white/10 hover:text-white"><X size={20} /></button></div>
         <button type="button" onClick={() => { onClose(); onSearch(); }} className="mb-4 flex items-center gap-2 rounded-xl border border-[#272333] px-4 py-2.5 text-sm text-[#A1A1AA]"><Search size={15} aria-hidden /> Search…</button>
-        <nav className="flex flex-col gap-0.5" aria-label="Mobile">{FEATURE_PAGES.map(([to, l], i) => item(to, l, i > 0))}{[['/changelog', 'Changelog'], ['/assistant', 'Assistant'], ...NAV].map(([to, l]) => item(to, l))}</nav>
+        <nav className="flex flex-col gap-0.5" aria-label="Mobile">{FEATURE_PAGES.map(([to, l], i) => item(to, l, i > 0))}{[['/getting-started', 'Getting started'], ['/faq', 'FAQ'], ['/about', 'About'], ['/changelog', 'Changelog'], ['/assistant', 'Assistant'], ...NAV].map(([to, l]) => item(to, l))}</nav>
         <div className="mt-auto flex flex-col gap-3 pt-6"><AddToDiscord className={cx(btnPrimary, 'w-full')} /><OpenDashboard className={cx(btnGhost, 'w-full')} /></div>
       </div>
     </div>
@@ -68,9 +68,9 @@ export function Navbar() {
           <nav className="hidden items-center gap-0.5 min-[1360px]:flex" aria-label="Main"><FeaturesMenu path={path} />{NAV.map(([to, l]) => <Link key={to} to={to} aria-current={path === to ? 'page' : undefined} className={link(path === to)}>{l}</Link>)}</nav>
           <div className="flex items-center gap-1.5">
             <SearchButton onOpen={openSearch} />
-            <button type="button" onClick={openSearch} aria-label="Search" className="grid h-9 w-9 place-items-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.07] hover:text-white 2min-[1360px]:hidden"><Search size={17} /></button>
+            <button type="button" onClick={openSearch} aria-label="Search" className="grid h-9 w-9 place-items-center rounded-lg text-[#A1A1AA] hover:bg-white/[0.07] hover:text-white md:hidden min-[1360px]:grid 2xl:hidden"><Search size={17} /></button>
             <NotificationBell /><SettingsMenu />
-            <div className="ml-2 hidden items-center gap-2 min-[1360px]:flex"><OpenDashboard className={cx(btnGhost, '!py-2 hidden 2xl:inline-flex')} /><AddToDiscord className={cx(btnPrimary, '!py-2')} /></div>
+            <div className="ml-2 hidden items-center gap-2 min-[1360px]:flex"><OpenDashboard className={cx(btnGhost, '!py-2 max-2xl:hidden')} /><AddToDiscord className={cx(btnPrimary, '!py-2')} /></div>
             <button type="button" onClick={() => setMenu(true)} aria-label="Open menu" aria-expanded={menu} className="grid h-9 w-9 place-items-center rounded-lg text-white hover:bg-white/10 min-[1360px]:hidden"><Menu size={22} /></button>
           </div>
         </Container>

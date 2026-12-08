@@ -16,6 +16,13 @@ const DETAIL: Record<string, { feature: string; roots: string[]; doc: string }> 
   automod: { feature: 'automod', roots: ['automod', 'antiscam', 'honeypot'], doc: 'moderation' },
   leveling: { feature: 'leveling', roots: ['level'], doc: 'leveling' },
   tickets: { feature: 'tickets', roots: ['ticket'], doc: 'tickets' },
+  antinuke: { feature: 'antinuke', roots: ['antinuke', 'backup'], doc: 'security' },
+  antiraid: { feature: 'antiraid', roots: ['antiraid', 'joingate', 'webhookguard', 'botguard'], doc: 'security' },
+  verification: { feature: 'verification', roots: ['verify', 'joingate', 'onboard'], doc: 'configuration' },
+  giveaways: { feature: 'giveaways', roots: ['giveaway'], doc: 'getting-started' },
+  polls: { feature: 'polls', roots: ['poll', 'suggest', 'starboard'], doc: 'getting-started' },
+  logging: { feature: 'logging', roots: ['logs'], doc: 'configuration' },
+  invites: { feature: 'invites', roots: ['invitelog', 'invites', 'invite-leaderboard'], doc: 'configuration' },
 };
 
 export function FeatureDetail({ id }: { id: keyof typeof DETAIL }) {

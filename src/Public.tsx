@@ -13,6 +13,7 @@ const pg = (f: () => Promise<Record<string, any>>, name: string): ComponentType<
 const P1 = (n: string) => pg(() => import('./site/pages'), n), P2 = (n: string) => pg(() => import('./site/pages2'), n);
 const Features = P1('Features'), Commands = P1('Commands'), Security = P1('Security'), Dashboard = P1('Dashboard'), Docs = P1('Docs'), Support = P1('Support'), NotFound = P1('NotFound');
 const Status = P2('Status'), Changelog = P2('Changelog'), Community = P2('Community'), Assistant = P2('Assistant'), Detail = P2('FeatureDetail');
+const P3 = (n: string) => pg(() => import('./site/pages3'), n), SearchPage = P3('SearchPage'), FaqPage = P3('FaqPage'), GettingStarted = P3('GettingStarted'), About = P3('About');
 const Terms = pg(() => import('./site/Legal'), 'Terms'), Privacy = pg(() => import('./site/Legal'), 'Privacy');
 
 interface Route { el: ComponentType<any>; title: string; desc: string }
@@ -23,6 +24,17 @@ export const ROUTES: Record<string, Route> = {
   '/automod': { el: () => <Detail id="automod" />, title: 'AutoMod', desc: 'Rule-based auto moderation with strikes, scam and link filtering and honeypot channels.' },
   '/leveling': { el: () => <Detail id="leveling" />, title: 'Leveling system', desc: 'XP, rank cards, leaderboards and role rewards for your Discord community.' },
   '/tickets': { el: () => <Detail id="tickets" />, title: 'Ticket system', desc: 'Ticket panels, claiming, priorities, stages, transcripts and staff notes.' },
+  '/antinuke': { el: () => <Detail id="antinuke" />, title: 'Anti-Nuke protection', desc: 'Anti-nuke thresholds, punishments, whitelist, quarantine, lockdown and recovery.' },
+  '/antiraid': { el: () => <Detail id="antiraid" />, title: 'Anti-Raid protection', desc: 'Join gate, panic mode and recovery against raids.' },
+  '/verification': { el: () => <Detail id="verification" />, title: 'Verification system', desc: 'Verification gate, builder, overrides and onboarding.' },
+  '/giveaways': { el: () => <Detail id="giveaways" />, title: 'Giveaways', desc: 'Giveaways with requirements, bonus entries, scheduling and rerolls.' },
+  '/polls': { el: () => <Detail id="polls" />, title: 'Polls and suggestions', desc: 'Button polls, suggestions and a starboard.' },
+  '/logging': { el: () => <Detail id="logging" />, title: 'Logging system', desc: 'Segregated log categories with per-channel routing.' },
+  '/invites': { el: () => <Detail id="invites" />, title: 'Invite tracking', desc: 'Join and leave log with inviter, stats and leaderboard.' },
+  '/search': { el: SearchPage, title: 'Search', desc: 'Search ECLIPSE docs, commands, features, FAQ and changelog.' },
+  '/faq': { el: FaqPage, title: 'FAQ', desc: 'Frequently asked questions about ECLIPSE setup, permissions, security and data.' },
+  '/getting-started': { el: GettingStarted, title: 'Getting started', desc: 'Step-by-step setup from inviting ECLIPSE to a protected Discord server.' },
+  '/about': { el: About, title: 'About', desc: 'What ECLIPSE is, what it does and how it protects a Discord server.' },
   '/changelog': { el: Changelog, title: 'Changelog', desc: 'What changed in ECLIPSE, summarised from the real commit history.' },
   '/community': { el: Community, title: 'Community', desc: 'Announcements, the public roadmap, feature requests and voting for ECLIPSE.' },
   '/assistant': { el: Assistant, title: 'Assistant', desc: 'Ask the ECLIPSE assistant about setup, commands and security settings.' },
