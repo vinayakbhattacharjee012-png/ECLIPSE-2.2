@@ -3,17 +3,19 @@ import { useCallback, useEffect, useState } from 'react';
 interface Ann { id: string; kind: string; title: string; body: string; ts: number; resolvedAt?: number }
 interface RM { id: string; title: string; body: string; status: string }
 interface Rq { id: string; title: string; votes: number }
+interface Srv { id: string; name: string; members: number; hidden: boolean }
 const STATUSES = ['planned', 'developing', 'testing', 'released'];
 
 /** Operator-only: publish announcements/incidents and manage the public roadmap and feature requests. */
 export function SiteManager({ sessionToken }: { sessionToken: string | null }) {
-  const [anns, setAnns] = useState<Ann[]>([]), [rm, setRm] = useState<RM[]>([]), [rq, setRq] = useState<Rq[]>([]), [msg, setMsg] = useState('');
+  const [anns, setAnns] = useState<Ann[]>([]), [rm, setRm] = useState<RM[]>([]), [rq, setRq] = useState<Rq[]>([]), [msg, setMsg] = useState(''), [srv, setSrv] = useState<Srv[]>([]);
   const [a, setA] = useState({ kind: 'announcement', title: '', body: '' }), [r, setR] = useState({ title: '', body: '', status: 'planned' });
   const hdr = { Authorization: `Bearer ${sessionToken}`, 'Content-Type': 'application/json' };
   const load = useCallback(() => {
     fetch('/api/public/announcements').then((x) => x.json()).then((d) => setAnns(d.items)).catch(() => {});
     fetch('/api/public/community').then((x) => x.json()).then((d) => { setRm(d.roadmap); setRq(d.requests); }).catch(() => {});
-  }, []);
+    if (sessionToken) fetch('/api/operator/showcase', { headers: { Authorization: `Bearer ${sessionToken}` } }).then((x) => x.json()).then((d) => setSrv(d.items ?? [])).catch(() => {});
+  }, [sessionToken]);
   useEffect(load, [load]);
   if (!sessionToken) return null;
   const call = async (url: string, method: string, body?: unknown, ok = 'Done.') => {
@@ -44,6 +46,11 @@ export function SiteManager({ sessionToken }: { sessionToken: string | null }) {
           <h3 className="pt-2 text-sm font-semibold text-slate-200">Feature requests</h3>
           <ul className="space-y-2">{rq.length ? rq.map((x) => <li key={x.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-slate-200"><span className="min-w-0 truncate">{x.title} <span className="text-xs text-slate-500">· {x.votes} votes</span></span><button className={del} onClick={() => confirm(`Delete “${x.title}”?`) && call(`/api/operator/requests/${x.id}`, 'DELETE', undefined, 'Deleted.')}>Delete</button></li>) : <li className="text-xs text-slate-500">No requests yet.</li>}</ul>
         </div>
+      </div>
+      <div className="mt-6 border-t border-white/[0.08] pt-4">
+        <h3 className="text-sm font-semibold text-slate-200">Homepage server showcase</h3>
+        <p className="mt-1 text-xs text-slate-400">The homepage strip shows each server’s public name, icon and member count, largest first. Untick a server to remove it. Changes appear within a minute.</p>
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">{srv.length ? srv.map((x) => <li key={x.id}><label className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.08] px-3 py-2 text-sm text-slate-200"><span className="min-w-0 truncate">{x.name} <span className="text-xs text-slate-500">{x.members.toLocaleString()}</span></span><input type="checkbox" checked={!x.hidden} aria-label={`Show ${x.name}`} onChange={(e) => call('/api/operator/showcase', 'POST', { id: x.id, hidden: !e.target.checked }, 'Saved.')} /></label></li>) : <li className="text-xs text-slate-500">No servers yet. The bot must be online.</li>}</ul>
       </div>
     </section>
   );

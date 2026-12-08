@@ -35,3 +35,10 @@ html[data-motion=reduced] *,html[data-motion=reduced] *::before,html[data-motion
 @keyframes flow{to{background-position:-200% 0}}
 @media(prefers-reduced-motion:reduce){.bar-grow,.draw-line,.flow-line{animation:none;stroke-dashoffset:0}}
 html[data-motion=reduced] .bar-grow,html[data-motion=reduced] .draw-line,html[data-motion=reduced] .flow-line{animation:none;stroke-dashoffset:0}
+/* server showcase marquee: transform-only animation, pauses on hover/focus/button, static + scrollable when motion is reduced */
+@keyframes marquee{to{transform:translate3d(-50%,0,0)}}
+.showcase-track{animation:marquee var(--dur,60s) linear infinite;will-change:transform}
+.showcase:hover .showcase-track,.showcase:focus-within .showcase-track,.showcase[data-paused] .showcase-track{animation-play-state:paused}
+@media(prefers-reduced-motion:reduce){.showcase-track{animation:none}.showcase{overflow-x:auto;mask-image:none!important}}
+html[data-motion=reduced] .showcase-track{animation:none!important}
+html[data-motion=reduced] .showcase{overflow-x:auto;mask-image:none!important}

@@ -95,7 +95,25 @@ const SYSTEM = () => {
   return `You are the ECLIPSE website assistant for a Discord moderation, security and community bot. Answer only about ECLIPSE and its setup, using the command groups below. Be concise (under 150 words), give exact command names when you know them, and say plainly when you are unsure instead of guessing. You are read-only: you cannot run commands, change settings or access any server, so never claim you did. Never ask for or accept tokens, secrets or passwords; if a user shares one, tell them to reset it. Setup order: invite the bot, put its role above managed roles, /setup start, /logs autosetup, /antinuke panel, /backup create.\n\nCommand groups:\n${groups}`.slice(0, 9000);
 };
 
+/* ───────── server showcase: name, icon and member count only, minus servers the operator hid ───────── */
+interface Showcase { id: string; name: string; icon: string | null; members: number }
+const hiddenIds = () => read<string[]>('showcaseHidden', []);
+function guildList(): Showcase[] {
+  const c = eclipseRuntime.getClient(); if (!c?.isReady()) return [];
+  return [...c.guilds.cache.values()].filter((g) => g.memberCount > 0).map((g) => ({ id: g.id, name: g.name.slice(0, 60), icon: g.iconURL({ size: 64, extension: 'png' }), members: g.memberCount })).sort((a, b) => b.members - a.members);
+}
+let showcaseMemo: { at: number; items: Omit<Showcase, 'id'>[] } | null = null;
+
 export function registerSiteApi(app: Express, requireOperator: (req: Request, res: Response, next: NextFunction) => void) {
+  app.get('/api/public/showcase', limit('show', 60), (_req, res) => {
+    if (!showcaseMemo || Date.now() - showcaseMemo.at > 60_000) { const h = new Set(hiddenIds()); showcaseMemo = { at: Date.now(), items: guildList().filter((g) => !h.has(g.id)).slice(0, 30).map(({ id: _id, ...rest }) => rest) }; }
+    res.setHeader('Cache-Control', 'public, max-age=300'); res.json({ items: showcaseMemo.items });
+  });
+  app.get('/api/operator/showcase', requireOperator, (_req, res) => { const h = new Set(hiddenIds()); res.json({ items: guildList().map((g) => ({ ...g, hidden: h.has(g.id) })) }); });
+  app.post('/api/operator/showcase', requireOperator, (req, res) => {
+    const gid = clean(req.body?.id, 30), hide = req.body?.hidden === true; if (!/^\d{5,25}$/.test(gid)) return void res.status(400).json({ error: 'Invalid server id.' });
+    write('showcaseHidden', hide ? [...new Set([...hiddenIds(), gid])] : hiddenIds().filter((x) => x !== gid)); showcaseMemo = null; res.json({ ok: true });
+  });
   app.get('/api/public/history', limit('hist', 60), (req, res) => { res.setHeader('Cache-Control', 'public, max-age=30'); res.json(history(Number(req.query.days) === 1 ? 1 : 7)); });
   app.get('/api/public/announcements', limit('ann', 60), (_req, res) => { res.setHeader('Cache-Control', 'public, max-age=30'); res.json({ items: read<Announcement[]>('announcements', []).sort((a, b) => b.ts - a.ts) }); });
   app.get('/api/public/community', limit('com', 60), (_req, res) => res.json({ requests: community.list(), roadmap: read<RoadmapItem[]>('roadmap', []).sort((a, b) => b.ts - a.ts) }));

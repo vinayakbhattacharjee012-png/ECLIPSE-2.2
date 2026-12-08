@@ -1,11 +1,13 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from './router';
+import { ShowcaseMarquee } from './showcase';
 import { btnGhost, Container, CTASection, FeatureGrid, Hero, ProductPreview, SectionHead, SecurityShowcase, StatisticsSection } from './ui';
 
 export function Home() {
   return (
     <>
       <Hero />
+      <ShowcaseMarquee />
       <StatisticsSection />
       <section className="py-20"><Container>
         <SectionHead eyebrow="The product" title="Everything in one place" text="Browse the modules and commands ECLIPSE ships with. This view is read from the bot’s own command registry." />
