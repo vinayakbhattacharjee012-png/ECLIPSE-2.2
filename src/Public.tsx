@@ -1,14 +1,31 @@
-import { useEffect, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, type ComponentType } from 'react';
+import { toast } from './components/Toast';
 import './site/site.css';
-import { Privacy, Terms } from './site/Legal';
-import { Commands, Dashboard, Docs, Features, Home, NotFound, Security, Status, Support } from './site/pages';
+import { Home } from './site/home';
+import { Navbar } from './site/nav';
+import { OfflineBanner } from './site/extras';
+import { ToastHost } from './components/Toast';
 import { scrollToHash, useSeo } from './site/router';
-import { ErrorBoundary, Footer, Navbar } from './site/ui';
+import { ErrorBoundary, Footer, LoadingSkeleton } from './site/ui';
 
-interface Route { el: () => ReactNode; title: string; desc: string }
+// Every page except Home is its own chunk, fetched when first visited.
+const pg = (f: () => Promise<Record<string, any>>, name: string): ComponentType<any> => lazy(() => f().then((m) => ({ default: m[name] })));
+const P1 = (n: string) => pg(() => import('./site/pages'), n), P2 = (n: string) => pg(() => import('./site/pages2'), n);
+const Features = P1('Features'), Commands = P1('Commands'), Security = P1('Security'), Dashboard = P1('Dashboard'), Docs = P1('Docs'), Support = P1('Support'), NotFound = P1('NotFound');
+const Status = P2('Status'), Changelog = P2('Changelog'), Community = P2('Community'), Assistant = P2('Assistant'), Detail = P2('FeatureDetail');
+const Terms = pg(() => import('./site/Legal'), 'Terms'), Privacy = pg(() => import('./site/Legal'), 'Privacy');
+
+interface Route { el: ComponentType<any>; title: string; desc: string }
 export const ROUTES: Record<string, Route> = {
   '/': { el: Home, title: 'ECLIPSE', desc: 'ECLIPSE is a Discord moderation, security and community management platform: anti-nuke, anti-raid, auto moderation, verification, tickets, giveaways and a web dashboard.' },
   '/features': { el: Features, title: 'Features', desc: 'Advanced moderation, auto moderation, anti-nuke, anti-raid, verification, tickets, leveling, giveaways, polls, logging and invite tracking.' },
+  '/moderation': { el: () => <Detail id="moderation" />, title: 'Moderation', desc: 'ECLIPSE moderation: bans, timeouts, warnings, case history, jail and an approval queue, with the full command reference.' },
+  '/automod': { el: () => <Detail id="automod" />, title: 'AutoMod', desc: 'Rule-based auto moderation with strikes, scam and link filtering and honeypot channels.' },
+  '/leveling': { el: () => <Detail id="leveling" />, title: 'Leveling system', desc: 'XP, rank cards, leaderboards and role rewards for your Discord community.' },
+  '/tickets': { el: () => <Detail id="tickets" />, title: 'Ticket system', desc: 'Ticket panels, claiming, priorities, stages, transcripts and staff notes.' },
+  '/changelog': { el: Changelog, title: 'Changelog', desc: 'What changed in ECLIPSE, summarised from the real commit history.' },
+  '/community': { el: Community, title: 'Community', desc: 'Announcements, the public roadmap, feature requests and voting for ECLIPSE.' },
+  '/assistant': { el: Assistant, title: 'Assistant', desc: 'Ask the ECLIPSE assistant about setup, commands and security settings.' },
   '/commands': { el: Commands, title: 'Commands', desc: 'Search every ECLIPSE command with descriptions, usage, arguments and required permissions.' },
   '/security': { el: Security, title: 'Security', desc: 'How ECLIPSE protects a Discord server: anti-nuke architecture, anti-raid, permission controls, moderation safeguards and security logging.' },
   '/dashboard': { el: Dashboard, title: 'Dashboard', desc: 'Sign in with Discord to manage ECLIPSE for your server from the web dashboard.' },
@@ -19,6 +36,8 @@ export const ROUTES: Record<string, Route> = {
   '/privacy': { el: Privacy, title: 'Privacy Policy', desc: 'What ECLIPSE stores, what it does not, and how to have your data removed.' },
 };
 
+const Fallback = () => <div className="mx-auto max-w-6xl px-8 py-24"><LoadingSkeleton rows={4} /></div>;
+
 export function PublicSite({ path }: { path: string }) {
   // the dashboard still relies on the console's global <main> styling; every other page is styled by its own classes
   const r = ROUTES[path]; const Page = r?.el ?? NotFound;
@@ -26,12 +45,13 @@ export function PublicSite({ path }: { path: string }) {
     noindex: !r,
     jsonLd: path === '/' ? { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'ECLIPSE', applicationCategory: 'CommunicationApplication', operatingSystem: 'Discord', description: r.desc } : undefined,
   });
+  useEffect(() => { const f = () => toast('err', 'Your session expired. Sign in again to continue.'); window.addEventListener('eclipse:auth-expired', f); return () => window.removeEventListener('eclipse:auth-expired', f); }, []);
   useEffect(() => { if (window.location.hash) scrollToHash(window.location.hash.slice(1)); }, []);
   return (
     <div className="min-h-screen text-white">
-      <Navbar />
-      <ErrorBoundary key={path}>{path === '/dashboard' ? <main id="content" className="site-page"><Page /></main> : <div id="content" role="main" className="site-page"><Page /></div>}</ErrorBoundary>
-      <Footer />
+      <OfflineBanner /><Navbar />
+      <ErrorBoundary key={path}>{path === '/dashboard' ? <main id="content" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></main> : <div id="content" role="main" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></div>}</ErrorBoundary>
+      <Footer /><ToastHost />
     </div>
   );
 }

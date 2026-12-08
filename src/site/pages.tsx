@@ -1,36 +1,16 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowRight, Bug, ExternalLink, LifeBuoy, RefreshCw } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ArrowRight, Bug, ExternalLink, LifeBuoy, Search } from 'lucide-react';
+import { toast } from '../components/Toast';
+import { list, saveList } from './prefs';
+import { SecurityViz } from './pages2';
 import { DOCS, FAQ, FEATURES, type Feature } from './data';
 import { Link } from './router';
 import {
-  AddToDiscord, btnGhost, btnPrimary, Container, CommandExplorer, CTASection, cx, ErrorState, FAQAccordion, FeatureGrid, Hero, LoadingSkeleton,
-  OpenDashboard, PageHeader, ProductPreview, SectionHead, SecurityShowcase, StatisticsSection, StatusIndicator, useAsync, useSiteInfo, type Tone,
+  AddToDiscord, btnGhost, btnPrimary, Container, CommandExplorer, CTASection, cx, FAQAccordion, FeatureGrid, Hero, LoadingSkeleton,
+  OpenDashboard, PageHeader, ProductPreview, SectionHead, SecurityShowcase, StatisticsSection, useCommands, useSiteInfo,
 } from './ui';
 
 export const DashboardPage = lazy(() => import('../Dashboard').then((m) => ({ default: m.Dashboard })));
-
-export function Home() {
-  return (
-    <>
-      <Hero />
-      <StatisticsSection />
-      <section className="py-20"><Container>
-        <SectionHead eyebrow="The product" title="Everything in one place" text="Browse the modules and commands ECLIPSE ships with. This view is read from the bot’s own command registry." />
-        <ProductPreview />
-      </Container></section>
-      <section className="py-10"><Container>
-        <SectionHead eyebrow="Features" title="Built for communities that take safety seriously" text="Twelve areas, one consistent system." />
-        <FeatureGrid />
-      </Container></section>
-      <section className="py-20"><Container>
-        <SectionHead eyebrow="Security" title="Defence in layers" text="Anti-nuke, anti-raid, permission controls and recovery tools that work together." />
-        <SecurityShowcase limit={4} />
-        <div className="mt-8 text-center"><Link to="/security" className={btnGhost}>How protection works <ArrowRight size={15} aria-hidden /></Link></div>
-      </Container></section>
-      <CTASection />
-    </>
-  );
-}
 
 function FeatureVisual({ f, i }: { f: Feature; i: number }) {
   const Icon = f.icon; const hue = ['from-[#8B5CF6]/25', 'from-[#D946EF]/20', 'from-[#A78BFA]/25'][i % 3];
@@ -89,6 +69,7 @@ export function Security() {
           <SectionHead eyebrow="Anti-Nuke architecture" title="Detect, decide, contain, recover" />
           <ol className="grid gap-4 md:grid-cols-4">{STAGES.map(([t, d], i) => <li key={t} className="rounded-2xl border border-[#272333] bg-[#17171D] p-6"><span className="font-display text-sm font-bold text-[#D946EF]">0{i + 1}</span><h3 className="mt-2 font-display text-lg font-semibold text-white">{t}</h3><p className="mt-2 text-sm leading-relaxed text-[#A1A1AA]">{d}</p></li>)}</ol>
         </section>
+        <section><SectionHead eyebrow="Interactive map" title="How the layers fit together" text="Select a layer to see what it does, what it reports to, and the commands that configure it." /><SecurityViz /></section>
         <section><SectionHead eyebrow="Layers" title="Controls at every level" /><SecurityShowcase /></section>
         <section className="rounded-2xl border border-[#272333] bg-[#111114] p-8">
           <h2 className="font-display text-2xl font-bold text-white">What we don’t claim</h2>
@@ -111,66 +92,52 @@ export function Dashboard() {
   );
 }
 
+const CMD_RE = /\/[a-z][a-z-]*(?: [a-z][a-z-]*)?/g;
+/** Turns real command names inside prose into copy chips; anything not in the live registry stays plain text. */
+function Rich({ text, valid, onCopy }: { text: string; valid: Set<string>; onCopy: (c: string) => void }) {
+  const out: ReactNode[] = []; let last = 0;
+  for (const m of text.matchAll(CMD_RE)) {
+    let c = m[0]; if (!valid.has(c)) { c = c.split(' ')[0]; if (!valid.has(c)) continue; }
+    out.push(text.slice(last, m.index), <button key={m.index} type="button" onClick={() => onCopy(c)} title="Click to copy" className="mx-0.5 rounded-md border border-[#272333] bg-black/40 px-1.5 py-0.5 font-mono text-[12px] text-[#C4B5FD] transition-colors hover:border-[#8B5CF6]/60 hover:text-white">{c}</button>);
+    last = m.index! + c.length;
+  }
+  out.push(text.slice(last)); return <>{out}</>;
+}
+const DOC_RECENT = 'eclipse.docs.recent.v1';
+
 export function Docs() {
+  const { data } = useCommands(), [q, setQ] = useState(''), [recent, setRecent] = useState(() => list(DOC_RECENT));
+  const valid = useMemo(() => { const s = new Set<string>(); for (const c of data?.categories ?? []) for (const g of c.groups) { s.add(`/${g.root}`); for (const x of g.cmds) s.add(x.name); } return s; }, [data]);
+  const copy = useCallback((c: string) => { navigator.clipboard?.writeText(c).then(() => toast('ok', `Copied ${c}`)).catch(() => toast('err', 'Copy is blocked by your browser.')); }, []);
+  const all = useMemo(() => [...DOCS, { id: 'faq', title: 'FAQ', intro: 'Quick answers.', steps: FAQ.map(([a, b]) => `${a} ${b}`) }], []);
+  const shown = useMemo(() => { const n = q.trim().toLowerCase(); return n ? DOCS.filter((d) => `${d.title} ${d.intro} ${d.steps.join(' ')}`.toLowerCase().includes(n)) : DOCS; }, [q]);
+  useEffect(() => {
+    const note = () => { const id = window.location.hash.slice(1); if (all.some((d) => d.id === id)) setRecent((r) => { const n = [id, ...r.filter((x) => x !== id)].slice(0, 4); saveList(DOC_RECENT, n); return n; }); };
+    note(); window.addEventListener('popstate', note); return () => window.removeEventListener('popstate', note);
+  }, [all]);
   return (
     <>
-      <PageHeader eyebrow="Documentation" title="From invite to protected server." text="Step-by-step guides that use the bot’s real commands." />
+      <PageHeader eyebrow="Documentation" title="From invite to protected server." text="Step-by-step guides that use the bot’s real commands. Click any command to copy it." />
       <Container className="grid gap-12 py-14 lg:grid-cols-[14rem_1fr]">
-        <nav aria-label="Documentation sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start"><ul className="flex gap-2 overflow-x-auto lg:flex-col lg:gap-1">{[...DOCS, { id: 'faq', title: 'FAQ' }].map((d) => <li key={d.id} className="shrink-0"><Link to={`/docs#${d.id}`} className="block rounded-lg px-3 py-2 text-sm text-[#A1A1AA] hover:bg-white/5 hover:text-white">{d.title}</Link></li>)}</ul></nav>
-        <div className="min-w-0 space-y-14">
-          {DOCS.map((d) => (
+        <nav aria-label="Documentation sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          <ul className="flex gap-2 overflow-x-auto lg:flex-col lg:gap-1">{all.map((d) => <li key={d.id} className="shrink-0"><Link to={`/docs#${d.id}`} className="block rounded-lg px-3 py-2 text-sm text-[#A1A1AA] hover:bg-white/5 hover:text-white">{d.title}</Link></li>)}</ul>
+        </nav>
+        <div className="min-w-0 space-y-10">
+          <div className="space-y-3">
+            <div className="relative"><Search size={16} aria-hidden className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[#71717A]" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search the documentation" placeholder="Filter guides, e.g. backup, ticket, raid…" className="w-full rounded-xl border border-[#272333] bg-[#111114] py-2.5 pl-10 pr-4 text-sm text-white placeholder:text-[#71717A]" /></div>
+            {recent.length > 0 && !q && <p className="flex flex-wrap items-center gap-2 text-xs text-[#71717A]">Recently viewed {recent.map((id) => { const d = all.find((x) => x.id === id); return d && <Link key={id} to={`/docs#${id}`} className="rounded-full border border-[#272333] px-2.5 py-1 text-[#C4B5FD] hover:bg-white/[0.05]">{d.title}</Link>; })}</p>}
+            {q && <p className="text-xs text-[#71717A]" aria-live="polite">{shown.length} {shown.length === 1 ? 'guide' : 'guides'} match “{q}”</p>}
+          </div>
+          {!shown.length && <p className="rounded-2xl border border-dashed border-[#272333] p-10 text-center text-sm text-[#A1A1AA]">No guides match “{q}”. Try the <Link to="/commands" className="text-[#A78BFA] underline">command directory</Link> or <Link to="/assistant" className="text-[#A78BFA] underline">ask the assistant</Link>.</p>}
+          {shown.map((d, di) => (
             <section key={d.id} id={d.id} className="scroll-mt-24">
               <h2 className="font-display text-2xl font-bold text-white">{d.title}</h2><p className="mt-2 text-[#A1A1AA]">{d.intro}</p>
-              <ol className="mt-5 space-y-3">{d.steps.map((s, i) => <li key={s} className="flex gap-4 rounded-xl border border-[#272333] bg-[#17171D] p-4 text-sm leading-relaxed text-[#D4D4D8]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#8B5CF6]/20 text-xs font-bold text-[#C4B5FD]">{i + 1}</span><span>{s}</span></li>)}</ol>
+              <ol className="mt-5 space-y-3">{d.steps.map((s, i) => <li key={s} className="flex gap-4 rounded-xl border border-[#272333] bg-[#17171D] p-4 text-sm leading-[1.9] text-[#D4D4D8]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#8B5CF6]/20 text-xs font-bold text-[#C4B5FD]">{i + 1}</span><span><Rich text={s} valid={valid} onCopy={copy} /></span></li>)}</ol>
+              {!q && <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#71717A]">{DOCS[di - 1] && <Link to={`/docs#${DOCS[di - 1].id}`} className="hover:text-white">← {DOCS[di - 1].title}</Link>}{DOCS[di + 1] && <Link to={`/docs#${DOCS[di + 1].id}`} className="hover:text-white">{DOCS[di + 1].title} →</Link>}<Link to="/commands" className="text-[#A78BFA] hover:text-white">Command reference</Link></p>}
             </section>
           ))}
-          <section id="faq" className="scroll-mt-24"><h2 className="mb-5 font-display text-2xl font-bold text-white">Frequently asked questions</h2><FAQAccordion /></section>
+          {!q && <section id="faq" className="scroll-mt-24"><h2 className="mb-5 font-display text-2xl font-bold text-white">Frequently asked questions</h2><FAQAccordion /></section>}
         </div>
-      </Container>
-    </>
-  );
-}
-
-interface Health { ok: boolean; botState: string; uptimeSec: number; guilds: number | null; pingMs: number | null; storage: string; dbConnected: boolean }
-const fmtUp = (s: number) => { const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
-
-export function Status() {
-  const load = useCallback(async () => {
-    const t0 = performance.now(); const r = await fetch('/api/health', { cache: 'no-store' }); if (!r.ok) throw new Error(String(r.status));
-    return { h: (await r.json()) as Health, ms: Math.round(performance.now() - t0), at: Date.now(), info: await fetch('/api/public/info').then((x) => x.json()).catch(() => null) as { dashboardConfigured: boolean } | null };
-  }, []);
-  const { data, error, loading, retry } = useAsync(load, []);
-  const [, tick] = useState(0);
-  useEffect(() => { const id = setInterval(() => { if (!document.hidden) retry(); tick((x) => x + 1); }, 30_000); return () => clearInterval(id); }, [retry]);
-  const h = data?.h;
-  const bot: [Tone, string] = !h ? ['unknown', 'Unknown'] : h.botState === 'ready' ? ['ok', 'Operational'] : h.botState === 'connecting' ? ['warn', 'Connecting'] : h.botState === 'awaiting_token' ? ['warn', 'Awaiting setup'] : ['bad', h.botState === 'stopped' ? 'Stopped' : 'Error'];
-  const rows: { name: string; tone: Tone; label: string; detail: string }[] = [
-    { name: 'Discord bot', tone: bot[0], label: bot[1], detail: h ? (h.botState === 'ready' ? `Gateway ping ${h.pingMs ?? '—'} ms · ${h.guilds ?? 0} servers` : 'The bot is not connected to Discord.') : '' },
-    { name: 'API', tone: error ? 'bad' : data ? 'ok' : 'unknown', label: error ? 'Unreachable' : data ? 'Operational' : 'Checking', detail: data ? `Responded in ${data.ms} ms` : '' },
-    { name: 'Dashboard', tone: !data ? 'unknown' : data.info?.dashboardConfigured ? 'ok' : 'warn', label: !data ? 'Checking' : data.info?.dashboardConfigured ? 'Login configured' : 'Login not configured', detail: 'Reports whether Discord OAuth2 is set up, not a live login test.' },
-    { name: 'Database', tone: !h ? 'unknown' : h.dbConnected ? 'ok' : 'warn', label: !h ? 'Checking' : h.dbConnected ? 'Connected' : 'Not connected', detail: h ? `Storage backend: ${h.storage}` : '' },
-  ];
-  const worst: Tone = rows.some((r) => r.tone === 'bad') ? 'bad' : rows.some((r) => r.tone === 'warn') ? 'warn' : rows.every((r) => r.tone === 'ok') ? 'ok' : 'unknown';
-  return (
-    <>
-      <PageHeader eyebrow="Status" title="Service status." text="Live readings from this deployment’s own health endpoint, refreshed every 30 seconds. Nothing on this page is estimated." />
-      <Container className="max-w-3xl space-y-8 py-12">
-        {error && !data ? <ErrorState title="Status unavailable" text="The health endpoint did not respond. The service may be down or restarting." onRetry={retry} /> : loading && !data ? <LoadingSkeleton rows={4} /> : (
-          <>
-            <div className="flex items-center justify-between rounded-2xl border border-[#272333] bg-[#17171D] px-6 py-5">
-              <StatusIndicator tone={worst} label={worst === 'ok' ? 'All systems operational' : worst === 'bad' ? 'Service disruption' : worst === 'warn' ? 'Partial or pending' : 'Checking'} />
-              <button type="button" onClick={retry} aria-label="Refresh status" className="rounded-lg p-2 text-[#A1A1AA] hover:bg-white/10 hover:text-white"><RefreshCw size={16} className={loading ? 'animate-spin' : ''} /></button>
-            </div>
-            <ul className="divide-y divide-[#272333] overflow-hidden rounded-2xl border border-[#272333] bg-[#111114]">
-              {rows.map((r) => <li key={r.name} className="flex flex-wrap items-center justify-between gap-2 px-6 py-5"><div><p className="font-medium text-white">{r.name}</p>{r.detail && <p className="mt-0.5 text-xs text-[#71717A]">{r.detail}</p>}</div><StatusIndicator tone={r.tone} label={r.label} /></li>)}
-            </ul>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-[#272333] bg-[#17171D] p-6"><h2 className="text-xs font-semibold uppercase tracking-[.18em] text-[#A78BFA]">Uptime</h2><p className="mt-3 font-display text-2xl font-bold text-white">{h ? fmtUp(h.uptimeSec) : '—'}</p><p className="mt-2 text-xs leading-relaxed text-[#71717A]">Time since the service process last started. Historical uptime percentages are not published because this deployment does not record them.</p></div>
-              <div className="rounded-2xl border border-[#272333] bg-[#17171D] p-6"><h2 className="text-xs font-semibold uppercase tracking-[.18em] text-[#A78BFA]">Incidents</h2><p className="mt-3 text-sm leading-relaxed text-[#A1A1AA]">No incident feed is connected to this page. Announcements and outage updates are posted in the support server.</p><Link to="/support" className="mt-3 inline-block text-sm text-[#A78BFA] hover:text-white">Support →</Link></div>
-            </div>
-            {data && <p className="text-center text-xs text-[#71717A]">Last checked {new Date(data.at).toLocaleTimeString()}</p>}
-          </>
-        )}
       </Container>
     </>
   );

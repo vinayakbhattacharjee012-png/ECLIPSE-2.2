@@ -11,6 +11,7 @@ import * as insights from './bot/src/web/insights.ts';
 import * as ctl from './bot/src/web/control.ts';
 import * as setup from './bot/src/web/setup.ts';
 import * as modc from './bot/src/web/modcenter.ts';
+import { community, limit } from './site-api.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -79,6 +80,11 @@ export function registerDashboard(app: Express) {
     if (req.method !== 'GET' && !same(String(req.headers['x-eclipse-csrf'] ?? ''), s.csrf ?? '')) return void res.status(403).json({ error: 'Session check failed. Reload the page.' });
     (res.locals as any).s = s; next();
   });
+
+  // Feature requests: signed-in members only; the session (not the request body) decides who is voting.
+  app.get('/api/dash/community/mine', (_req, res) => res.json({ voted: community.mine((res.locals as any).s.uid) }));
+  app.post('/api/dash/community/requests', limit('req', 10), (req, res) => { const r = community.add((res.locals as any).s.uid, req.body?.title, req.body?.body); res.status(r.ok ? 200 : 400).json(r); });
+  app.post('/api/dash/community/vote', limit('vote', 30), (req, res) => { const r = community.vote((res.locals as any).s.uid, String(req.body?.id ?? '')); res.status(r.ok ? 200 : 404).json(r); });
 
   app.get('/api/dash/guilds', async (_req, res) => {
     const c = eclipseRuntime.getClient(); if (!c?.isReady()) return void res.status(503).json({ error: 'The bot is offline right now.' });

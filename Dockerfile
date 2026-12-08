@@ -19,6 +19,7 @@ COPY --from=builder /app/bot ./bot
 COPY --from=builder /app/src/lib ./src/lib
 COPY --from=builder /app/server.ts ./server.ts
 COPY --from=builder /app/dashboard-api.ts ./dashboard-api.ts
+COPY --from=builder /app/site-api.ts ./site-api.ts
 
 EXPOSE 3000
 

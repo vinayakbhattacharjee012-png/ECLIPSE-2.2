@@ -1,5 +1,6 @@
 import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, Check, ChevronDown, Copy, ExternalLink, Menu, RefreshCw, Search, X } from 'lucide-react';
+import { api, ApiError, clearApiCache } from './api';
 import { Link, usePath } from './router';
 import { FAQ, FEATURES, SECURITY_LAYERS, type Feature } from './data';
 
@@ -10,24 +11,20 @@ export interface Group { root: string; desc: string; cmds: Cmd[] }
 export interface Category { id: string; label: string; emoji: string; blurb: string; groups: Group[] }
 export interface Overview { total: number; categories: Category[] }
 
-const cache = new Map<string, Promise<unknown>>();
-const getJson = <T,>(url: string): Promise<T> => {
-  if (!cache.has(url)) cache.set(url, fetch(url).then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : Promise.reject(new Error(String(r.status))))).catch((e) => { cache.delete(url); throw e; }));
-  return cache.get(url) as Promise<T>;
-};
-export function useAsync<T>(load: () => Promise<T>, deps: unknown[] = []) {
-  const [s, set] = useState<{ data: T | null; error: boolean; loading: boolean }>({ data: null, error: false, loading: true });
+const getJson = <T,>(url: string, signal?: AbortSignal): Promise<T> => api<T>(url, { signal });
+export function useAsync<T>(load: (signal: AbortSignal) => Promise<T>, deps: unknown[] = []) {
+  const [s, set] = useState<{ data: T | null; error: ApiError | Error | null; loading: boolean }>({ data: null, error: null, loading: true });
   const [n, setN] = useState(0);
   useEffect(() => {
-    let live = true; set((p) => ({ ...p, loading: true, error: false }));
-    load().then((data) => live && set({ data, error: false, loading: false })).catch(() => live && set({ data: null, error: true, loading: false }));
-    return () => { live = false; };
+    const ctl = new AbortController(); set((p) => ({ ...p, loading: true, error: null }));
+    load(ctl.signal).then((data) => !ctl.signal.aborted && set({ data, error: null, loading: false })).catch((e) => !ctl.signal.aborted && set({ data: null, error: e, loading: false }));
+    return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, n]);
-  return { ...s, retry: () => { cache.clear(); setN((x) => x + 1); } };
+  return { ...s, retry: () => { clearApiCache(); setN((x) => x + 1); } };
 }
-export const useSiteInfo = () => useAsync(() => getJson<SiteInfo>('/api/public/info'));
-export const useCommands = () => useAsync(() => getJson<Overview>('/api/bot/commands').catch(() => getJson<Overview>('/commands.json')));
+export const useSiteInfo = () => useAsync((signal) => getJson<SiteInfo>('/api/public/info', signal));
+export const useCommands = () => useAsync((signal) => getJson<Overview>('/api/bot/commands', signal).catch((e) => (signal.aborted ? Promise.reject(e) : getJson<Overview>('/commands.json', signal))));
 
 /* ───────── small primitives ───────── */
 /** Fades and lifts its children into view once, when scrolled to. Static for reduced-motion users or without IntersectionObserver. */
@@ -49,7 +46,7 @@ export function Emoji({ value }: { value: string }) {
   return m ? <img src={`https://cdn.discordapp.com/emojis/${m[1]}.png?size=32`} alt="" width={20} height={20} loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} className="inline-block h-5 w-5 align-[-4px]" /> : <span aria-hidden>{value}</span>;
 }
 
-const BTN = 'inline-flex items-center justify-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline-2';
+const BTN = 'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl px-5 py-2.5 text-sm font-semibold transition-all duration-200 focus-visible:outline-2';
 export const btnPrimary = `${BTN} bg-gradient-to-r from-[#8B5CF6] to-[#D946EF] text-white shadow-[0_8px_30px_-8px_rgba(139,92,246,.7)] hover:-translate-y-0.5 hover:shadow-[0_12px_36px_-8px_rgba(217,70,239,.7)]`;
 export const btnGhost = `${BTN} border border-[#272333] bg-white/[0.03] text-white hover:border-[#8B5CF6]/60 hover:bg-white/[0.07]`;
 
@@ -107,8 +104,18 @@ export function ErrorState({ title = 'Something went wrong', text = 'This conten
 export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch(e: Error, i: ErrorInfo) { console.error('Site render error', e, i.componentStack); }
-  render() { return this.state.failed ? <Container className="py-24"><ErrorState title="This page failed to render" text="Reload the page. If it keeps happening, report it in the support server." onRetry={() => location.reload()} /></Container> : this.props.children; }
+  componentDidCatch(e: Error, i: ErrorInfo) {
+    console.error('Site render error', e, i.componentStack);
+    // Only a short message and the route leave the browser: no stack, no user data.
+    navigator.sendBeacon?.('/api/public/client-error', new Blob([JSON.stringify({ route: location.pathname, message: String(e.message).slice(0, 200) })], { type: 'application/json' }));
+  }
+  render() {
+    return this.state.failed ? (
+      <Container className="py-28 text-center"><p className="font-display text-7xl font-bold text-[#8B5CF6]">500</p><h1 className="mt-4 font-display text-3xl font-bold text-white">Something broke on our side</h1>
+        <p className="mx-auto mt-3 max-w-md text-[#A1A1AA]">This page failed to display. Nothing you did caused it, and no data was lost. Reloading usually fixes it.</p>
+        <div className="mt-8 flex flex-wrap justify-center gap-3"><button type="button" onClick={() => location.reload()} className={btnPrimary}>Reload page</button><a href="/" className={btnGhost}>Back home</a><a href="/support" className={btnGhost}>Get support</a></div></Container>
+    ) : this.props.children;
+  }
 }
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'unknown';
@@ -120,65 +127,11 @@ export const StatusIndicator = ({ tone, label }: { tone: Tone; label: string }) 
 );
 
 /* ───────── navigation ───────── */
-export const NAV: [string, string][] = [['/features', 'Features'], ['/commands', 'Commands'], ['/security', 'Security'], ['/docs', 'Docs'], ['/status', 'Status'], ['/support', 'Support']];
-
 export const Logo = ({ className }: { className?: string }) => (
-  <Link to="/" aria-label="ECLIPSE home" className={cx('flex items-center gap-2.5 font-display text-lg font-bold tracking-[.14em] text-white', className)}>
+  <Link to="/" aria-label="ECLIPSE home" className={cx('mr-2 flex shrink-0 items-center gap-2.5 font-display text-lg font-bold tracking-[.14em] text-white', className)}>
     <img src="/favicon.svg" alt="" width={28} height={28} /> ECLIPSE
   </Link>
 );
-
-export function MobileNavigation({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const path = usePath();
-  useEffect(() => { onClose(); /* close on navigation */ }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') return onClose();
-      if (e.key !== 'Tab' || !ref.current) return;
-      const f = ref.current.querySelectorAll<HTMLElement>('a,button'); if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-    };
-    document.addEventListener('keydown', key); ref.current?.querySelector<HTMLElement>('a,button')?.focus();
-    return () => { document.body.style.overflow = prev; document.removeEventListener('keydown', key); };
-  }, [open, onClose]);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="Site navigation">
-      <button type="button" aria-label="Close menu" tabIndex={-1} onClick={onClose} className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
-      <div ref={ref} className="absolute right-0 top-0 flex h-full w-[min(20rem,85vw)] animate-[slidein_.22s_ease-out] flex-col border-l border-[#272333] bg-[#111114] p-6">
-        <div className="mb-8 flex items-center justify-between"><Logo /><button type="button" onClick={onClose} aria-label="Close menu" className="rounded-lg p-2 text-[#A1A1AA] hover:bg-white/10 hover:text-white"><X size={20} /></button></div>
-        <nav className="flex flex-col gap-1" aria-label="Mobile">
-          {NAV.map(([to, label]) => <Link key={to} to={to} aria-current={path === to ? 'page' : undefined} className={cx('rounded-xl px-4 py-3 text-base font-medium', path === to ? 'bg-[#8B5CF6]/15 text-white' : 'text-[#A1A1AA] hover:bg-white/5 hover:text-white')}>{label}</Link>)}
-        </nav>
-        <div className="mt-auto flex flex-col gap-3"><AddToDiscord className={cx(btnPrimary, 'w-full')} /><OpenDashboard className={cx(btnGhost, 'w-full')} /></div>
-      </div>
-    </div>
-  );
-}
-
-export function Navbar() {
-  const path = usePath(); const [open, setOpen] = useState(false);
-  return (
-    <>
-      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-[#8B5CF6] focus:px-4 focus:py-2 focus:text-white">Skip to content</a>
-      <header className="sticky top-0 z-40 border-b border-[#272333]/80">
-        <Container className="flex h-16 items-center justify-between gap-6">
-          <Logo />
-          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main">
-            {NAV.map(([to, label]) => <Link key={to} to={to} aria-current={path === to ? 'page' : undefined} className={cx('rounded-lg px-3.5 py-2 text-sm font-medium transition-colors', path === to ? 'bg-white/[0.07] text-white' : 'text-[#A1A1AA] hover:bg-white/[0.05] hover:text-white')}>{label}</Link>)}
-          </nav>
-          <div className="hidden items-center gap-3 lg:flex"><OpenDashboard className={cx(btnGhost, '!py-2')} /><AddToDiscord className={cx(btnPrimary, '!py-2')} /></div>
-          <button type="button" onClick={() => setOpen(true)} aria-label="Open menu" aria-expanded={open} className="rounded-lg p-2 text-white hover:bg-white/10 lg:hidden"><Menu size={22} /></button>
-        </Container>
-      </header>
-      <MobileNavigation open={open} onClose={() => setOpen(false)} />
-    </>
-  );
-}
 
 export function Footer() {
   const { data } = useSiteInfo();
@@ -190,8 +143,8 @@ export function Footer() {
       <Container className="grid gap-10 py-14 sm:grid-cols-2 lg:grid-cols-5">
         <div className="lg:col-span-2"><Logo /><p className="mt-4 max-w-xs text-sm leading-relaxed text-[#A1A1AA]">Moderation, security and community management for Discord, in one platform.</p>
           {data?.supportUrl && <a href={data.supportUrl} target="_blank" rel="noreferrer noopener" className="mt-5 inline-flex items-center gap-1.5 text-sm text-[#A78BFA] hover:text-white">Join the support server <ExternalLink size={13} aria-hidden /></a>}</div>
-        {col('Product', [['/features', 'Features'], ['/commands', 'Commands'], ['/security', 'Security'], ['/dashboard', 'Dashboard']])}
-        {col('Resources', [['/docs', 'Documentation'], ['/status', 'Status'], ['/support', 'Support'], ['/docs#troubleshooting', 'Troubleshooting']])}
+        {col('Product', [['/features', 'Features'], ['/commands', 'Commands'], ['/security', 'Security'], ['/dashboard', 'Dashboard'], ['/assistant', 'Assistant']])}
+        {col('Resources', [['/docs', 'Documentation'], ['/changelog', 'Changelog'], ['/community', 'Community'], ['/status', 'Status'], ['/support', 'Support']])}
         {col('Legal', [['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy']])}
       </Container>
       <div className="border-t border-[#272333] py-6 text-center text-xs text-[#71717A]">© {new Date().getFullYear()} ECLIPSE · Not affiliated with or endorsed by Discord Inc.</div>
@@ -327,7 +280,7 @@ export function FAQAccordion({ items = FAQ }: { items?: [string, string][] }) {
 /* ───────── command explorer ───────── */
 const parseArgs = (s: string) => [...s.matchAll(/([<[])([^>\]]+)[>\]]/g)].map((m) => ({ name: m[2], required: m[1] === '<' }));
 
-function CommandRow({ c }: { c: Cmd }) {
+export function CommandRow({ c }: { c: Cmd }) {
   const [copied, setCopied] = useState(false); const usage = `${c.name}${c.args ? ' ' + c.args : ''}`; const args = parseArgs(c.args);
   return (
     <li className="px-4 py-3.5 text-sm">
@@ -346,7 +299,7 @@ function CommandRow({ c }: { c: Cmd }) {
 }
 
 export function CommandExplorer() {
-  const { data, error, loading, retry } = useCommands(); const [q, setQ] = useState(''); const [cat, setCat] = useState('all');
+  const { data, error, loading, retry } = useCommands(); const [q, setQ] = useState(() => new URLSearchParams(window.location.search).get('q') ?? ''); const [cat, setCat] = useState('all');
   const shown = useMemo(() => {
     if (!data) return []; const n = q.trim().toLowerCase();
     return data.categories.filter((c) => cat === 'all' || c.id === cat).map((c) => ({ ...c, groups: c.groups.map((g) => ({ ...g, cmds: g.cmds.filter((x) => !n || `${x.name} ${x.desc} ${x.who} ${g.desc}`.toLowerCase().includes(n)) })).filter((g) => g.cmds.length) })).filter((c) => c.groups.length);

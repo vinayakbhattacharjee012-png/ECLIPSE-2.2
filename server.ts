@@ -9,6 +9,7 @@ import { reportError } from './bot/src/core/sentinel.ts';
 import { getEnv } from './bot/src/core/env.ts';
 import { commandsOverview, inviteUrl, supportUrl } from './bot/src/modules/help/index.ts';
 import { registerDashboard } from './dashboard-api.ts';
+import { registerSiteApi, startHealthSampler } from './site-api.ts';
 import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -109,13 +110,16 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-const SETTING_KEYS = ['DISCORD_CLIENT_SECRET', 'CLIENT_ID', 'SUPPORT_URL', 'APP_URL'];
+const SETTING_KEYS = ['DISCORD_CLIENT_SECRET', 'CLIENT_ID', 'SUPPORT_URL', 'APP_URL', 'AI_API_URL', 'AI_API_KEY', 'AI_MODEL'];
 
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1); // one proxy hop (Render, Cloud Run): req.ip is the real client for rate limits
+  app.use((_req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' }); next(); });
   app.use(express.json({ limit: '64kb' }));
   registerDashboard(app);
+  registerSiteApi(app, requireAuth);
 
   const healthPayload = () => {
     eclipseRuntime.ensureOnline();
@@ -236,7 +240,7 @@ async function startServer() {
   app.get('/robots.txt', (req, res) => { res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /operator\nDisallow: /api/\n\nSitemap: ${siteOrigin(req)}/sitemap.xml\n`); });
   app.get('/sitemap.xml', (req, res) => {
     const o = siteOrigin(req);
-    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/commands', '/security', '/docs', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/moderation', '/automod', '/leveling', '/tickets', '/commands', '/security', '/docs', '/changelog', '/community', '/assistant', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
   });
 
   // Operator-managed site settings (for hosts where editing environment variables is awkward). Values are write-only: the API reports set/unset, never the value.
@@ -581,6 +585,7 @@ async function startServer() {
   await eclipseRuntime.getStore().load(); // pull saved data (Supabase, or the local file) before serving requests
   // shortcut: settings saved from the operator console fill gaps only; a real environment variable always wins.
   for (const [k, v] of Object.entries(eclipseRuntime.getStore().get<Record<string, string>>('settings', 'env') ?? {})) if (SETTING_KEYS.includes(k) && !process.env[k]) process.env[k] = v;
+  startHealthSampler();
 
   let keepAliveTimer: NodeJS.Timeout | null = null;
   let initialPingTimer: NodeJS.Timeout | null = null;

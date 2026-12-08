@@ -5,6 +5,7 @@ import { DoomsdayPanel } from './components/DoomsdayPanel';
 import { Palette } from './components/Palette';
 import { ToastHost, toast } from './components/Toast';
 import { useEffect, useState } from 'react';
+import { list as recentList, saveList as recentSave } from './site/prefs';
 import { Analytics, Logs } from './DashboardInsights';
 import { Giveaways, Jail, Leveling, Quarantine, Shield, card as darkCard, type Meta } from './DashboardModules';
 import { EIcon } from './components/EIcon';
@@ -154,6 +155,9 @@ export function Dashboard() {
   const [railed, setRailed] = useState(() => { try { return localStorage.getItem('eclipse.rail') === '1'; } catch { return false; } });
   const [navQ, setNavQ] = useState('');
   const [pal, setPal] = useState(false);
+  // Personalisation lives in this browser only (no server data): recently opened servers and sections.
+  const pickServer = (id: string) => { recentSave('eclipse.recent.servers', [id, ...recentList('eclipse.recent.servers').filter((x) => x !== id)].slice(0, 4)); setSel(id); };
+  useEffect(() => { if (sel) recentSave('eclipse.recent.tabs', [tab, ...recentList('eclipse.recent.tabs').filter((x) => x !== tab)].slice(0, 5)); }, [tab, sel]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPal((v) => !v); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   useEffect(() => { if (err) toast('err', err); }, [err]);
   const [attn, setAttn] = useState<any>(null);
@@ -313,8 +317,10 @@ export function Dashboard() {
         <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-12">
           {banner}
           <div className="mb-8">
-            <h1 className="text-3xl font-bold text-white tracking-tight">Select Discord Server</h1>
-            <p className="mt-1 text-sm ">Choose a server where you are the owner or have Manage Server permissions.</p>
+            <h1 className="text-3xl font-bold text-white tracking-tight">{new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'}, {me.user.name}</h1>
+            <p className="mt-1 text-sm">Select a Discord server to manage.</p>
+            <p className="mt-1 text-xs text-slate-500">Only servers where you are the owner or have Manage Server permissions are listed.</p>
+            {guilds && !searchQuery && (() => { const rec = recentList('eclipse.recent.servers').map((id) => guilds.find((g) => g.id === id)).filter(Boolean) as G[]; return rec.length ? <div className="mt-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Recently opened</p><div className="flex flex-wrap gap-2">{rec.map((g) => <button key={g.id} onClick={() => pickServer(g.id)} className="rounded-xl border border-white/[0.08] bg-[var(--ecl-panel)] px-3.5 py-2 text-sm text-slate-200 transition-colors hover:border-[var(--ecl-accent)]/50">{g.name}</button>)}</div></div> : null; })()}
             <div className="mt-6 max-w-md">
               <input
                 type="text"
@@ -350,7 +356,7 @@ export function Dashboard() {
                 .map((g) => (
                   <button
                     key={g.id}
-                    onClick={() => setSel(g.id)}
+                    onClick={() => pickServer(g.id)}
                     className="group rounded-2xl border border-white/[0.08] bg-[var(--ecl-panel)] p-5 text-left hover:border-[var(--ecl-accent)]/50 hover:bg-[var(--ecl-elevated)] transition-all flex items-center gap-4 shadow-lg"
                   >
                     <ServerIcon g={g} size="w-12 h-12" />
@@ -398,6 +404,7 @@ export function Dashboard() {
     <div className="min-h-screen bg-[var(--ecl-bg)] text-white flex flex-col selection:bg-[var(--ecl-accent)] selection:text-white">
       <ToastHost />
       <Palette open={pal} onClose={() => setPal(false)} items={[
+        ...recentList('eclipse.recent.tabs').flatMap((id) => CATEGORIES.flatMap((c) => c.items.filter((i) => i.id === id).map((i) => ({ id: `r_${i.id}`, label: i.label, hint: 'Recently used', run: () => setTab(i.id as NavTab) })))),
         ...CATEGORIES.flatMap((c) => c.items.map((i) => ({ id: i.id, label: i.label, hint: c.name, run: () => setTab(i.id as NavTab) }))),
         { id: '_rail', label: 'Collapse / expand sidebar', hint: 'Action', run: () => setRailed((v) => !v) },
         { id: '_switch', label: 'Switch server', hint: 'Action', run: () => { setSel(null); setS(null); } },

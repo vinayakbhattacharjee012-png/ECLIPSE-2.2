@@ -4,6 +4,9 @@ const HELP: Record<string, string> = {
   DISCORD_CLIENT_SECRET: 'Discord Developer Portal → OAuth2 → Client Secret. Enables dashboard login. Write-only: it is never shown again.',
   CLIENT_ID: 'Application ID. Powers the Add to Discord invite button and dashboard login.',
   SUPPORT_URL: 'https:// invite link to your support server (shown on the Support page).',
+  AI_API_URL: 'OpenAI-compatible /chat/completions URL. Powers the website assistant and the bot’s /ai commands.',
+  AI_API_KEY: 'Key for that AI endpoint. Write-only. Stays on the server.',
+  AI_MODEL: 'Model name your AI endpoint expects.',
   APP_URL: 'This site’s public URL, e.g. https://your-site.onrender.com (used by keep-alive and sitemap).',
 };
 
@@ -29,7 +32,7 @@ export function SiteSettings({ sessionToken }: { sessionToken: string | null }) 
           <form key={key} onSubmit={(e) => { e.preventDefault(); void save(key, vals[key] ?? ''); }} className="space-y-1.5">
             <label htmlFor={`s-${key}`} className="flex items-center gap-2 font-mono text-xs text-slate-200">{key}<span className={set[key] ? 'text-emerald-400' : 'text-amber-400'}>{set[key] ? '● set' : '○ not set'}</span></label>
             <div className="flex gap-2">
-              <input id={`s-${key}`} type={key.includes('SECRET') ? 'password' : 'text'} autoComplete="off" value={vals[key] ?? ''} onChange={(e) => setVals((v) => ({ ...v, [key]: e.target.value }))} placeholder={set[key] ? 'Enter a new value to replace' : 'Enter value'} className="min-w-0 flex-1 border px-3 py-2 text-sm" />
+              <input id={`s-${key}`} type={/SECRET|_KEY/.test(key) ? 'password' : 'text'} autoComplete="off" value={vals[key] ?? ''} onChange={(e) => setVals((v) => ({ ...v, [key]: e.target.value }))} placeholder={set[key] ? 'Enter a new value to replace' : 'Enter value'} className="min-w-0 flex-1 border px-3 py-2 text-sm" />
               <button type="submit" disabled={!vals[key]} className="rounded-xl bg-violet-600 px-4 py-2 text-sm font-medium text-white disabled:opacity-40">Save</button>
               {set[key] && <button type="button" onClick={() => void save(key, '')} className="rounded-xl border border-white/[0.1] px-3 py-2 text-sm text-slate-300">Clear</button>}
             </div>
