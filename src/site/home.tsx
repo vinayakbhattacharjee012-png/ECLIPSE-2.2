@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react';
 import { Link } from './router';
 import { HeroDemo } from './hero-demo';
+import { Journey } from './journey';
 import { ShowcaseMarquee } from './showcase';
 import { btnGhost, Container, CTASection, FeatureGrid, Hero, ProductPreview, SectionHead, SecurityShowcase, StatisticsSection } from './ui';
 
@@ -24,6 +25,7 @@ export function Home() {
         <SecurityShowcase limit={4} />
         <div className="mt-8 text-center"><Link to="/security" className={btnGhost}>How protection works <ArrowRight size={15} aria-hidden /></Link></div>
       </Container></section>
+      <Journey />
       <CTASection />
     </>
   );
