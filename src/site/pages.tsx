@@ -105,15 +105,6 @@ function Rich({ text, valid, onCopy }: { text: string; valid: Set<string>; onCop
 }
 const DOC_RECENT = 'eclipse.docs.recent.v1';
 
-function ReadingProgress() {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let raf = 0; const f = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const h = document.documentElement.scrollHeight - innerHeight; ref.current?.style.setProperty('transform', `scaleX(${h > 0 ? Math.min(1, scrollY / h) : 0})`); }); };
-    f(); addEventListener('scroll', f, { passive: true }); return () => { removeEventListener('scroll', f); cancelAnimationFrame(raf); };
-  }, []);
-  return <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[45] h-0.5"><div ref={ref} className="h-full origin-left bg-gradient-to-r from-[#8B5CF6] to-[#D946EF]" style={{ transform: 'scaleX(0)' }} /></div>;
-}
-
 export function Docs() {
   const { data } = useCommands(), [q, setQ] = useState(''), [recent, setRecent] = useState(() => list(DOC_RECENT));
   const valid = useMemo(() => { const s = new Set<string>(); for (const c of data?.categories ?? []) for (const g of c.groups) { s.add(`/${g.root}`); for (const x of g.cmds) s.add(x.name); } return s; }, [data]);
@@ -131,7 +122,6 @@ export function Docs() {
   }, [shown]);
   return (
     <>
-      <ReadingProgress />
       <PageHeader eyebrow="Documentation" title="From invite to protected server." text="Step-by-step guides that use the bot’s real commands. Click any command to copy it." />
       <Container className="grid gap-12 py-14 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Documentation sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start">

@@ -1,5 +1,5 @@
 import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, Check, ChevronDown, Copy, ExternalLink, Menu, RefreshCw, Search, X } from 'lucide-react';
+import { AlertTriangle, ArrowUp, Check, ChevronDown, Copy, ExternalLink, Menu, RefreshCw, Search, X } from 'lucide-react';
 import { api, ApiError, clearApiCache } from './api';
 import { Link, usePath } from './router';
 import { FAQ, FEATURES, SECURITY_LAYERS, type Feature } from './data';
@@ -331,5 +331,21 @@ export function CommandExplorer() {
       ))}
       {!count && <p className="py-10 text-center text-[#A1A1AA]">No commands match “{q}”.</p>}
     </div>
+  );
+}
+
+/** Thin scroll-progress bar plus a back-to-top button, shown on every page. Transform/opacity only. */
+export function PageChrome() {
+  const bar = useRef<HTMLDivElement>(null), [top, setTop] = useState(false);
+  useEffect(() => {
+    let raf = 0; const f = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const h = document.documentElement.scrollHeight - innerHeight; bar.current?.style.setProperty('transform', `scaleX(${h > 0 ? Math.min(1, scrollY / h) : 0})`); setTop(scrollY > 600); }); };
+    f(); addEventListener('scroll', f, { passive: true }); addEventListener('resize', f); return () => { removeEventListener('scroll', f); removeEventListener('resize', f); cancelAnimationFrame(raf); };
+  }, []);
+  return (
+    <>
+      <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[45] h-0.5"><div ref={bar} className="h-full origin-left bg-gradient-to-r from-[#8B5CF6] to-[#D946EF]" style={{ transform: 'scaleX(0)' }} /></div>
+      <button type="button" aria-label="Back to top" tabIndex={top ? 0 : -1} onClick={() => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })}
+        className={cx('fixed bottom-5 right-5 z-40 grid h-11 w-11 place-items-center rounded-full border border-[#8B5CF6]/40 bg-[#111114]/90 text-[#C4B5FD] shadow-lg backdrop-blur transition-all duration-300 hover:bg-[#8B5CF6]/20 hover:text-white', top ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0')}><ArrowUp size={18} aria-hidden /></button>
+    </>
   );
 }

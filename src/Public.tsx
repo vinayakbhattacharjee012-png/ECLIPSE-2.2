@@ -6,7 +6,7 @@ import { Navbar } from './site/nav';
 import { OfflineBanner } from './site/extras';
 import { ToastHost } from './components/Toast';
 import { scrollToHash, useSeo } from './site/router';
-import { ErrorBoundary, Footer, LoadingSkeleton } from './site/ui';
+import { ErrorBoundary, Footer, LoadingSkeleton, PageChrome } from './site/ui';
 
 // Every page except Home is its own chunk, fetched when first visited.
 const pg = (f: () => Promise<Record<string, any>>, name: string): ComponentType<any> => lazy(() => f().then((m) => ({ default: m[name] })));
@@ -61,7 +61,7 @@ export function PublicSite({ path }: { path: string }) {
   useEffect(() => { if (window.location.hash) scrollToHash(window.location.hash.slice(1)); }, []);
   return (
     <div className="min-h-screen text-white">
-      <OfflineBanner /><Navbar />
+      <OfflineBanner /><PageChrome /><Navbar />
       <ErrorBoundary key={path}>{path === '/dashboard' ? <main id="content" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></main> : <div id="content" role="main" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></div>}</ErrorBoundary>
       <Footer /><ToastHost />
     </div>
