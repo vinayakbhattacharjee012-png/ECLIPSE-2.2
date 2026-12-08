@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Bug, ExternalLink, LifeBuoy, Search } from 'lucide-react';
 import { toast } from '../components/Toast';
 import { list, saveList } from './prefs';
@@ -7,7 +7,7 @@ import { DOCS, FAQ, FEATURES, type Feature } from './data';
 import { Link } from './router';
 import {
   AddToDiscord, btnGhost, btnPrimary, Container, CommandExplorer, CTASection, cx, FAQAccordion, FeatureGrid, Hero, LoadingSkeleton,
-  OpenDashboard, PageHeader, ProductPreview, SectionHead, SecurityShowcase, StatisticsSection, useCommands, useSiteInfo,
+  OpenDashboard, PageHeader, ProductPreview, Reveal, SectionHead, SecurityShowcase, StatisticsSection, useCommands, useSiteInfo,
 } from './ui';
 
 export const DashboardPage = lazy(() => import('../Dashboard').then((m) => ({ default: m.Dashboard })));
@@ -105,6 +105,15 @@ function Rich({ text, valid, onCopy }: { text: string; valid: Set<string>; onCop
 }
 const DOC_RECENT = 'eclipse.docs.recent.v1';
 
+function ReadingProgress() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let raf = 0; const f = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { const h = document.documentElement.scrollHeight - innerHeight; ref.current?.style.setProperty('transform', `scaleX(${h > 0 ? Math.min(1, scrollY / h) : 0})`); }); };
+    f(); addEventListener('scroll', f, { passive: true }); return () => { removeEventListener('scroll', f); cancelAnimationFrame(raf); };
+  }, []);
+  return <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 z-[45] h-0.5"><div ref={ref} className="h-full origin-left bg-gradient-to-r from-[#8B5CF6] to-[#D946EF]" style={{ transform: 'scaleX(0)' }} /></div>;
+}
+
 export function Docs() {
   const { data } = useCommands(), [q, setQ] = useState(''), [recent, setRecent] = useState(() => list(DOC_RECENT));
   const valid = useMemo(() => { const s = new Set<string>(); for (const c of data?.categories ?? []) for (const g of c.groups) { s.add(`/${g.root}`); for (const x of g.cmds) s.add(x.name); } return s; }, [data]);
@@ -115,12 +124,18 @@ export function Docs() {
     const note = () => { const id = window.location.hash.slice(1); if (all.some((d) => d.id === id)) setRecent((r) => { const n = [id, ...r.filter((x) => x !== id)].slice(0, 4); saveList(DOC_RECENT, n); return n; }); };
     note(); window.addEventListener('popstate', note); return () => window.removeEventListener('popstate', note);
   }, [all]);
+  const [active, setActive] = useState('');
+  useEffect(() => { // highlight the guide being read
+    const io = new IntersectionObserver((es) => { const e = es.find((x) => x.isIntersecting); if (e) setActive(e.target.id); }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('main section[id], [role=main] section[id]').forEach((el) => io.observe(el)); return () => io.disconnect();
+  }, [shown]);
   return (
     <>
+      <ReadingProgress />
       <PageHeader eyebrow="Documentation" title="From invite to protected server." text="Step-by-step guides that use the bot’s real commands. Click any command to copy it." />
       <Container className="grid gap-12 py-14 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Documentation sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <ul className="flex gap-2 overflow-x-auto lg:flex-col lg:gap-1">{all.map((d) => <li key={d.id} className="shrink-0"><Link to={`/docs#${d.id}`} className="block rounded-lg px-3 py-2 text-sm text-[#A1A1AA] hover:bg-white/5 hover:text-white">{d.title}</Link></li>)}</ul>
+          <ul className="flex gap-2 overflow-x-auto lg:flex-col lg:gap-1">{all.map((d) => <li key={d.id} className="shrink-0"><Link to={`/docs#${d.id}`} aria-current={active === d.id ? 'location' : undefined} className={cx('block rounded-lg px-3 py-2 text-sm transition-colors', active === d.id ? 'bg-[#8B5CF6]/15 text-white' : 'text-[#A1A1AA] hover:bg-white/5 hover:text-white')}>{d.title}</Link></li>)}</ul>
         </nav>
         <div className="min-w-0 space-y-10">
           <div className="space-y-3">
@@ -132,7 +147,7 @@ export function Docs() {
           {shown.map((d, di) => (
             <section key={d.id} id={d.id} className="scroll-mt-24">
               <h2 className="font-display text-2xl font-bold text-white">{d.title}</h2><p className="mt-2 text-[#A1A1AA]">{d.intro}</p>
-              <ol className="mt-5 space-y-3">{d.steps.map((s, i) => <li key={s} className="flex gap-4 rounded-xl border border-[#272333] bg-[#17171D] p-4 text-sm leading-[1.9] text-[#D4D4D8]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#8B5CF6]/20 text-xs font-bold text-[#C4B5FD]">{i + 1}</span><span><Rich text={s} valid={valid} onCopy={copy} /></span></li>)}</ol>
+              <ol className="mt-5 space-y-3">{d.steps.map((s, i) => <li key={s}><Reveal delay={Math.min(i, 5) * 60}><div className="doc-step flex gap-4 rounded-xl border border-[#272333] bg-[#17171D] p-4 text-sm leading-[1.9] text-[#D4D4D8]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#8B5CF6]/20 text-xs font-bold text-[#C4B5FD]">{i + 1}</span><span><Rich text={s} valid={valid} onCopy={copy} /></span></div></Reveal></li>)}</ol>
               {!q && <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#71717A]">{DOCS[di - 1] && <Link to={`/docs#${DOCS[di - 1].id}`} className="hover:text-white">← {DOCS[di - 1].title}</Link>}{DOCS[di + 1] && <Link to={`/docs#${DOCS[di + 1].id}`} className="hover:text-white">{DOCS[di + 1].title} →</Link>}<Link to="/commands" className="text-[#A78BFA] hover:text-white">Command reference</Link></p>}
             </section>
           ))}

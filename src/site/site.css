@@ -42,3 +42,5 @@ html[data-motion=reduced] .bar-grow,html[data-motion=reduced] .draw-line,html[da
 @media(prefers-reduced-motion:reduce){.showcase-track{animation:none}.showcase{overflow-x:auto;mask-image:none!important}}
 html[data-motion=reduced] .showcase-track{animation:none!important}
 html[data-motion=reduced] .showcase{overflow-x:auto;mask-image:none!important}
+.doc-step{transition:transform .25s,border-color .25s,box-shadow .25s}.doc-step:hover{transform:translateY(-2px);border-color:rgba(139,92,246,.5);box-shadow:0 8px 24px -12px rgba(139,92,246,.45)}
+@media(prefers-reduced-motion:reduce){.doc-step:hover{transform:none}}
