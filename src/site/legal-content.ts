@@ -6,7 +6,7 @@
 export const LEGAL_UPDATED = '8 December 2026';
 export const LEGAL_EFFECTIVE = '8 December 2026';
 /** Set to an email address to show it in the Contact sections. Left empty, contact goes through the support server. */
-export const LEGAL_CONTACT_EMAIL = '';
+export const LEGAL_CONTACT_EMAIL = 'vini.offical.netops@gmail.com';
 
 export type Block = string | { list: string[] };
 export interface LegalSection { id: string; title: string; body: Block[] }
