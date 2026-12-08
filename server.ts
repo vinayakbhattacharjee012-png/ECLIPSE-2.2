@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
 import { reportError } from './bot/src/core/sentinel.ts';
-import { commandsOverview } from './bot/src/modules/help/index.ts';
+import { getEnv } from './bot/src/core/env.ts';
+import { commandsOverview, inviteUrl, supportUrl } from './bot/src/modules/help/index.ts';
 import { registerDashboard } from './dashboard-api.ts';
 import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
 
@@ -220,6 +221,20 @@ async function startServer() {
     const token = extractBearer(req);
     if (token) sessions.delete(token);
     res.json({ ok: true });
+  });
+
+  // Public, non-secret facts for the marketing site. Invite/support links only exist when CLIENT_ID / SUPPORT_URL are configured; nothing is invented.
+  app.get('/api/public/info', (_req, res) => {
+    const s = eclipseRuntime.getStatus();
+    res.json({ inviteUrl: inviteUrl() ?? null, supportUrl: supportUrl() ?? null, dashboardConfigured: Boolean(getEnv().clientId && process.env.DISCORD_CLIENT_SECRET?.trim()), botState: s.state, guilds: s.state === 'ready' ? s.guildCount : null });
+  });
+
+  // Absolute-URL sitemap/robots built from the configured public URL (or the request host), so they are right on any deployment.
+  const siteOrigin = (req: Request) => (process.env.DASHBOARD_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '') || `${String(req.headers['x-forwarded-proto'] ?? req.protocol).split(',')[0]}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
+  app.get('/robots.txt', (req, res) => { res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /operator\nDisallow: /api/\n\nSitemap: ${siteOrigin(req)}/sitemap.xml\n`); });
+  app.get('/sitemap.xml', (req, res) => {
+    const o = siteOrigin(req);
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/commands', '/security', '/docs', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
   });
 
   app.get('/api/bot/status', (req, res) => {

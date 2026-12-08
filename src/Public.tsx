@@ -1,166 +1,37 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Dashboard } from './Dashboard';
-import { EIcon } from './components/EIcon';
+import { useEffect, type ReactNode } from 'react';
+import './site/site.css';
+import { Privacy, Terms } from './site/Legal';
+import { Commands, Dashboard, Docs, Features, Home, NotFound, Security, Status, Support } from './site/pages';
+import { scrollToHash, useSeo } from './site/router';
+import { ErrorBoundary, Footer, Navbar } from './site/ui';
 
-interface Cmd { name: string; desc: string; args: string; who: string }
-interface Group { root: string; desc: string; cmds: Cmd[] }
-interface Category { id: string; label: string; emoji: string; blurb: string; groups: Group[] }
-interface Overview { total: number; categories: Category[] }
+interface Route { el: () => ReactNode; title: string; desc: string }
+export const ROUTES: Record<string, Route> = {
+  '/': { el: Home, title: 'ECLIPSE', desc: 'ECLIPSE is a Discord moderation, security and community management platform: anti-nuke, anti-raid, auto moderation, verification, tickets, giveaways and a web dashboard.' },
+  '/features': { el: Features, title: 'Features', desc: 'Advanced moderation, auto moderation, anti-nuke, anti-raid, verification, tickets, leveling, giveaways, polls, logging and invite tracking.' },
+  '/commands': { el: Commands, title: 'Commands', desc: 'Search every ECLIPSE command with descriptions, usage, arguments and required permissions.' },
+  '/security': { el: Security, title: 'Security', desc: 'How ECLIPSE protects a Discord server: anti-nuke architecture, anti-raid, permission controls, moderation safeguards and security logging.' },
+  '/dashboard': { el: Dashboard, title: 'Dashboard', desc: 'Sign in with Discord to manage ECLIPSE for your server from the web dashboard.' },
+  '/docs': { el: Docs, title: 'Documentation', desc: 'Getting started, installation, configuration, moderation, security, tickets, leveling and troubleshooting guides for ECLIPSE.' },
+  '/status': { el: Status, title: 'Status', desc: 'Live service status for the ECLIPSE bot, API, dashboard and database.' },
+  '/support': { el: Support, title: 'Support', desc: 'Get help with ECLIPSE: support server, bug reports, documentation and frequently asked questions.' },
+  '/terms': { el: Terms, title: 'Terms of Service', desc: 'The terms that apply when you add ECLIPSE to a Discord server or use its website.' },
+  '/privacy': { el: Privacy, title: 'Privacy Policy', desc: 'What ECLIPSE stores, what it does not, and how to have your data removed.' },
+};
 
-export const PUBLIC_ROUTES = ['#/commands', '#/terms', '#/privacy', '#/features', '#/dashboard'] as const;
-const NAV: [string, string][] = [['#/features', 'Features'], ['#/dashboard', 'Dashboard'], ['#/commands', 'Commands'], ['#/terms', 'Terms'], ['#/privacy', 'Privacy']];
-const UPDATED = '30 November 2026';
-
-const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
-  <section className="rounded-2xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl p-6">
-    <h2 className="text-lg font-semibold text-slate-100">{title}</h2>
-    <div className="mt-3 space-y-3 text-sm leading-relaxed text-slate-300">{children}</div>
-  </section>
-);
-
-function Commands() {
-  const [data, setData] = useState<Overview | null>(null), [q, setQ] = useState(''), [cat, setCat] = useState('all'), [err, setErr] = useState(false);
-  useEffect(() => { fetch('/api/bot/commands').then((r) => (r.ok && r.headers.get('content-type')?.includes('json') ? r.json() : Promise.reject())).catch(() => fetch('/commands.json').then((r) => r.json())).then(setData).catch(() => setErr(true)); }, []);
-  const shown = useMemo(() => {
-    if (!data) return [];
-    const n = q.trim().toLowerCase();
-    return data.categories.filter((c) => cat === 'all' || c.id === cat).map((c) => ({
-      ...c, groups: c.groups.map((g) => ({ ...g, cmds: g.cmds.filter((x) => !n || `${x.name} ${x.desc} ${g.desc}`.toLowerCase().includes(n)) })).filter((g) => g.cmds.length),
-    })).filter((c) => c.groups.length);
-  }, [data, q, cat]);
+export function PublicSite({ path }: { path: string }) {
+  // the dashboard still relies on the console's global <main> styling; every other page is styled by its own classes
+  const r = ROUTES[path]; const Page = r?.el ?? NotFound;
+  useSeo(r?.title ?? 'Page not found', r?.desc ?? 'This page does not exist.', path, {
+    noindex: !r,
+    jsonLd: path === '/' ? { '@context': 'https://schema.org', '@type': 'SoftwareApplication', name: 'ECLIPSE', applicationCategory: 'CommunicationApplication', operatingSystem: 'Discord', description: r.desc } : undefined,
+  });
+  useEffect(() => { if (window.location.hash) scrollToHash(window.location.hash.slice(1)); }, []);
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-100">Commands</h1>
-        <p className="mt-2 text-sm text-slate-400">{data ? `${data.total} commands` : 'Loading'} · every command works as a slash command and with your server's prefix (default <code className="font-mono">e.</code>).</p>
-      </div>
-      <div className="flex flex-col gap-3 sm:flex-row">
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search commands, e.g. ban, ticket, backup…" aria-label="Search commands"
-          className="w-full rounded-xl border border-white/[0.08] bg-black/30 px-4 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-violet-500" />
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {[{ id: 'all', label: 'All', emoji: '📖' }, ...(data?.categories ?? [])].map((c) => (
-          <button key={c.id} onClick={() => setCat(c.id)} className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${cat === c.id ? 'border-violet-400 bg-violet-500 text-white' : 'border-white/[0.08] bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'}`}>{c.emoji} {c.label}</button>
-        ))}
-      </div>
-      {err && <p className="text-sm text-red-400">Could not load the command list. Try again in a moment.</p>}
-      {shown.map((c) => (
-        <section key={c.id} className="space-y-3">
-          <h2 className="text-xl font-semibold text-slate-100">{c.emoji} {c.label} <span className="ml-1 text-sm font-normal text-slate-400">{c.blurb}</span></h2>
-          {c.groups.map((g) => (
-            <details key={g.root} className="group rounded-xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl open:bg-white/[0.06]" open={!!q.trim()}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3">
-                <span><span className="font-mono text-sm font-semibold text-violet-300">/{g.root}</span> <span className="text-sm text-slate-400">{g.desc}</span></span>
-                <span className="shrink-0 rounded-full bg-white/[0.06] px-2 py-0.5 text-xs text-slate-400">{g.cmds.length}</span>
-              </summary>
-              <ul className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
-                {g.cmds.map((x) => (
-                  <li key={x.name} className="px-4 py-2.5 text-sm">
-                    <div className="flex flex-wrap items-baseline gap-x-2"><code className="font-mono text-slate-100">{x.name}</code>{x.args && <code className="font-mono text-xs text-slate-500">{x.args}</code>}
-                      <span className="ml-auto rounded-full border border-white/[0.08] px-2 py-0.5 text-[11px] text-slate-400">{x.who}</span></div>
-                    <p className="mt-0.5 text-slate-400">{x.desc}</p>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
-        </section>
-      ))}
-      {data && !shown.length && <p className="text-sm text-slate-400">No commands match "{q}".</p>}
-    </div>
-  );
-}
-
-function Features() {
-  const items: [ReactNode, string, string][] = [
-    [<EIcon key="s" n="shield" />, 'Anti-Nuke & Anti-Raid', 'Detects mass channel, role, webhook, kick and ban activity, punishes the attacker instantly and can restore your server from the latest backup.'],
-    ['🤖', 'AutoMod', 'Spam, duplicate, mention, invite, link, caps, emoji and word filters with strikes that escalate to timeout, kick and ban.'],
-    [<EIcon key="a" n="approved" />, 'Verification & Join Gate', 'Captcha or button verification, account-age gate, unverified role, auto-kick and a verification log.'],
-    [<EIcon key="b" n="ban" />, 'Moderation & Cases', 'Ban, kick, timeout, warnings with points, jail, notes, mass ban, purge variants and a full case history.'],
-    ['🎫', 'Tickets', 'Ticket panels with topics, claiming, priorities and HTML transcripts.'],
-    ['🎁', 'Giveaways', 'Giveaways with role, level and account-age requirements, bonus entries, auto-draw and rerolls.'],
-    ['🔔', 'AutoResponder', 'Keyword auto-replies with placeholders, sticky messages and auto-slowmode.'],
-    ['💾', 'Backups', 'Snapshot your roles and channels, download them as a file and restore anything that goes missing.'],
-    [<EIcon key="g" n="gavel" />, 'Appeals', 'Members appeal bans, timeouts, warns and jail with an approve / deny review flow.'],
-    ['🔑', 'Command Access', 'Give a role or person exclusive power over a command group without handing out Discord permissions.'],
-  ];
-  const faq: [string, string][] = [
-    ['How do I add Eclipse?', 'Use the invite link from the bot\'s /help page, grant the permissions it asks for, and place its role above the roles it should manage.'],
-    ['What prefix does it use?', 'The default is e. and you can change it with /prefix set. Every command also works as a slash command.'],
-    ['Does it store my messages?', 'No. Messages are read in memory to run AutoMod, AutoResponder and prefix commands, then discarded. See the Privacy page for the exact list of what is stored.'],
-    ['How do I remove my data?', 'Remove the bot from your server and its data is deleted automatically after 14 days, or ask in the support server for immediate removal.'],
-  ];
-  return (
-    <div className="space-y-6">
-      <div><h1 className="text-3xl font-bold tracking-tight text-slate-100">Everything your server needs</h1><p className="mt-2 text-sm text-slate-400">Security, moderation, verification, tickets and community tools in one modular bot.</p></div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        {items.map(([e, t, d]) => <div key={t} className="rounded-xl border border-white/[0.08] bg-white/[0.04] backdrop-blur-xl p-4"><div className="font-semibold text-slate-100">{e} {t}</div><p className="mt-1 text-sm text-slate-400">{d}</p></div>)}
-      </div>
-      <h2 className="pt-2 text-xl font-semibold text-slate-100">FAQ</h2>
-      <div className="space-y-2">{faq.map(([q, a]) => <details key={q} className="rounded-xl border border-white/[0.08] bg-white/[0.04] px-4 py-3 text-sm"><summary className="cursor-pointer font-medium text-slate-100">{q}</summary><p className="mt-2 text-slate-400">{a}</p></details>)}</div>
-    </div>
-  );
-}
-
-function Terms() {
-  return (
-    <div className="space-y-4">
-      <div><h1 className="text-3xl font-bold tracking-tight text-slate-100">Terms of Service</h1><p className="mt-2 text-sm text-slate-400">Last updated {UPDATED}</p></div>
-      <Section title="1. Acceptance"><p>By adding Eclipse ("the Bot") to a server or using its commands or website, you agree to these Terms and to the Discord Terms of Service and Community Guidelines. If you do not agree, remove the Bot and stop using it.</p></Section>
-      <Section title="2. Who may use it"><p>You must be old enough to use Discord in your country (at least 13) and, to add the Bot to a server, hold the Manage Server permission there. Server owners are responsible for how the Bot is configured and used in their server.</p></Section>
-      <Section title="3. Acceptable use"><p>You agree not to use the Bot to harass, threaten or discriminate against anyone, to break the law or Discord's rules, to spam or raid, to attempt to overload, reverse-engineer or exploit it, or to bypass its permission and rank checks. Moderation and security actions must be used in good faith.</p></Section>
-      <Section title="4. Moderation and automated actions"><p>Eclipse can ban, kick, time out, quarantine, lock channels, delete messages and restore or recreate roles and channels. These actions run automatically according to settings chosen by your server's staff. You are responsible for those settings and for reviewing the actions taken. Automated detection can make mistakes, so keep appeals and manual review available to your members.</p></Section>
-      <Section title="5. Your content and data"><p>You keep ownership of your content. You give the Bot permission to process it only as needed to provide its features. How data is handled is described in the <a className="text-violet-300 underline" href="#/privacy">Privacy Policy</a>.</p></Section>
-      <Section title="6. Availability and changes"><p>The Bot is provided free of charge and may change, pause or stop at any time. Features can be added or removed, and downtime, data loss caused by third-party hosts, or delays in scheduled actions may occur. Keep your own backups of anything important.</p></Section>
-      <Section title="7. Termination"><p>You can stop at any time by removing the Bot. We may block a server or user who breaks these Terms, abuses the Bot or puts its users at risk.</p></Section>
-      <Section title="8. Disclaimer and liability"><p>The Bot is provided "as is" and "as available" with no warranty of any kind. To the fullest extent allowed by law, its operators are not liable for indirect or consequential loss, lost data, lost members, or damage resulting from automated actions or downtime.</p></Section>
-      <Section title="9. Changes to these Terms"><p>We may update these Terms. Continued use after an update means you accept it. The date at the top shows the latest revision.</p></Section>
-      <Section title="10. Contact"><p>Questions or reports: use the support server linked from the Bot's /help command.</p></Section>
-      <p className="text-xs text-slate-500">These terms are a general template for a hobby Discord bot and are not legal advice. Have them reviewed if you operate commercially.</p>
-    </div>
-  );
-}
-
-function Privacy() {
-  return (
-    <div className="space-y-4">
-      <div><h1 className="text-3xl font-bold tracking-tight text-slate-100">Privacy Policy</h1><p className="mt-2 text-sm text-slate-400">Last updated {UPDATED}</p></div>
-      <Section title="What we store">
-        <ul className="list-disc space-y-1 pl-5">
-          <li>Server settings: module toggles, prefix, thresholds, role and channel IDs you configure.</li>
-          <li>Moderation records: case numbers, warnings, notes, jail and quarantine records, with the user ID, moderator ID, reason and time.</li>
-          <li>Feature data: giveaway entries, ticket records and transcripts, appeals, verification progress, AFK status, backups of your roles and channels, and scheduled jobs.</li>
-          <li>Audit entries for risky actions (who ran what, and when).</li>
-        </ul>
-      </Section>
-      <Section title="What we do not store"><p>Message content is read in memory only to run AutoMod, AutoResponder, the anti-scam filter and prefix commands, and is then discarded. Eclipse does not keep a general message archive. Ticket transcripts and any logs you enable are saved or posted only where you configure them.</p></Section>
-      <Section title="Why"><p>Data is used only to provide the features you turn on: protecting and moderating your server, running giveaways and tickets, and showing history to your staff.</p></Section>
-      <Section title="Where it lives"><p>Data is stored by the Bot's host, in a database (such as Supabase) or a local file. It is not sold, rented or shared for advertising. It may be shared only where the law requires it.</p></Section>
-      <Section title="How long we keep it"><p>Data is kept while the Bot is in your server. After the Bot is removed, a cleanup job deletes that server's data after about 14 days. Expired giveaways and old records are also pruned automatically.</p></Section>
-      <Section title="Your choices"><ul className="list-disc space-y-1 pl-5"><li>Server staff can edit or clear most records with the Bot's commands (for example clearing warnings or cases).</li><li>To have your data removed, remove the Bot or ask in the support server and include your server or user ID.</li><li>Members can ask server staff what the Bot has recorded about them.</li></ul></Section>
-      <Section title="Children"><p>Eclipse is for Discord users who meet Discord's minimum age. We do not knowingly collect data from children under 13.</p></Section>
-      <Section title="Security"><p>Secrets are kept in the host's environment and never shown in commands or this website. No system is perfectly secure, so keep your own backups and review your staff list regularly.</p></Section>
-      <Section title="Changes"><p>This policy may be updated. The date at the top shows the latest revision.</p></Section>
-      <p className="text-xs text-slate-500">This is a general template for a hobby Discord bot and is not legal advice. Have it reviewed if you operate commercially.</p>
-    </div>
-  );
-}
-
-export function PublicSite({ route }: { route: string }) {
-  useEffect(() => { document.title = `Eclipse · ${NAV.find(([h]) => h === route)?.[1] ?? 'Eclipse'}`; window.scrollTo(0, 0); }, [route]);
-  return (
-    <div className="min-h-screen text-slate-100">
-      <header className="sticky top-0 z-10 border-b border-white/[0.08] /80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-3">
-          <a href="#/features" className="font-bold tracking-tight text-slate-100">Eclipse</a>
-          <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Site">
-            {NAV.map(([h, l]) => <a key={h} href={h} aria-current={route === h ? 'page' : undefined} className={`rounded-lg px-3 py-1.5 transition-colors ${route === h ? 'bg-violet-500 text-white' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'}`}>{l}</a>)}
-            <a href="#/" className="rounded-lg border border-white/[0.08] px-3 py-1.5 text-slate-300 hover:bg-white/[0.06]">Console</a>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto max-w-4xl px-6 py-10">{route === '#/dashboard' ? <Dashboard /> : route === '#/commands' ? <Commands /> : route === '#/terms' ? <Terms /> : route === '#/privacy' ? <Privacy /> : <Features />}</main>
-      <footer className="border-t border-white/[0.08] px-6 py-6 text-center text-xs text-slate-500">Eclipse · <a className="underline" href="#/terms">Terms</a> · <a className="underline" href="#/privacy">Privacy</a> · Not affiliated with Discord Inc.</footer>
+    <div className="min-h-screen text-white">
+      <Navbar />
+      <ErrorBoundary key={path}>{path === '/dashboard' ? <main id="content" className="site-page"><Page /></main> : <div id="content" role="main" className="site-page"><Page /></div>}</ErrorBoundary>
+      <Footer />
     </div>
   );
 }

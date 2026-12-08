@@ -5,3 +5,9 @@
 [build.environment]
   NODE_VERSION = "22"
   NPM_FLAGS = "--legacy-peer-deps"
+
+# Real-path routing for the single-page app (static hosts have no server fallback).
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

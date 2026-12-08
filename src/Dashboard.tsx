@@ -162,7 +162,7 @@ export function Dashboard() {
   useEffect(() => { if (notificationsOpen && sel) { setAttn(null); api(`/api/dash/guild/${sel}/control`).then(setAttn).catch(() => setAttn({ error: true })); } }, [notificationsOpen, sel]);
   const [openCats, setOpenCats] = useState<Record<string, boolean>>({ Overview: true });
 
-  const loginError = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('error');
+  const loginError = new URLSearchParams(window.location.search).get('error');
 
   useEffect(() => {
     api('/api/dash/me')
@@ -233,7 +233,7 @@ export function Dashboard() {
           </div>
           <h1 className="text-xl font-bold text-white mb-2">Authentication Failed</h1>
           <p className="text-sm  mb-6">Unable to authenticate with Discord. Please ensure your session is valid and try again.</p>
-          <a href="/#/dashboard" className="rounded-xl bg-[var(--ecl-accent)] px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-all">
+          <a href="/dashboard" className="rounded-xl bg-[var(--ecl-accent)] px-5 py-2.5 text-sm font-medium text-white hover:bg-violet-500 transition-all">
             Return to Dashboard
           </a>
         </div>

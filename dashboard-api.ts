@@ -55,18 +55,18 @@ export function registerDashboard(app: Express) {
   app.get('/api/dash/callback', async (req, res) => {
     const state = String(req.query.state ?? ''), code = String(req.query.code ?? ''), want = cookies(req).dash_state;
     setCookie(req, res, 'dash_state', '', 0);
-    if (!code || !state || !want || state.length !== want.length || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(want))) return void res.redirect('/#/dashboard?error=state');
+    if (!code || !state || !want || state.length !== want.length || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(want))) return void res.redirect('/dashboard?error=state');
     try {
       const tok = await fetch(`${API}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ client_id: getEnv().clientId ?? '', client_secret: secret(), grant_type: 'authorization_code', code, redirect_uri: `${baseUrl(req)}/api/dash/callback` }) });
-      if (!tok.ok) return void res.redirect('/#/dashboard?error=login');
+      if (!tok.ok) return void res.redirect('/dashboard?error=login');
       const { access_token } = (await tok.json()) as { access_token: string };
-      const me = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${access_token}` } }); if (!me.ok) return void res.redirect('/#/dashboard?error=login');
+      const me = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${access_token}` } }); if (!me.ok) return void res.redirect('/dashboard?error=login');
       const u = (await me.json()) as { id: string; username: string; global_name?: string; avatar?: string };
       const sid = crypto.randomBytes(32).toString('base64url');
       sessions.set(sid, { uid: u.id, name: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null, exp: Date.now() + WEEK, csrf: crypto.randomBytes(24).toString('base64url') });
-      setCookie(req, res, 'dash_sid', sid, WEEK / 1000); res.redirect('/#/dashboard');
-    } catch { res.redirect('/#/dashboard?error=login'); }
+      setCookie(req, res, 'dash_sid', sid, WEEK / 1000); res.redirect('/dashboard');
+    } catch { res.redirect('/dashboard?error=login'); }
   });
 
   app.post('/api/dash/logout', (req, res) => { sessions.delete(cookies(req).dash_sid ?? ''); setCookie(req, res, 'dash_sid', '', 0); res.json({ ok: true }); });
