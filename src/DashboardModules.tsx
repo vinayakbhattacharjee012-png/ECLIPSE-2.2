@@ -3,10 +3,10 @@ import { Skeleton } from './components/AdminPanels';
 import { SleekSelect } from './components/SleekSelect';
 import { EIcon } from './components/EIcon';
 
-export const card = 'rounded-2xl border border-[#1E2433] bg-[#121620] p-5';
-export const input = 'w-full rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#7C3AED]';
-export const btn = 'rounded-lg bg-[#7C3AED] px-4 py-2 text-sm font-semibold text-white hover:bg-[#A78BFA] disabled:opacity-40';
-export const ghost = 'rounded-lg border border-[#1E2433] px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.06] disabled:opacity-40';
+export const card = 'rounded-2xl border   p-5';
+export const input = 'w-full rounded-lg border  bg-[var(--ecl-bg)] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:';
+export const btn = 'rounded-lg  px-4 py-2 text-sm font-semibold text-white hover: disabled:opacity-40';
+export const ghost = 'rounded-lg border  px-3 py-1.5 text-xs text-slate-300 hover:bg-white/[0.06] disabled:opacity-40';
 export const th = 'px-3 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500';
 export const td = 'px-3 py-2.5 text-sm text-slate-200';
 export interface Meta { roles: { id: string; name: string; color: string; dangerous: boolean }[]; channels: { id: string; name: string }[] }
@@ -46,7 +46,7 @@ export function Giveaways({ gid, api, meta, onError, me }: P) {
         <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]" role="listbox" aria-label="Giveaway templates">
           {TEMPLATES.map((t) => (
             <button key={t.title} role="option" aria-selected={pick === t.title} onClick={() => { setPick(t.title); setF({ ...f, reward: t.reward }); }}
-              className={`w-40 shrink-0 snap-start rounded-xl border p-4 text-left transition-colors ${pick === t.title ? 'border-[#7C3AED] bg-[#7C3AED]/15' : 'border-[#1E2433] bg-[#0B0D12] hover:border-[#7C3AED]/60'}`}>
+              className={`w-40 shrink-0 snap-start rounded-xl border p-4 text-left transition-colors ${pick === t.title ? ' /15' : ' bg-[var(--ecl-bg)] hover:/60'}`}>
               <div className="text-2xl">{t.emoji}</div><div className="mt-2 text-sm font-semibold text-slate-100">{t.title}</div><div className="mt-0.5 truncate text-[11px] text-slate-500">{t.reward}</div>
             </button>))}
         </div>
@@ -67,9 +67,9 @@ export function Giveaways({ gid, api, meta, onError, me }: P) {
       <section className={card}>
         <h2 className="mb-3 font-semibold text-slate-100"><EIcon n="timeout" /> Active giveaways</h2>
         {!list ? <Skeleton /> : !list.length ? <p className="text-sm text-slate-500">No active giveaways.</p> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[560px]"><thead className="border-b border-[#1E2433]"><tr><th className={th}>Reward</th><th className={th}>Host</th><th className={th}>Time remaining</th><th className={th}>Entries</th><th className={th}>Actions</th></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full min-w-[560px]"><thead className="border-b "><tr><th className={th}>Reward</th><th className={th}>Host</th><th className={th}>Time remaining</th><th className={th}>Entries</th><th className={th}>Actions</th></tr></thead>
             <tbody>{list.map((x) => (<>
-              <tr key={x.id} className="border-b border-[#1E2433]/60"><td className={td}>{x.reward}</td><td className={td}>{x.host}</td><td className={`${td} font-mono`}>{x.paused ? 'paused' : left(x.end, now)}</td><td className={`${td} font-mono`}>{x.entries}</td>
+              <tr key={x.id} className="border-b /60"><td className={td}>{x.reward}</td><td className={td}>{x.host}</td><td className={`${td} font-mono`}>{x.paused ? 'paused' : left(x.end, now)}</td><td className={`${td} font-mono`}>{x.entries}</td>
                 <td className={`${td} whitespace-nowrap`}><button className={ghost} onClick={() => view(x.id)}>{ppl[x.id] ? 'Hide' : 'View Participants'}</button> <button className={`${ghost} border-red-500/40 text-red-300`} onClick={() => end(x.id, x.reward)}>End Early</button></td></tr>
               {ppl[x.id] && <tr key={`${x.id}-p`}><td colSpan={5} className="px-3 pb-3 text-xs text-slate-400">{ppl[x.id].length ? ppl[x.id].map((p) => `${p.name}${p.entries > 1 ? ` ×${p.entries}` : ''}`).join(' · ') : 'No entries yet.'}</td></tr>}
             </>))}</tbody></table></div>)}
@@ -93,8 +93,8 @@ export function Leveling({ gid, api, meta, onError }: P) {
           <div className="flex gap-2"><input className={`${input} w-40`} placeholder="Search…" aria-label="Search members" value={q} onChange={(e) => setQ(e.target.value)} />
             <SleekSelect className="w-28" ariaLabel="Sort by" value={sort} onChange={(value) => setSort(value as 'xp' | 'name')} options={[{ value: 'xp', label: 'By XP' }, { value: 'name', label: 'By name' }]} /></div></div>
         {!rows.length ? <p className="text-sm text-slate-500">Nobody has XP yet.</p> : (
-          <div className="max-h-[520px] overflow-auto"><table className="w-full"><thead className="sticky top-0 bg-[#121620]"><tr><th className={th}>#</th><th className={th}>Member</th><th className={th}>Level</th><th className={th}>XP</th></tr></thead>
-            <tbody>{rows.map((r: any) => <tr key={r.id} className="border-t border-[#1E2433]/60"><td className={`${td} font-mono text-slate-500`}>{r.rank}</td><td className={td}>{r.name}</td><td className={`${td} font-mono text-[#A5B4FC]`}>{r.level}</td><td className={`${td} font-mono`}>{r.xp.toLocaleString()}</td></tr>)}</tbody></table></div>)}
+          <div className="max-h-[520px] overflow-auto"><table className="w-full"><thead className="sticky top-0 "><tr><th className={th}>#</th><th className={th}>Member</th><th className={th}>Level</th><th className={th}>XP</th></tr></thead>
+            <tbody>{rows.map((r: any) => <tr key={r.id} className="border-t /60"><td className={`${td} font-mono text-slate-500`}>{r.rank}</td><td className={td}>{r.name}</td><td className={`${td} font-mono `}>{r.level}</td><td className={`${td} font-mono`}>{r.xp.toLocaleString()}</td></tr>)}</tbody></table></div>)}
       </section>
       <div className="space-y-5 lg:col-span-2">
         <form className={`${card} space-y-3`} onSubmit={(e) => { e.preventDefault(); void save('', s); }}>
@@ -108,7 +108,7 @@ export function Leveling({ gid, api, meta, onError }: P) {
         </form>
         <section className={card}>
           <h2 className="mb-3 font-semibold text-slate-100">🏷️ Level roles</h2>
-          <table className="w-full"><tbody>{data.roles.map((r: any) => <tr key={r.level} className="border-b border-[#1E2433]/60"><td className={`${td} font-mono`}>Lv {r.level}</td><td className={td}>@{r.role}</td><td className="text-right"><button className={ghost} onClick={() => save('/roles', { level: r.level, roleId: null })}>Remove</button></td></tr>)}</tbody></table>
+          <table className="w-full"><tbody>{data.roles.map((r: any) => <tr key={r.level} className="border-b /60"><td className={`${td} font-mono`}>Lv {r.level}</td><td className={td}>@{r.role}</td><td className="text-right"><button className={ghost} onClick={() => save('/roles', { level: r.level, roleId: null })}>Remove</button></td></tr>)}</tbody></table>
           {!data.roles.length && <p className="mb-2 text-sm text-slate-500">No level roles yet.</p>}
           <div className="mt-3 flex gap-2"><input className={`${input} w-20 font-mono`} type="number" min={1} max={1000} aria-label="Level" value={nr.level} onChange={(e) => setNr({ ...nr, level: Math.trunc(Number(e.target.value)) })} />
             <RoleSelect meta={meta} label="Role" value={nr.roleId} onChange={(v) => setNr({ ...nr, roleId: v })} /><button className={btn} disabled={!nr.roleId} onClick={() => save('/roles', nr)}>Add</button></div>
@@ -143,8 +143,8 @@ export function Jail({ gid, api, onError }: P) {
       <section className={card}>
         <h2 className="mb-3 font-semibold text-slate-100"><EIcon n="lock" /> Currently jailed</h2>
         {!data.rows.length ? <p className="text-sm text-slate-500">Nobody is jailed.</p> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead className="border-b border-[#1E2433]"><tr><th className={th}>User</th><th className={th}>Reason</th><th className={th}>Moderator</th><th className={th}>Jailed until</th><th className={th}>Original roles</th><th className={th}></th></tr></thead>
-            <tbody>{data.rows.map((r: any) => <tr key={r.userId} className="border-b border-[#1E2433]/60 align-top"><td className={td}>{r.user}<div className="font-mono text-[10px] text-slate-500">{r.userId}</div></td><td className={td}>{r.reason}</td><td className={td}>{r.mod}</td>
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead className="border-b "><tr><th className={th}>User</th><th className={th}>Reason</th><th className={th}>Moderator</th><th className={th}>Jailed until</th><th className={th}>Original roles</th><th className={th}></th></tr></thead>
+            <tbody>{data.rows.map((r: any) => <tr key={r.userId} className="border-b /60 align-top"><td className={td}>{r.user}<div className="font-mono text-[10px] text-slate-500">{r.userId}</div></td><td className={td}>{r.reason}</td><td className={td}>{r.mod}</td>
               <td className={`${td} font-mono`}>{r.releaseAt ? left(r.releaseAt, now) : 'until released'}</td><td className={`${td} text-xs text-slate-400`}>{r.roles.join(', ') || '—'}</td>
               <td className={td}><button className={ghost} disabled={busy} onClick={() => confirm(`Release ${r.user} and give their roles back?`) && act(() => api(`/api/dash/guild/${gid}/jail/${r.userId}/release`, { method: 'POST' }))}>Unjail</button></td></tr>)}</tbody></table></div>)}
       </section>
@@ -167,20 +167,20 @@ function ScrollPreview({ flow, pages, question, server }: { flow: string; pages:
   const list = flow === 'fast' ? [pages.join('\n\n')] : pages, [p, setP] = useState(0), n = list.length, page = Math.min(p, n - 1), last = page === n - 1;
   useEffect(() => setP(0), [flow, n]);
   const fill = Math.round(((page + 1) / n) * 10), barTxt = `${'■'.repeat(fill)}${'□'.repeat(10 - fill)} ${page + 1}/${n}`;
-  const dbtn = 'rounded-[4px] bg-[#4E5058] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50';
+  const dbtn = 'rounded-[4px]  px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50';
   return (
-    <div className="rounded-xl bg-[#313338] p-4 font-sans">
-      <div className="mb-1 text-[11px] text-[#949BA4]">Only you can see this · preview</div>
-      <div className="rounded-[4px] border-l-4 border-[#7C3AED] bg-[#2B2D31] p-3">
+    <div className="rounded-xl  p-4 font-sans">
+      <div className="mb-1 text-[11px] ">Only you can see this · preview</div>
+      <div className="rounded-[4px] border-l-4   p-3">
         <div className="font-semibold text-white">📜 {flow === 'fast' ? `${server} · Terms` : `Server Rules · Page ${page + 1}/${n}`}</div>
-        <div className="mt-1 whitespace-pre-wrap text-sm text-[#DBDEE1]">{md(list[page] || '…')}</div>
-        <div className="mt-2 text-xs font-semibold text-white">📖 Progress</div><div className="font-mono text-xs text-[#DBDEE1]">{barTxt}{last ? ' · ✅ every page read' : ''}</div>
-        {last && flow === 'emoji' && <><div className="mt-2 text-xs font-semibold text-white">🔑 Final step</div><div className="text-sm text-[#DBDEE1]">Press the <b className="text-white">🚀</b> button below to finish.</div></>}
-        {last && flow === 'quiz' && <><div className="mt-2 text-xs font-semibold text-white">🧠 Final step</div><div className="text-sm text-[#DBDEE1]">Answer one question: <b className="text-white">{question || 'Your question'}</b></div></>}
-        <div className="mt-2 text-[11px] text-[#949BA4]">Eclipse Verification • {last ? 'Final step below' : 'Read every page to unlock verification'}</div>
+        <div className="mt-1 whitespace-pre-wrap text-sm ">{md(list[page] || '…')}</div>
+        <div className="mt-2 text-xs font-semibold text-white">📖 Progress</div><div className="font-mono text-xs ">{barTxt}{last ? ' · ✅ every page read' : ''}</div>
+        {last && flow === 'emoji' && <><div className="mt-2 text-xs font-semibold text-white">🔑 Final step</div><div className="text-sm ">Press the <b className="text-white">🚀</b> button below to finish.</div></>}
+        {last && flow === 'quiz' && <><div className="mt-2 text-xs font-semibold text-white">🧠 Final step</div><div className="text-sm ">Answer one question: <b className="text-white">{question || 'Your question'}</b></div></>}
+        <div className="mt-2 text-[11px] ">Eclipse Verification • {last ? 'Final step below' : 'Read every page to unlock verification'}</div>
       </div>
-      {n > 1 && <div className="mt-2 flex gap-2"><button className={dbtn} disabled={page === 0} onClick={() => setP(page - 1)}>◀ Back</button><button className={dbtn} disabled>Page {page + 1}/{n}</button><button className={`${dbtn} bg-[#5865F2]`} disabled={last} onClick={() => setP(page + 1)}>Next ▶</button></div>}
-      {last && <div className="mt-2 flex flex-wrap gap-2">{flow === 'emoji' ? DEMO_EMOJIS.map((e) => <span key={e} className={dbtn}>{e}</span>) : flow === 'quiz' ? <span className={`${dbtn} bg-[#5865F2]`}>📝 Answer the question</span> : <span className={`${dbtn} bg-[#248046]`}><EIcon n="approved" /> I agree, verify me</span>}</div>}
+      {n > 1 && <div className="mt-2 flex gap-2"><button className={dbtn} disabled={page === 0} onClick={() => setP(page - 1)}>◀ Back</button><button className={dbtn} disabled>Page {page + 1}/{n}</button><button className={`${dbtn} `} disabled={last} onClick={() => setP(page + 1)}>Next ▶</button></div>}
+      {last && <div className="mt-2 flex flex-wrap gap-2">{flow === 'emoji' ? DEMO_EMOJIS.map((e) => <span key={e} className={dbtn}>{e}</span>) : flow === 'quiz' ? <span className={`${dbtn} `}>📝 Answer the question</span> : <span className={`${dbtn} `}><EIcon n="approved" /> I agree, verify me</span>}</div>}
     </div>
   );
 }
@@ -198,7 +198,7 @@ export function Quarantine({ gid, api, meta, onError, server }: P & { server?: s
         <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]" role="radiogroup" aria-label="Verification mode">
           {FLOW_CARDS.map((c) => (
             <button key={c.id} role="radio" aria-checked={f.flow === c.id} onClick={() => setF({ ...f, flow: c.id })}
-              className={`w-52 shrink-0 snap-start rounded-xl border p-4 text-left transition-colors ${f.flow === c.id ? 'border-[#7C3AED] bg-[#7C3AED]/15' : 'border-[#1E2433] bg-[#0B0D12] hover:border-[#7C3AED]/60'}`}>
+              className={`w-52 shrink-0 snap-start rounded-xl border p-4 text-left transition-colors ${f.flow === c.id ? ' /15' : ' bg-[var(--ecl-bg)] hover:/60'}`}>
               <div className="text-2xl">{c.emoji}</div><div className="mt-2 text-sm font-semibold text-slate-100">{c.title}</div><div className="mt-0.5 text-[11px] text-slate-500">{c.blurb}</div>
             </button>))}
         </div>
@@ -256,7 +256,7 @@ export function Shield({ gid, api, onError }: P) {
     <div className="space-y-5">
       <section className={`${card} grid gap-3 sm:grid-cols-3`} aria-label="Master defense switches">
         {([['antinuke', '☢️ Anti-Nuke Engine', 'Mass deletes, bans, webhooks, bots', secLock], ['automod', '🤖 Auto-Mod Filter', 'Spam, slurs, banned words, links', false], ['antiraid', '🌊 Anti-Raid Lockdown', 'Join surges & suspicious accounts', secLock]] as const).map(([k, l, h, lock]) => (
-          <div key={k} className="flex items-center justify-between gap-3 rounded-xl border border-[#1E2433] bg-[#0B0D12] px-4 py-3">
+          <div key={k} className="flex items-center justify-between gap-3 rounded-xl border  bg-[var(--ecl-bg)] px-4 py-3">
             <div><div className="text-sm font-semibold text-slate-100">{l}</div><div className="text-[11px] text-slate-500">{lock ? '🔒 Owner or Extra Owner only' : h}</div></div>
             <Switch on={v.master[k]} label={l} disabled={busy || lock} onChange={(x) => put({ master: { [k]: x } })} />
           </div>))}
@@ -267,15 +267,15 @@ export function Shield({ gid, api, onError }: P) {
           <h2 className="font-semibold text-slate-100">☢️ Anti-Nuke limits</h2>
           <table className="w-full"><thead><tr><th className={th}>Action</th><th className={th}>Max actions</th><th className={th}>Within (s)</th></tr></thead>
             <tbody>{v.thresholds.map((t: any, k: number) => (
-              <tr key={t.key} className="border-t border-[#1E2433]/60"><td className={td}>{t.label}</td>
+              <tr key={t.key} className="border-t /60"><td className={td}>{t.label}</td>
                 <td className="px-3 py-1.5"><input type="number" min={0} max={25} disabled={ownerLock} aria-label={`${t.label} max actions`} className={`${input} w-20 font-mono`} value={t.limit} onChange={(e) => setV({ ...v, thresholds: v.thresholds.map((x: any, j: number) => (j === k ? { ...x, limit: Math.trunc(Number(e.target.value)) } : x)) })} /></td>
                 <td className="px-3 py-1.5"><input type="number" min={1} max={300} disabled={ownerLock} aria-label={`${t.label} window seconds`} className={`${input} w-20 font-mono`} value={t.windowSec} onChange={(e) => setV({ ...v, thresholds: v.thresholds.map((x: any, j: number) => (j === k ? { ...x, windowSec: Math.trunc(Number(e.target.value)) } : x)) })} /></td></tr>))}</tbody></table>
           <Field label="Punishment for a caught attacker"><SleekSelect ariaLabel="Punishment for a caught attacker" disabled={ownerLock} value={v.punish} onChange={(value) => setV({ ...v, punish: value })} options={[{ value: 'strip', label: 'Strip all dangerous roles' }, { value: 'quarantine', label: 'Quarantine user' }, { value: 'kick', label: 'Kick executor' }, { value: 'ban', label: 'Ban executor' }]} /></Field>
           <button className={btn} disabled={busy || ownerLock} onClick={() => put({ thresholds: Object.fromEntries(v.thresholds.map((t: any) => [t.key, { limit: t.limit, windowSec: t.windowSec }])), punish: v.punish })}>{ownerLock ? '🔒 Server owner only' : 'Save limits'}</button>
-          <div className="border-t border-[#1E2433] pt-4">
+          <div className="border-t  pt-4">
             <h3 className="mb-2 text-sm font-semibold text-slate-100">🤝 Trusted whitelist <span className="font-normal text-slate-500">· bypasses anti-nuke</span></h3>
             <ul className="mb-3 space-y-1.5">{v.whitelist.length ? v.whitelist.map((w: any) => (
-              <li key={w.id} className="flex items-center justify-between gap-2 rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm"><span>{w.role ? '🎭' : '👤'} {w.name ?? 'Unknown'} <span className="font-mono text-xs text-slate-500">{w.id}</span></span>
+              <li key={w.id} className="flex items-center justify-between gap-2 rounded-lg border  bg-[var(--ecl-bg)] px-3 py-2 text-sm"><span>{w.role ? '🎭' : '👤'} {w.name ?? 'Unknown'} <span className="font-mono text-xs text-slate-500">{w.id}</span></span>
                 <button className={ghost} disabled={busy || secLock} onClick={() => run(() => api(`/api/dash/guild/${gid}/shield/whitelist`, { method: 'POST', body: JSON.stringify({ id: w.id, remove: true }) }), 'Removed from the whitelist.')}>Remove</button></li>)) : <li className="text-sm text-slate-500">Nobody yet. The owner and Extra Owners are always trusted.</li>}</ul>
             <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void run(() => api(`/api/dash/guild/${gid}/shield/whitelist`, { method: 'POST', body: JSON.stringify({ id: wl.trim() }) }), 'Added to the whitelist.').then(() => setWl('')); }}>
               <input className={`${input} font-mono`} inputMode="numeric" placeholder="User, bot or role ID" aria-label="ID to whitelist" value={wl} onChange={(e) => setWl(e.target.value)} disabled={secLock} />
@@ -286,7 +286,7 @@ export function Shield({ gid, api, onError }: P) {
           <h2 className="font-semibold text-slate-100">🤖 Auto-Mod: spam & abusive language</h2>
           <fieldset><legend className="mb-2 text-xs font-medium text-slate-400">Discord native presets (blocked before the message posts)</legend>
             <div className="grid gap-2 sm:grid-cols-3">{([['slurs', 'Insults & Slurs'], ['profanity', 'Severe Profanity'], ['sexual', 'Sexual Content']] as const).map(([k, l]) => (
-              <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg border border-[#1E2433] bg-[#0B0D12] px-3 py-2 text-sm text-slate-200"><input type="checkbox" className="accent-[#7C3AED]" checked={a.native[k]} onChange={(e) => set({ native: { ...a.native, [k]: e.target.checked } })} />{l}</label>))}</div></fieldset>
+              <label key={k} className="flex cursor-pointer items-center gap-2 rounded-lg border  bg-[var(--ecl-bg)] px-3 py-2 text-sm text-slate-200"><input type="checkbox" className="" checked={a.native[k]} onChange={(e) => set({ native: { ...a.native, [k]: e.target.checked } })} />{l}</label>))}</div></fieldset>
           <Field label="Banned words & phrases" hint={`Comma-separated, up to 1,000. Use * as a wildcard. ${a.words ? a.words.split(',').filter((x: string) => x.trim()).length : 0} / 1000`}>
             <textarea className={`${input} font-mono`} rows={3} placeholder="word1, bad phrase, slur*" value={a.words} onChange={(e) => set({ words: e.target.value })} /></Field>
           <label className="flex items-center justify-between gap-3 text-sm text-slate-200">🔗 Block invites & phishing links (discord.gg/*, fake nitro)<Switch on={a.native.invites} label="Block invites and phishing links" onChange={(x) => set({ native: { ...a.native, invites: x } })} /></label>
@@ -305,11 +305,11 @@ export function Shield({ gid, api, onError }: P) {
       <section className={card}>
         <div className="mb-3 flex items-center justify-between"><h2 className="font-semibold text-slate-100"><EIcon n="warning" /> Live incident feed</h2><button className={ghost} disabled={busy} onClick={() => void load()}>Refresh</button></div>
         {!v.feed.length ? <p className="text-sm text-slate-500">No incidents yet. All quiet.</p> : (
-          <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead className="border-b border-[#1E2433]"><tr><th className={th}>Time</th><th className={th}>Offender</th><th className={th}>Module</th><th className={th}>Trigger</th><th className={th}>Action taken</th></tr></thead>
+          <div className="overflow-x-auto"><table className="w-full min-w-[640px]"><thead className="border-b "><tr><th className={th}>Time</th><th className={th}>Offender</th><th className={th}>Module</th><th className={th}>Trigger</th><th className={th}>Action taken</th></tr></thead>
             <tbody>{v.feed.map((x: any, k: number) => (
-              <tr key={k} className="border-b border-[#1E2433]/60 align-top"><td className={`${td} whitespace-nowrap font-mono text-xs`}>{new Date(x.ts).toLocaleString()}</td>
+              <tr key={k} className="border-b /60 align-top"><td className={`${td} whitespace-nowrap font-mono text-xs`}>{new Date(x.ts).toLocaleString()}</td>
                 <td className={td}>{x.targetName}<div className="font-mono text-[10px] text-slate-500">{x.target}</div></td>
-                <td className={td}><span className={`rounded-full border px-2 py-0.5 text-[11px] ${MODULE_TONE[x.module] ?? 'text-slate-300 border-[#1E2433]'}`}>{x.module}</span></td>
+                <td className={td}><span className={`rounded-full border px-2 py-0.5 text-[11px] ${MODULE_TONE[x.module] ?? 'text-slate-300 '}`}>{x.module}</span></td>
                 <td className={`${td} text-xs`}>{x.reason}</td><td className={`${td} text-xs text-slate-400`}>{x.action}</td></tr>))}</tbody></table></div>)}
       </section>
     </div>

@@ -31,11 +31,11 @@ export default function MessageTrackerPanel({ gid, api, onError }: Props) {
 
   useEffect(() => { void load(); }, [gid]);
 
-  const cardCls = 'rounded-2xl border border-white/[0.075] bg-[#101725]/90 p-5';
+  const cardCls = 'rounded-2xl border border-white/[0.075] /90 p-5';
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.13] via-[#111827] to-[#0b101b] p-6">
+      <section className="rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.13]   p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[.16em] text-violet-300">Community / Message Tracker</div>
@@ -45,9 +45,9 @@ export default function MessageTrackerPanel({ gid, api, onError }: Props) {
           <button type="button" onClick={() => void load()} className="rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08]">↻ Refresh Metrics</button>
         </div>
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-3">
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Total Tracked Messages</div><div className="mt-2 text-2xl font-semibold text-white">{loading ? '—' : stats?.total.toLocaleString()}</div></div>
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Messages Today</div><div className="mt-2 text-2xl font-semibold text-violet-300">{loading ? '—' : stats?.daily.toLocaleString()}</div></div>
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Messages This Week</div><div className="mt-2 text-2xl font-semibold text-emerald-400">{loading ? '—' : stats?.weekly.toLocaleString()}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Total Tracked Messages</div><div className="mt-2 text-2xl font-semibold text-white">{loading ? '—' : stats?.total.toLocaleString()}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Messages Today</div><div className="mt-2 text-2xl font-semibold text-violet-300">{loading ? '—' : stats?.daily.toLocaleString()}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Messages This Week</div><div className="mt-2 text-2xl font-semibold text-emerald-400">{loading ? '—' : stats?.weekly.toLocaleString()}</div></div>
         </div>
       </section>
 
@@ -56,7 +56,7 @@ export default function MessageTrackerPanel({ gid, api, onError }: Props) {
         <p className="text-xs text-slate-500 mb-4">Channels with the highest message volume over the past 7 days.</p>
         <div className="space-y-3">
           {stats?.topChannels.map((ch) => (
-            <div key={ch.name} className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0b101b] p-4">
+            <div key={ch.name} className="flex items-center justify-between rounded-xl border border-white/[0.06]  p-4">
               <span className="font-medium text-white">{ch.name}</span>
               <div className="flex items-center gap-4">
                 <div className="w-36 h-2 rounded-full bg-white/10 overflow-hidden hidden sm:block">

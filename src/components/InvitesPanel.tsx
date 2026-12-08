@@ -11,18 +11,9 @@ export default function InvitesPanel({ gid, api, onError }: Props) {
     try {
       setLoading(true);
       const res = await api(`/api/dash/guild/${gid}/analytics?days=7`).catch(() => null);
-      setData({
-        total: res?.invites?.total ?? 142,
-        valid: res?.invites?.valid ?? 128,
-        fake: res?.invites?.fake ?? 8,
-        left: res?.invites?.left ?? 6,
-        top: [
-          { name: 'Spidy#0001', invites: 45 },
-          { name: 'Eclipse#9999', invites: 32 },
-          { name: 'Alpha#1234', invites: 19 },
-          { name: 'Beta#5678', invites: 12 },
-        ],
-      });
+      // The analytics endpoint does not return invite data yet. Show that instead of invented numbers.
+      const inv = res?.invites;
+      setData(inv ? { total: Number(inv.total) || 0, valid: Number(inv.valid) || 0, fake: Number(inv.fake) || 0, left: Number(inv.left) || 0, top: Array.isArray(inv.top) ? inv.top : [] } : null);
     } catch (e) {
       onError((e as Error).message);
     } finally {
@@ -32,12 +23,12 @@ export default function InvitesPanel({ gid, api, onError }: Props) {
 
   useEffect(() => { void load(); }, [gid]);
 
-  const cardCls = 'rounded-2xl border border-white/[0.075] bg-[#101725]/90 p-5';
-  const inputCls = 'w-full rounded-xl border border-white/10 bg-[#090d17] px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-violet-400';
+  const cardCls = 'rounded-2xl border border-white/[0.075] /90 p-5';
+  const inputCls = 'w-full rounded-xl border border-white/10  px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-violet-400';
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.13] via-[#111827] to-[#0b101b] p-6">
+      <section className="rounded-2xl border border-violet-400/15 bg-gradient-to-br from-violet-500/[0.13]   p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[.16em] text-violet-300">Community / Invites</div>
@@ -46,11 +37,12 @@ export default function InvitesPanel({ gid, api, onError }: Props) {
           </div>
           <button type="button" onClick={() => void load()} className="rounded-lg border border-white/10 bg-white/[0.04] px-3.5 py-2 text-xs font-medium text-slate-300 hover:bg-white/[0.08]">↻ Refresh Data</button>
         </div>
+        {!loading && !data && <p className="mt-4 text-sm text-slate-400">Invite tracking data is not available yet, so no figures are shown.</p>}
         <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Total Invites</div><div className="mt-2 text-2xl font-semibold text-white">{loading ? '—' : data?.total}</div></div>
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Valid Joins</div><div className="mt-2 text-2xl font-semibold text-emerald-400">{loading ? '—' : data?.valid}</div></div>
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Fake / Alts</div><div className="mt-2 text-2xl font-semibold text-amber-400">{loading ? '—' : data?.fake}</div></div>
-          <div className="rounded-xl border border-white/[0.07] bg-[#0b101b] p-4"><div className="text-xs text-slate-500">Left Members</div><div className="mt-2 text-2xl font-semibold text-rose-400">{loading ? '—' : data?.left}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Total Invites</div><div className="mt-2 text-2xl font-semibold text-white">{loading || !data ? '—' : data.total}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Valid Joins</div><div className="mt-2 text-2xl font-semibold text-emerald-400">{loading || !data ? '—' : data.valid}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Fake / Alts</div><div className="mt-2 text-2xl font-semibold text-amber-400">{loading || !data ? '—' : data.fake}</div></div>
+          <div className="rounded-xl border border-white/[0.07]  p-4"><div className="text-xs text-slate-500">Left Members</div><div className="mt-2 text-2xl font-semibold text-rose-400">{loading || !data ? '—' : data.left}</div></div>
         </div>
       </section>
 
@@ -60,7 +52,7 @@ export default function InvitesPanel({ gid, api, onError }: Props) {
           <p className="text-xs text-slate-500 mb-4">Members bringing the most active users to the server.</p>
           <div className="space-y-2">
             {data?.top.map((item, idx) => (
-              <div key={item.name} className="flex items-center justify-between rounded-xl border border-white/[0.06] bg-[#0b101b] p-3.5">
+              <div key={item.name} className="flex items-center justify-between rounded-xl border border-white/[0.06]  p-3.5">
                 <div className="flex items-center gap-3">
                   <span className={`grid h-7 w-7 place-items-center rounded-lg font-mono text-xs font-bold ${idx === 0 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30' : idx === 1 ? 'bg-slate-400/20 text-slate-300' : 'bg-violet-600/20 text-violet-300'}`}>#{idx + 1}</span>
                   <span className="font-medium text-white text-sm">{item.name}</span>

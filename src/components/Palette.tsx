@@ -12,14 +12,14 @@ export function Palette({ items, open, onClose }: { items: PItem[]; open: boolea
   const go = (x?: PItem) => { if (x) { onClose(); x.run(); } };
   return (
     <div className="fixed inset-0 z-50 grid place-items-start justify-center bg-black/60 px-4 pt-[15vh]" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10 bg-[#0f1220] shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label="Command palette" className="w-full max-w-lg overflow-hidden rounded-2xl border border-white/10  shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <input ref={ref} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Go to a page or run an action…" aria-label="Command search"
           onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setI((n) => Math.min(hits.length - 1, n + 1)); } else if (e.key === 'ArrowUp') { e.preventDefault(); setI((n) => Math.max(0, n - 1)); } else if (e.key === 'Enter') go(hits[i]); else if (e.key === 'Escape') onClose(); }}
           className="w-full border-b border-white/10 bg-transparent px-4 py-3.5 text-sm text-white outline-none placeholder:text-slate-500" />
         <ul role="listbox" className="max-h-80 overflow-y-auto p-2">
           {hits.length ? hits.map((x, n) => (
             <li key={x.id} role="option" aria-selected={n === i}>
-              <button onMouseEnter={() => setI(n)} onClick={() => go(x)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${n === i ? 'bg-[#8B5CF6]/20 text-white' : 'text-slate-300'}`}><span>{x.label}</span><span className="text-xs text-slate-500">{x.hint}</span></button>
+              <button onMouseEnter={() => setI(n)} onClick={() => go(x)} className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm ${n === i ? 'bg-[var(--ecl-accent)]/20 text-white' : 'text-slate-300'}`}><span>{x.label}</span><span className="text-xs text-slate-500">{x.hint}</span></button>
             </li>
           )) : <li className="px-3 py-6 text-center text-sm text-slate-500">Nothing matches “{q}”.</li>}
         </ul>

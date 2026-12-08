@@ -11,12 +11,12 @@ export default function HoneypotPanel({ gid, api, onError }: Props) {
     { ts: 'Yesterday at 4:10 AM', user: 'RaidBot#1111', channel: '#trap-secret' },
   ]);
 
-  const cardCls = 'rounded-2xl border border-white/[0.075] bg-[#101725]/90 p-5';
-  const inputCls = 'w-full rounded-xl border border-white/10 bg-[#090d17] px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-violet-400';
+  const cardCls = 'rounded-2xl border border-white/[0.075] /90 p-5';
+  const inputCls = 'w-full rounded-xl border border-white/10  px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-violet-400';
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.12] via-[#111827] to-[#0b101b] p-6">
+      <section className="rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.12]   p-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <div className="text-xs font-semibold uppercase tracking-[.16em] text-amber-400">Security / Honeypot</div>
@@ -62,7 +62,7 @@ export default function HoneypotPanel({ gid, api, onError }: Props) {
           <p className="text-xs text-slate-500 mb-4">Logged triggers caught by the honeypot channel.</p>
           <div className="space-y-2.5">
             {logs.map((l, i) => (
-              <div key={i} className="rounded-xl border border-white/[0.06] bg-[#0b101b] p-3.5 text-xs">
+              <div key={i} className="rounded-xl border border-white/[0.06]  p-3.5 text-xs">
                 <div className="flex items-center justify-between font-mono mb-1">
                   <span className="text-amber-400 font-semibold">{l.user}</span>
                   <span className="text-slate-500">{l.ts}</span>

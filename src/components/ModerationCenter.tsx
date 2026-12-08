@@ -36,7 +36,7 @@ export default function ModerationCenter({ gid, api, onError }: { gid: string; a
           <div className={`${box} divide-y divide-white/5`}>{ov.recent.length === 0 && <div className="p-4 text-sm text-slate-500">No decisions yet.</div>}{ov.recent.map((r: any) => <div key={r.id} className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm"><span className="text-slate-200">#{r.id} · {r.kind} · {r.user}</span><Chip s={r.status} /><span className="text-xs text-slate-500">{r.decidedBy ? `by ${r.decidedBy} · ` : ''}{r.caseN ? `case #${r.caseN} · ` : ''}{r.note ?? ''}</span></div>)}</div></section>
       </div>}
       {tab === 'member' && <div className="space-y-4">
-        <form onSubmit={lookup} className="flex gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} aria-label="User ID or username" placeholder="User ID or exact username" className="w-full max-w-sm rounded-lg border border-white/10 bg-[#0d0d12] px-3 py-2 text-sm text-white outline-none focus:border-violet-400" /><button className={primary} disabled={!q.trim()}>Look up</button></form>
+        <form onSubmit={lookup} className="flex gap-2"><input value={q} onChange={(e) => setQ(e.target.value)} aria-label="User ID or username" placeholder="User ID or exact username" className="w-full max-w-sm rounded-lg border border-white/10 bg-[var(--ecl-sidebar)] px-3 py-2 text-sm text-white outline-none focus:border-violet-400" /><button className={primary} disabled={!q.trim()}>Look up</button></form>
         {memErr && <Notice kind="err">{memErr}</Notice>}
         {mem && <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
           <div className={`${box} p-5`}><div className="text-sm text-slate-400">{mem.tag ?? mem.id}{!mem.inServer && ' · not in server'}</div>
@@ -54,7 +54,7 @@ export default function ModerationCenter({ gid, api, onError }: { gid: string; a
       </div>}
       {ask && <Confirm title={ask.approve ? `Approve ${ask.kind} of ${ask.user}?` : 'Deny this request?'} confirm={ask.approve ? 'Approve and run it' : 'Deny'} danger={ask.approve} busy={busy} onCancel={() => { setAsk(null); setNote(''); }} onConfirm={decide}>
         {ask.approve ? `ECLIPSE will carry out the ${ask.kind} now and record a case. It is only marked done if Discord accepts it.` : 'Nothing happens to the member.'}
-        <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} aria-label="Optional note" placeholder="Optional note" className="mt-3 w-full rounded-lg border border-white/10 bg-[#0d0d12] px-3 py-2 text-sm text-white outline-none focus:border-violet-400" /></Confirm>}
+        <input value={note} onChange={(e) => setNote(e.target.value.slice(0, 200))} aria-label="Optional note" placeholder="Optional note" className="mt-3 w-full rounded-lg border border-white/10 bg-[var(--ecl-sidebar)] px-3 py-2 text-sm text-white outline-none focus:border-violet-400" /></Confirm>}
     </div>
   );
 }

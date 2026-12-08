@@ -6,7 +6,7 @@ export type Catalog = { triggers: { id: string; label: string; provides: string[
 export type Def = { trigger: any; steps: any[]; vars: Record<string, string> };
 
 const sid = () => Math.random().toString(36).slice(2, 9);
-export const input = 'rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white outline-none focus:border-violet-400';
+export const input = 'rounded-lg border border-white/10  px-3 py-2 text-sm text-white outline-none focus:border-violet-400';
 const small = 'text-xs text-slate-400';
 const DOW = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const LEAF_LABEL: Record<string, string> = { has_role: 'Member has role', no_role: 'Member does not have role', contains: 'Message contains', channel_is: 'Channel is', account_age_gte: 'Account is at least N days old', account_age_lt: 'Account is under N days old', ticket_priority: 'Ticket priority is', event_count_gte: 'Event registrations reach', members_multiple_of: 'Member count is a multiple of', prev_ok: 'Previous action succeeded', prev_failed: 'Previous action failed' };

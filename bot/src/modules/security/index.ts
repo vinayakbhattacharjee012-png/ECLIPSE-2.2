@@ -60,14 +60,11 @@ async function contain(d: Lite, g: Guild, m: GuildMember, guard: string, detail 
   await incident(d, g, guard, m.id, `${detail}; ${note}`);
 }
 
-const win = new Map<string, number[]>();
 const joins = new Map<string, number[]>();
-export function resetSecurityMemory(): number {
-  const n = win.size + joins.size;
-  win.clear();
-  joins.clear();
-  return n;
-}
+export function resetSecurityMemory(): number { const n = joins.size; joins.clear(); return n; }
+/** Anti-nuke hit windows live in the store, so a restart mid-attack keeps its count. Only timestamps are stored: undo functions cannot be persisted. */
+export function countHit(s: Deps['store'], k: string, now: number, windowMs: number): number { const arr = s.get<number[]>('secwin', k) ?? []; const n = slide(arr, now, windowMs); s.set('secwin', k, arr); return n; }
+export function clearHits(s: Deps['store'], k: string) { s.set('secwin', k, []); }
 /** rollback: always undone at once (permission grants). recover: undone at once when Recovery is on (deletes).
  * undo: undone when the guard trips and Recovery is on (bans). onTrip: runs when the guard trips. once: count one audit entry only once. */
 interface Extra { rollback?: () => Promise<unknown>; recover?: () => Promise<unknown>; undo?: () => Promise<unknown>; onTrip?: () => Promise<unknown>; channel?: any; once?: boolean }
@@ -96,11 +93,11 @@ export async function strike(d: Deps, g: Guild, m: GuildMember, key: string, x: 
   const c = cfgOf(d.store, g.id), tier = staffTier(d.store, g, m); if (!c.on || isWhitelisted(c, m.id, [...m.roles.cache.keys()]) || tier <= 1) return;
   if (x.rollback) await x.rollback().catch(() => {}); // automatic permission rollback happens even before the threshold
   if (x.recover && c.recovery) await x.recover().catch(() => {}); // Wick-style instant recovery of deleted channels/roles
-  const k = `${g.id}:${m.id}:${key}`, arr = win.get(k) ?? []; win.set(k, arr);
-  const L = c.limits[key] ?? GUARDS[key], now = Date.now(), n = slide(arr, now, L.windowSec * 1000);
+  const k = `${g.id}:${m.id}:${key}`;
+  const L = c.limits[key] ?? GUARDS[key], now = Date.now(), n = countHit(d.store, k, now, L.windowSec * 1000);
   if (x.undo) { const u = (undos.get(k) ?? []).filter((y) => y.t > now - L.windowSec * 1000); u.push({ t: now, f: x.undo }); undos.set(k, u.slice(-25)); }
   if (!tripped(key, n, tier, c)) return;
-  arr.length = 0;
+  clearHits(d.store, k);
   if (x.onTrip) await x.onTrip().catch(() => {});
   if (key === 'webhook' && x.channel?.fetchWebhooks) for (const w of (await x.channel.fetchWebhooks().catch(() => [])).values()) if (w.owner?.id === m.id) await w.delete('anti-nuke').catch(() => {});
   let extra = '';

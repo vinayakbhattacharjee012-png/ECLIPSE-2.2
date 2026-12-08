@@ -71,3 +71,12 @@ test('protection profiles tune thresholds without touching punishment, and immed
   assert.equal(applyProfile(c, 'strict'), null); assert.equal(c.on, true); assert.equal(c.punish, 'kick'); assert.equal(c.autoLock, true); assert.equal(c.limits.channelDelete.limit, Math.round(GUARDS.channelDelete.limit * 0.5));
   assert.equal(c.limits.botAdd.limit, 0, 'limit-0 guards still trip on the first event'); applyProfile(c, 'relaxed'); assert.equal(c.limits.channelCreate.limit, 10); assert.equal(c.autoLock, false); assert.deepEqual(Object.keys(PROFILES), ['relaxed', 'balanced', 'strict']);
 });
+
+import { isFlagOn, setFlag } from '../src/core/flags.ts';
+test('feature flags default on, can be switched per server, and the modcenter flag disables approval', () => {
+  const { store } = world(); assert.equal(isFlagOn(store, 'g', 'modcenter'), true);
+  assert.match(setFlag(store, 'g', 'nope', false)!, /Unknown flag/); assert.match(setFlag(store, 'g', 'modcenter', 'off')!, /true or false/);
+  assert.equal(setFlag(store, 'g', 'modcenter', false), null); assert.equal(isFlagOn(store, 'g', 'modcenter'), false); assert.equal(isFlagOn(store, 'other', 'modcenter'), true, 'other servers unaffected');
+  saveCfg(store, 'g', { on: true, actions: ['ban'] }); assert.equal(needsApproval(store, { id: 'g', ownerId: 'owner' }, 'mod', 'ban'), false, 'kill switch bypasses approval');
+  setFlag(store, 'g', 'modcenter', true); assert.equal(needsApproval(store, { id: 'g', ownerId: 'owner' }, 'mod', 'ban'), true);
+});

@@ -2,6 +2,7 @@
 // and an approval is only recorded as done after Discord accepts the action.
 import { PermissionFlagsBits as P, type Guild, type GuildMember } from 'discord.js';
 import { audit } from '../../core/audit.ts';
+import { isFlagOn } from '../../core/flags.ts';
 import { checkTarget } from '../../core/hierarchy.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps } from '../../core/types.ts';
@@ -25,7 +26,7 @@ export const reqs = (s: D['store'], gid: string): Req[] => (s.entries<Req>('modr
 const permFor = (k: Kind) => (k === 'kick' ? P.KickMembers : P.BanMembers);
 
 /** Whether this action must wait for approval. The server owner is the only bypass. */
-export const needsApproval = (s: D['store'], g: { id: string; ownerId: string }, actorId: string, kind: string): boolean => { const c = cfgOf(s, g.id); return c.on && actorId !== g.ownerId && c.actions.includes(kind as Kind); };
+export const needsApproval = (s: D['store'], g: { id: string; ownerId: string }, actorId: string, kind: string): boolean => { if (!isFlagOn(s, g.id, 'modcenter')) return false; const c = cfgOf(s, g.id); return c.on && actorId !== g.ownerId && c.actions.includes(kind as Kind); };
 
 export function submit(s: D['store'], gid: string, r: { kind: Kind; userId: string; reason: string; hours?: number; days?: number; by: string }, now = Date.now()): { ok: true; req: Req } | { ok: false; error: string } {
   const open = reqs(s, gid).filter((x) => x.status === 'pending' && now - x.ts < TTL);

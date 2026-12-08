@@ -180,7 +180,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
   return (
     <div className="space-y-6">
       {/* Top Master Defense Strip (3 Instant Toggle Cards) */}
-      <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      <div className=" border  rounded-2xl p-6 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400">
@@ -208,7 +208,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                 className={`px-4 py-3 rounded-xl border text-left transition-all ${
                   on
                     ? 'bg-emerald-500/10 border-emerald-500/40 text-emerald-300 shadow-sm'
-                    : 'bg-[#0B0D12] border-[#1E2433] text-slate-400 hover:border-slate-700'
+                    : 'bg-[var(--ecl-bg)]  text-slate-400 hover:border-slate-700'
                 }`}
               >
                 <div className="text-[10px] uppercase font-bold tracking-wider opacity-80">{item.label}</div>
@@ -232,7 +232,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-[#1E2433] pb-3">
+      <div className="flex flex-wrap gap-2 border-b  pb-3">
         {[
           { id: 'automod', label: '🛡️ Auto-Mod & Language Guardrails' },
           { id: 'antinuke', label: '☢️ Anti-Nuke, Anti-Raid & Whitelist' },
@@ -244,8 +244,8 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
             onClick={() => setTab(t.id as typeof tab)}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
               tab === t.id
-                ? 'bg-[#7C3AED] text-white shadow-md shadow-violet-500/20'
-                : 'bg-[#121620] border border-[#1E2433] text-slate-300 hover:bg-white/[0.04]'
+                ? ' text-white shadow-md shadow-violet-500/20'
+                : ' border  text-slate-300 hover:bg-white/[0.04]'
             }`}
           >
             {t.label}
@@ -256,7 +256,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
       {/* TAB A: AUTO-MOD & LANGUAGE GUARDRAILS */}
       {tab === 'automod' && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-5">
+          <div className=" border  rounded-2xl p-6 shadow-xl space-y-5">
             <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-400" />
               <span>Discord Native Presets & Filters</span>
@@ -271,14 +271,14 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
               ].map((row) => (
                 <label
                   key={row.key}
-                  className="flex items-center justify-between bg-[#0B0D12] border border-[#1E2433] rounded-xl px-4 py-3 text-xs text-slate-200 cursor-pointer hover:border-slate-700 transition-colors"
+                  className="flex items-center justify-between bg-[var(--ecl-bg)] border  rounded-xl px-4 py-3 text-xs text-slate-200 cursor-pointer hover:border-slate-700 transition-colors"
                 >
                   <span className="font-medium">{row.label}</span>
                   <input
                     type="checkbox"
                     checked={Boolean(cfg[row.key])}
                     onChange={(e) => setField(row.key, e.target.checked)}
-                    className="h-4 w-4 rounded accent-[#7C3AED]"
+                    className="h-4 w-4 rounded "
                   />
                 </label>
               ))}
@@ -292,7 +292,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                 rows={3}
                 value={cfg.custom_blocked_words || ''}
                 onChange={(e) => setField('custom_blocked_words', e.target.value)}
-                className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl p-3 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-[#7C3AED]"
+                className="w-full bg-[var(--ecl-bg)] border  rounded-xl p-3 text-xs font-mono text-slate-100 focus:ring-2 focus:"
                 placeholder="free nitro, scam link, badword..."
               />
               <span className="text-[10px] text-slate-500 mt-1 block">
@@ -301,7 +301,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
             </div>
           </div>
 
-          <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-5">
+          <div className=" border  rounded-2xl p-6 shadow-xl space-y-5">
             <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-400" />
               <span>Rate Limits & Escalation Grid</span>
@@ -316,7 +316,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={25}
                   value={cfg.flood_msg_limit}
                   onChange={(e) => setField('flood_msg_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -327,7 +327,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={30}
                   value={cfg.flood_window_sec}
                   onChange={(e) => setField('flood_window_sec', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -338,7 +338,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={25}
                   value={cfg.mention_limit}
                   onChange={(e) => setField('mention_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -349,7 +349,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={50}
                   value={cfg.emoji_limit}
                   onChange={(e) => setField('emoji_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
             </div>
@@ -376,7 +376,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   value={cfg.log_channel_id || ''}
                   onChange={(e) => setField('log_channel_id', e.target.value)}
                   placeholder="Channel ID for security logs"
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
             </div>
@@ -394,7 +394,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                 type="button"
                 disabled={busy}
                 onClick={() => saveConfig(false)}
-                className="px-4 py-2.5 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] text-slate-200 text-xs font-semibold rounded-xl transition-colors"
+                className="px-4 py-2.5 bg-white/[0.06] hover:bg-white/[0.12] border  text-slate-200 text-xs font-semibold rounded-xl transition-colors"
               >
                 Save Config Only
               </button>
@@ -406,7 +406,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
       {/* TAB B: ANTI-NUKE, ANTI-RAID & WHITELIST */}
       {tab === 'antinuke' && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-          <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-5">
+          <div className=" border  rounded-2xl p-6 shadow-xl space-y-5">
             <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <Radio className="w-4 h-4 text-rose-400" />
               <span>Anti-Nuke &amp; Anti-Raid Thresholds</span>
@@ -421,7 +421,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={10}
                   value={cfg.channel_delete_limit}
                   onChange={(e) => setField('channel_delete_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -432,7 +432,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={10}
                   value={cfg.role_delete_limit}
                   onChange={(e) => setField('role_delete_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -443,7 +443,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={10}
                   value={cfg.ban_limit}
                   onChange={(e) => setField('ban_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
             </div>
@@ -457,7 +457,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={60}
                   value={cfg.window_seconds}
                   onChange={(e) => setField('window_seconds', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -468,7 +468,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={50}
                   value={cfg.raid_join_limit}
                   onChange={(e) => setField('raid_join_limit', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
               <div>
@@ -479,7 +479,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   max={60}
                   value={cfg.raid_window_sec}
                   onChange={(e) => setField('raid_window_sec', Number(e.target.value))}
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
             </div>
@@ -502,7 +502,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   value={cfg.quarantine_role_id || ''}
                   onChange={(e) => setField('quarantine_role_id', e.target.value)}
                   placeholder="Role ID"
-                  className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                  className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
                 />
               </div>
             </div>
@@ -517,7 +517,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
             </button>
           </div>
 
-          <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-5">
+          <div className=" border  rounded-2xl p-6 shadow-xl space-y-5">
             <h3 className="text-sm font-semibold text-slate-100 flex items-center gap-2">
               <Lock className="w-4 h-4 text-violet-400" />
               <span>Trusted Whitelist Manager</span>
@@ -529,14 +529,14 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                 value={userIdInput}
                 onChange={(e) => setUserIdInput(e.target.value)}
                 placeholder="Discord User or Bot ID"
-                className="flex-1 bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
+                className="flex-1 bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs font-mono text-slate-100"
               />
               <input
                 type="text"
                 value={labelInput}
                 onChange={(e) => setLabelInput(e.target.value)}
                 placeholder="Label (e.g. Vault Bot)"
-                className="sm:w-36 bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2 text-xs text-slate-100"
+                className="sm:w-36 bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2 text-xs text-slate-100"
               />
               <button
                 type="submit"
@@ -553,7 +553,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                 whitelist.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between bg-[#0B0D12] border border-[#1E2433] rounded-xl px-4 py-2.5 text-xs"
+                    className="flex items-center justify-between bg-[var(--ecl-bg)] border  rounded-xl px-4 py-2.5 text-xs"
                   >
                     <div>
                       <span className="font-mono text-violet-300 font-semibold">{item.user_id}</span>
@@ -576,14 +576,14 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
 
       {/* TAB C: LIVE SECURITY INCIDENT FEED */}
       {tab === 'logs' && (
-        <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#1E2433]">
+        <div className=" border  rounded-2xl p-6 shadow-xl space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ">
             <div className="flex items-center gap-2">
               <Terminal className="w-5 h-5 text-violet-400" />
               <h3 className="text-sm font-semibold text-slate-100">Live Security Incident Feed</h3>
             </div>
             <div className="flex items-center gap-3">
-              <div className="flex items-center bg-[#0B0D12] border border-[#1E2433] rounded-xl p-1 text-xs">
+              <div className="flex items-center bg-[var(--ecl-bg)] border  rounded-xl p-1 text-xs">
                 {['All', 'Auto-Mod', 'Anti-Nuke', 'Anti-Raid'].map((f) => (
                   <button
                     key={f}
@@ -600,7 +600,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
               <button
                 type="button"
                 onClick={loadAll}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-xl transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-slate-300 bg-white/[0.06] hover:bg-white/[0.12] border  rounded-xl transition-colors"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
                 <span>Refresh</span>
@@ -608,10 +608,10 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-[#1E2433] rounded-xl">
+          <div className="overflow-x-auto border  rounded-xl">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
-                <tr className="bg-[#0B0D12] border-b border-[#1E2433] text-slate-400 font-medium">
+                <tr className="bg-[var(--ecl-bg)] border-b  text-slate-400 font-medium">
                   <th className="py-3 px-4">Module</th>
                   <th className="py-3 px-4">Target User ID</th>
                   <th className="py-3 px-4">Trigger Reason</th>

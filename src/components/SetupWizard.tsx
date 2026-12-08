@@ -40,7 +40,7 @@ export default function SetupWizard({ gid, api, onError }: { gid: string; api: A
       {view === 'history' ? <History runs={hist} undo={(id) => setAsk({ undo: id })} /> : <>
         <ol className="flex flex-wrap gap-2" aria-label="Setup steps">{STEPS.map((s, i) => <li key={s} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-2 rounded-full border px-3 py-1 text-xs ${i === step ? 'border-violet-400/60 bg-violet-500/15 text-white' : i < step ? 'border-white/10 text-fuchsia-300' : 'border-white/10 text-slate-500'}`}><span className="grid h-5 w-5 place-items-center rounded-full bg-white/10 text-[11px]">{i < step ? '✓' : i + 1}</span>{s}</li>)}</ol>
         {step === 0 && <div className="space-y-4">
-          <div className={`${box} relative overflow-hidden bg-gradient-to-br from-[#1a1030] via-[#15151f] to-[#1f1030] p-6`}>
+          <div className={`${box} relative overflow-hidden bg-gradient-to-br    p-6`}>
             <div className="text-xs uppercase tracking-widest text-fuchsia-300">Welcome</div>
             <h2 className="mt-1 text-2xl font-semibold text-white">{g.name}</h2>
             <p className="mt-1 max-w-xl text-sm text-slate-400">{g.members.toLocaleString()} members · {g.channels} channels · {g.categories} categories · {g.roles} roles. Pick a server type and ECLIPSE builds the missing structure and wires up its own modules.</p>

@@ -11,12 +11,12 @@ interface PanelProps {
   me: string;
 }
 
-const cardStyle = 'rounded-2xl border border-[#1F2026] bg-[#111114] p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.65)]';
-const inputStyle = 'w-full rounded-xl border border-[#1F2026] bg-[#09090B] px-3.5 py-2.5 text-xs text-[#F8FAFC] placeholder:text-[#94A3B8]/60 focus:outline-none focus:ring-2 focus:ring-[#7C3AED] font-mono';
-const primaryBtn = 'inline-flex items-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-500 disabled:opacity-50';
-const secondaryBtn = 'inline-flex items-center gap-2 rounded-xl border border-[#1F2026] bg-[#1A1B22] px-3.5 py-2.5 text-xs font-medium text-[#F8FAFC] transition hover:bg-[#27272A] disabled:opacity-50';
-const thStyle = 'px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-[#94A3B8]';
-const tdStyle = 'px-3 py-2.5 text-xs text-[#F8FAFC]';
+const cardStyle = 'rounded-2xl border  bg-[var(--ecl-panel)] p-5 shadow-[0_12px_32px_-6px_rgba(0,0,0,0.65)]';
+const inputStyle = 'w-full rounded-xl border  bg-[var(--ecl-bg)] px-3.5 py-2.5 text-xs text-[var(--ecl-text)] placeholder:/60 focus:outline-none focus:ring-2 focus: font-mono';
+const primaryBtn = 'inline-flex items-center gap-2 rounded-xl  px-4 py-2.5 text-xs font-semibold text-white shadow-lg shadow-violet-950/30 transition hover:bg-violet-500 disabled:opacity-50';
+const secondaryBtn = 'inline-flex items-center gap-2 rounded-xl border   px-3.5 py-2.5 text-xs font-medium text-[var(--ecl-text)] transition hover: disabled:opacity-50';
+const thStyle = 'px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider ';
+const tdStyle = 'px-3 py-2.5 text-xs text-[var(--ecl-text)]';
 
 // 1. Giveaway Panel
 function GiveawayPanel({ gid, api, meta, onError }: PanelProps) {
@@ -60,32 +60,32 @@ function GiveawayPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Giveaway Panel</h2>
-            <p className="text-xs text-[#94A3B8]">Manage scheduled prize draws, durations, and participant requirements.</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Giveaway Panel</h2>
+            <p className="text-xs ">Manage scheduled prize draws, durations, and participant requirements.</p>
           </div>
           <button type="button" onClick={() => void load()} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh</button>
         </div>
         <form onSubmit={submit} className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Prize Description</label>
+            <label className="block text-xs font-medium  mb-1">Prize Description</label>
             <input className={inputStyle} required placeholder="e.g. Nitro Classic" value={form.prize} onChange={(e) => setForm({ ...form, prize: e.target.value })} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Winner Count</label>
+            <label className="block text-xs font-medium  mb-1">Winner Count</label>
             <input className={inputStyle} type="number" min={1} max={20} value={form.winners} onChange={(e) => setForm({ ...form, winners: e.target.value })} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Duration</label>
+            <label className="block text-xs font-medium  mb-1">Duration</label>
             <SleekSelect value={form.duration} onChange={(v) => setForm({ ...form, duration: v })} options={durationOptions} placeholder="Select duration" />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Target Channel</label>
+            <label className="block text-xs font-medium  mb-1">Target Channel</label>
             <SleekSelect value={form.channelId} onChange={(v) => setForm({ ...form, channelId: v })} options={channelOptions} placeholder="Select channel" />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Required Role (Optional)</label>
+            <label className="block text-xs font-medium  mb-1">Required Role (Optional)</label>
             <SleekSelect value={form.roleId} onChange={(v) => setForm({ ...form, roleId: v })} options={roleOptions} placeholder="None" />
           </div>
           <div className="flex items-end">
@@ -95,14 +95,14 @@ function GiveawayPanel({ gid, api, meta, onError }: PanelProps) {
       </div>
 
       <div className={cardStyle}>
-        <h3 className="text-sm font-semibold text-[#F8FAFC] mb-3">Active Giveaways</h3>
+        <h3 className="text-sm font-semibold text-[var(--ecl-text)] mb-3">Active Giveaways</h3>
         {items.length === 0 ? (
-          <p className="text-xs text-[#94A3B8]">No active giveaways found.</p>
+          <p className="text-xs ">No active giveaways found.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-[#1F2026]">
+                <tr className="border-b ">
                   <th className={thStyle}>Prize</th>
                   <th className={thStyle}>Host</th>
                   <th className={thStyle}>Entries</th>
@@ -142,10 +142,10 @@ function QuotaPanel({ gid, api, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Quota Panel</h2>
-            <p className="text-xs text-[#94A3B8]">Track weekly staff and member activity targets and performance metrics.</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Quota Panel</h2>
+            <p className="text-xs ">Track weekly staff and member activity targets and performance metrics.</p>
           </div>
           <button type="button" onClick={() => api(`/api/dash/guild/${gid}/quotas/reset`, { method: 'POST' }).then(load)} className={secondaryBtn}>Reset Weekly Cycle</button>
         </div>
@@ -153,19 +153,19 @@ function QuotaPanel({ gid, api, onError }: PanelProps) {
           {quotas.map((q) => {
             const pct = Math.min(100, Math.round((q.current / q.threshold) * 100));
             return (
-              <div key={q.id} className="rounded-xl border border-[#1F2026] bg-[#09090B] p-4 space-y-3">
+              <div key={q.id} className="rounded-xl border  bg-[var(--ecl-bg)] p-4 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#F8FAFC]">{q.targetType}</span>
+                  <span className="text-xs font-medium text-[var(--ecl-text)]">{q.targetType}</span>
                   <span className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${q.status === 'On Track' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' : 'bg-amber-500/10 text-amber-400 border border-amber-500/20'}`}>
                     {q.status}
                   </span>
                 </div>
-                <div className="flex items-center justify-between text-xs font-mono text-[#94A3B8]">
+                <div className="flex items-center justify-between text-xs font-mono ">
                   <span>{q.current} completed</span>
                   <span>Target: {q.threshold}</span>
                 </div>
-                <div className="w-full bg-[#1F2026] h-2 rounded-full overflow-hidden">
-                  <div className="bg-[#7C3AED] h-full transition-all duration-300" style={{ width: `${pct}%` }} />
+                <div className="w-full  h-2 rounded-full overflow-hidden">
+                  <div className=" h-full transition-all duration-300" style={{ width: `${pct}%` }} />
                 </div>
               </div>
             );
@@ -216,10 +216,10 @@ function AntiNukePanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Anti-Nuke Panel</h2>
-            <p className="text-xs text-[#94A3B8]">Protect server infrastructure against mass deletions, unauthorized bots, and raiders.</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Anti-Nuke Panel</h2>
+            <p className="text-xs ">Protect server infrastructure against mass deletions, unauthorized bots, and raiders.</p>
           </div>
           <button type="button" onClick={jetMode} className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-red-500">
             <Lock className="w-3.5 h-3.5" /> Engage Jet Mode Panic
@@ -227,19 +227,19 @@ function AntiNukePanel({ gid, api, meta, onError }: PanelProps) {
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Neutralization Mode</label>
+            <label className="block text-xs font-medium  mb-1">Neutralization Mode</label>
             <SleekSelect value={config.punish} onChange={(v) => setConfig({ ...config, punish: v })} options={punishmentOptions} placeholder="Select punishment" />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Alert Log Channel</label>
+            <label className="block text-xs font-medium  mb-1">Alert Log Channel</label>
             <SleekSelect value="" onChange={() => {}} options={channelOptions} placeholder="Select log channel" />
           </div>
           <div className="flex items-center gap-3 pt-2">
-            <input type="checkbox" id="antinuke-on" checked={config.on} onChange={(e) => setConfig({ ...config, on: e.target.checked })} className="w-4 h-4 accent-[#7C3AED]" />
-            <label htmlFor="antinuke-on" className="text-xs font-medium text-[#F8FAFC]">Enable Anti-Nuke Shield</label>
+            <input type="checkbox" id="antinuke-on" checked={config.on} onChange={(e) => setConfig({ ...config, on: e.target.checked })} className="w-4 h-4 " />
+            <label htmlFor="antinuke-on" className="text-xs font-medium text-[var(--ecl-text)]">Enable Anti-Nuke Shield</label>
           </div>
         </div>
-        <div className="mt-5 pt-4 border-t border-[#1F2026] flex items-center gap-3">
+        <div className="mt-5 pt-4 border-t  flex items-center gap-3">
           <button type="button" onClick={save} className={primaryBtn}>Save Protection Settings</button>
           {saved && <span className="text-xs text-emerald-400 font-mono">Changes saved successfully.</span>}
         </div>
@@ -258,15 +258,15 @@ function UtilityPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Utility Panel</h2>
-        <p className="text-xs text-[#94A3B8] mb-4">Quick server administration tools and channel template builders.</p>
+        <h2 className="text-sm font-semibold text-[var(--ecl-text)] mb-1"><EIcon n="info" /> Utility Panel</h2>
+        <p className="text-xs  mb-4">Quick server administration tools and channel template builders.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Bulk Role Target</label>
+            <label className="block text-xs font-medium  mb-1">Bulk Role Target</label>
             <SleekSelect value={selectedRole} onChange={setSelectedRole} options={roleOptions} placeholder="Select role" />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Target Channel</label>
+            <label className="block text-xs font-medium  mb-1">Target Channel</label>
             <SleekSelect value={targetChannel} onChange={setTargetChannel} options={channelOptions} placeholder="Select channel" />
           </div>
         </div>
@@ -299,24 +299,24 @@ function AnnouncementPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <form onSubmit={submit} className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Announcement Panel</h2>
-        <p className="text-xs text-[#94A3B8] mb-4">Compose rich embed announcements with role pings and scheduled delivery.</p>
+        <h2 className="text-sm font-semibold text-[var(--ecl-text)] mb-1"><EIcon n="info" /> Announcement Panel</h2>
+        <p className="text-xs  mb-4">Compose rich embed announcements with role pings and scheduled delivery.</p>
         <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Announcement Title</label>
+            <label className="block text-xs font-medium  mb-1">Announcement Title</label>
             <input className={inputStyle} required placeholder="Update Notes v2.2" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Message Body</label>
+            <label className="block text-xs font-medium  mb-1">Message Body</label>
             <textarea className={`${inputStyle} h-28`} required placeholder="Write your announcement content here..." value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-medium text-[#94A3B8] mb-1">Target Channel</label>
+              <label className="block text-xs font-medium  mb-1">Target Channel</label>
               <SleekSelect value={form.channelId} onChange={(v) => setForm({ ...form, channelId: v })} options={channelOptions} placeholder="Select channel" />
             </div>
             <div>
-              <label className="block text-xs font-medium text-[#94A3B8] mb-1">Ping Role</label>
+              <label className="block text-xs font-medium  mb-1">Ping Role</label>
               <SleekSelect value={form.pingRole} onChange={(v) => setForm({ ...form, pingRole: v })} options={pingOptions} placeholder="Select ping role" />
             </div>
           </div>
@@ -336,15 +336,15 @@ function ConfigPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Config Panel</h2>
-        <p className="text-xs text-[#94A3B8] mb-4">Core bot configuration, prefix, and module permissions.</p>
+        <h2 className="text-sm font-semibold text-[var(--ecl-text)] mb-1"><EIcon n="info" /> Config Panel</h2>
+        <p className="text-xs  mb-4">Core bot configuration, prefix, and module permissions.</p>
         <div className="space-y-4 max-w-md">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Command Prefix</label>
+            <label className="block text-xs font-medium  mb-1">Command Prefix</label>
             <input className={inputStyle} maxLength={8} value={prefix} onChange={(e) => setPrefix(e.target.value)} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Admin Access Role</label>
+            <label className="block text-xs font-medium  mb-1">Admin Access Role</label>
             <SleekSelect value={roleId} onChange={setRoleId} options={roleOptions} placeholder="Select role" />
           </div>
           <button type="button" onClick={() => api(`/api/dash/guild/${gid}`, { method: 'PATCH', body: JSON.stringify({ prefix }) }).then(() => alert('Configuration updated'))} className={primaryBtn}>Save Configuration</button>
@@ -367,26 +367,26 @@ function StatsPanel({ gid, api }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Stats Panel</h2>
-            <p className="text-xs text-[#94A3B8]">Server growth and activity analytics.</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Stats Panel</h2>
+            <p className="text-xs ">Server growth and activity analytics.</p>
           </div>
           <div className="w-44">
             <SleekSelect value={timeframe} onChange={setTimeframe} options={timeframeOptions} placeholder="Select timeframe" />
           </div>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">
-          <div className="rounded-xl border border-[#1F2026] bg-[#09090B] p-4">
-            <div className="text-[10px] uppercase font-semibold text-[#94A3B8]">Net Member Growth</div>
+          <div className="rounded-xl border  bg-[var(--ecl-bg)] p-4">
+            <div className="text-[10px] uppercase font-semibold ">Net Member Growth</div>
             <div className="mt-2 text-2xl font-semibold font-mono text-emerald-400">+342</div>
           </div>
-          <div className="rounded-xl border border-[#1F2026] bg-[#09090B] p-4">
-            <div className="text-[10px] uppercase font-semibold text-[#94A3B8]">Total Messages</div>
+          <div className="rounded-xl border  bg-[var(--ecl-bg)] p-4">
+            <div className="text-[10px] uppercase font-semibold ">Total Messages</div>
             <div className="mt-2 text-2xl font-semibold font-mono text-violet-400">48,210</div>
           </div>
-          <div className="rounded-xl border border-[#1F2026] bg-[#09090B] p-4">
-            <div className="text-[10px] uppercase font-semibold text-[#94A3B8]">Active Voice Users</div>
+          <div className="rounded-xl border  bg-[var(--ecl-bg)] p-4">
+            <div className="text-[10px] uppercase font-semibold ">Active Voice Users</div>
             <div className="mt-2 text-2xl font-semibold font-mono text-amber-400">18</div>
           </div>
         </div>
@@ -403,19 +403,19 @@ function EventPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Event Panel</h2>
-        <p className="text-xs text-[#94A3B8] mb-4">Create community events, tournaments, challenges, and live polls.</p>
+        <h2 className="text-sm font-semibold text-[var(--ecl-text)] mb-1"><EIcon n="info" /> Event Panel</h2>
+        <p className="text-xs  mb-4">Create community events, tournaments, challenges, and live polls.</p>
         <form onSubmit={(e) => { e.preventDefault(); alert('Event created successfully.'); }} className="space-y-4 max-w-lg">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Event Title</label>
+            <label className="block text-xs font-medium  mb-1">Event Title</label>
             <input className={inputStyle} required placeholder="Weekly Community Game Night" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Description</label>
+            <label className="block text-xs font-medium  mb-1">Description</label>
             <textarea className={`${inputStyle} h-24`} required placeholder="Join us in voice channel for custom games..." value={form.desc} onChange={(e) => setForm({ ...form, desc: e.target.value })} />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Reminder Channel</label>
+            <label className="block text-xs font-medium  mb-1">Reminder Channel</label>
             <SleekSelect value={form.channelId} onChange={(v) => setForm({ ...form, channelId: v })} options={channelOptions} placeholder="Select channel" />
           </div>
           <button type="submit" className={primaryBtn}>Schedule Community Event</button>
@@ -443,15 +443,15 @@ function SecurityPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Security Panel</h2>
-        <p className="text-xs text-[#94A3B8] mb-4">Member join verification gates and account age requirements.</p>
+        <h2 className="text-sm font-semibold text-[var(--ecl-text)] mb-1"><EIcon n="info" /> Security Panel</h2>
+        <p className="text-xs  mb-4">Member join verification gates and account age requirements.</p>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-xl">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Verification Mode</label>
+            <label className="block text-xs font-medium  mb-1">Verification Mode</label>
             <SleekSelect value={config.mode} onChange={(v) => setConfig({ ...config, mode: v })} options={modeOptions} placeholder="Select mode" />
           </div>
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Minimum Account Age</label>
+            <label className="block text-xs font-medium  mb-1">Minimum Account Age</label>
             <SleekSelect value={config.minAgeDays} onChange={(v) => setConfig({ ...config, minAgeDays: v })} options={ageOptions} placeholder="Select age" />
           </div>
         </div>
@@ -470,13 +470,13 @@ function FunPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <h2 className="text-sm font-semibold text-[#F8FAFC] mb-1"><EIcon n="info" /> Fun Panel</h2>
-        <p className="text-xs text-[#94A3B8] mb-4">Interactive community engagement modules and mini-games.</p>
+        <h2 className="text-sm font-semibold text-[var(--ecl-text)] mb-1"><EIcon n="info" /> Fun Panel</h2>
+        <p className="text-xs  mb-4">Interactive community engagement modules and mini-games.</p>
         <div className="space-y-3 max-w-md">
           {Object.entries(enabledGames).map(([k, val]) => (
-            <div key={k} className="flex items-center justify-between p-3 rounded-xl border border-[#1F2026] bg-[#09090B]">
-              <span className="text-xs font-medium text-[#F8FAFC] capitalize">{k} Module</span>
-              <input type="checkbox" checked={val} onChange={(e) => setEnabledGames({ ...enabledGames, [k]: e.target.checked })} className="w-4 h-4 accent-[#7C3AED]" />
+            <div key={k} className="flex items-center justify-between p-3 rounded-xl border  bg-[var(--ecl-bg)]">
+              <span className="text-xs font-medium text-[var(--ecl-text)] capitalize">{k} Module</span>
+              <input type="checkbox" checked={val} onChange={(e) => setEnabledGames({ ...enabledGames, [k]: e.target.checked })} className="w-4 h-4 " />
             </div>
           ))}
         </div>
@@ -529,25 +529,25 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Music Control Suite</h2>
-            <p className="text-xs text-[#94A3B8]">High-fidelity audio streaming and queue management (Luna & Krypton style).</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Music Control Suite</h2>
+            <p className="text-xs ">High-fidelity audio streaming and queue management (Luna & Krypton style).</p>
           </div>
           <button type="button" onClick={load} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh Queue</button>
         </div>
 
         {/* Now Playing Widget */}
-        <div className="mt-5 rounded-2xl border border-[#1F2026] bg-[#09090B] p-5 flex flex-col md:flex-row items-center gap-5">
+        <div className="mt-5 rounded-2xl border  bg-[var(--ecl-bg)] p-5 flex flex-col md:flex-row items-center gap-5">
           <div className="w-20 h-20 rounded-2xl bg-violet-500/20 border border-violet-500/30 grid place-items-center text-violet-400 text-2xl font-bold shadow-lg">
             🎵
           </div>
           <div className="flex-1 text-center md:text-left">
             <div className="text-[10px] font-mono text-violet-400 uppercase tracking-wider mb-1">Now Playing · High Fidelity Stream</div>
-            <div className="text-sm font-semibold text-[#F8FAFC]">{queue.tracks[0]?.title ?? 'No track playing'}</div>
-            <div className="text-xs text-[#94A3B8] mt-0.5">Requested by <span className="font-mono text-slate-300">{queue.tracks[0]?.by ?? 'System'}</span></div>
-            <div className="w-full bg-[#1F2026] h-1.5 rounded-full mt-3 overflow-hidden">
-              <div className="bg-[#7C3AED] h-full w-2/5 animate-pulse" />
+            <div className="text-sm font-semibold text-[var(--ecl-text)]">{queue.tracks[0]?.title ?? 'No track playing'}</div>
+            <div className="text-xs  mt-0.5">Requested by <span className="font-mono text-slate-300">{queue.tracks[0]?.by ?? 'System'}</span></div>
+            <div className="w-full  h-1.5 rounded-full mt-3 overflow-hidden">
+              <div className=" h-full w-2/5 animate-pulse" />
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -568,9 +568,9 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
         </form>
 
         {/* Controls Toolbar */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5 pt-4 border-t border-[#1F2026]">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-5 pt-4 border-t ">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Loop Mode</label>
+            <label className="block text-xs font-medium  mb-1">Loop Mode</label>
             <SleekSelect value={queue.loop} onChange={(v) => action('loop', { mode: v })} options={loopOptions} placeholder="Select loop" />
           </div>
           <div className="flex items-end gap-2">
@@ -581,14 +581,14 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
 
       {/* Queue List */}
       <div className={cardStyle}>
-        <h3 className="text-sm font-semibold text-[#F8FAFC] mb-3">Playback Queue ({queue.tracks.length} tracks)</h3>
+        <h3 className="text-sm font-semibold text-[var(--ecl-text)] mb-3">Playback Queue ({queue.tracks.length} tracks)</h3>
         {queue.tracks.length === 0 ? (
-          <p className="text-xs text-[#94A3B8]">Queue is empty. Add tracks above.</p>
+          <p className="text-xs ">Queue is empty. Add tracks above.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-[#1F2026]">
+                <tr className="border-b ">
                   <th className={thStyle}>#</th>
                   <th className={thStyle}>Title</th>
                   <th className={thStyle}>Requested By</th>
@@ -598,7 +598,7 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
               <tbody className="divide-y divide-[#1F2026]">
                 {queue.tracks.map((t, idx) => (
                   <tr key={idx} className="hover:bg-white/[0.02]">
-                    <td className={`${tdStyle} font-mono text-[#94A3B8]`}>{idx + 1}</td>
+                    <td className={`${tdStyle} font-mono `}>{idx + 1}</td>
                     <td className={tdStyle}>{t.title}</td>
                     <td className={`${tdStyle} font-mono text-slate-400`}>{t.by}</td>
                     <td className={tdStyle}>
@@ -638,30 +638,30 @@ function WarningsPanel({ gid, api, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Warnings & Cases Panel</h2>
-            <p className="text-xs text-[#94A3B8]">Track strike points, case logs, and automated escalation thresholds.</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Warnings & Cases Panel</h2>
+            <p className="text-xs ">Track strike points, case logs, and automated escalation thresholds.</p>
           </div>
           <button type="button" onClick={load} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh Cases</button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 max-w-xl">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Escalation Action at 3 Strikes</label>
+            <label className="block text-xs font-medium  mb-1">Escalation Action at 3 Strikes</label>
             <SleekSelect value={action} onChange={setAction} options={actionOptions} placeholder="Select action" />
           </div>
         </div>
       </div>
 
       <div className={cardStyle}>
-        <h3 className="text-sm font-semibold text-[#F8FAFC] mb-3">Active Warning Cases ({warnings.length})</h3>
+        <h3 className="text-sm font-semibold text-[var(--ecl-text)] mb-3">Active Warning Cases ({warnings.length})</h3>
         {warnings.length === 0 ? (
-          <p className="text-xs text-[#94A3B8]">No active warnings recorded.</p>
+          <p className="text-xs ">No active warnings recorded.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-[#1F2026]">
+                <tr className="border-b ">
                   <th className={thStyle}>Case ID</th>
                   <th className={thStyle}>Target User</th>
                   <th className={thStyle}>Moderator</th>
@@ -717,30 +717,30 @@ function TicketsPanel({ gid, api, meta, onError }: PanelProps) {
   return (
     <div className="space-y-6">
       <div className={cardStyle}>
-        <div className="flex items-center justify-between pb-4 border-b border-[#1F2026]">
+        <div className="flex items-center justify-between pb-4 border-b ">
           <div>
-            <h2 className="text-sm font-semibold text-[#F8FAFC]"><EIcon n="info" /> Ticket Center Panel</h2>
-            <p className="text-xs text-[#94A3B8]">Manage support channels, ticket categories with scrollable picklists, and staff claims.</p>
+            <h2 className="text-sm font-semibold text-[var(--ecl-text)]"><EIcon n="info" /> Ticket Center Panel</h2>
+            <p className="text-xs ">Manage support channels, ticket categories with scrollable picklists, and staff claims.</p>
           </div>
           <button type="button" onClick={load} className={secondaryBtn}><RefreshCw className="w-3.5 h-3.5" /> Refresh Tickets</button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 max-w-xl">
           <div>
-            <label className="block text-xs font-medium text-[#94A3B8] mb-1">Default Ticket Category</label>
+            <label className="block text-xs font-medium  mb-1">Default Ticket Category</label>
             <SleekSelect value={ticketType} onChange={setTicketType} options={ticketCategoryOptions} placeholder="Select ticket category" />
           </div>
         </div>
       </div>
 
       <div className={cardStyle}>
-        <h3 className="text-sm font-semibold text-[#F8FAFC] mb-3">Active Tickets ({tickets.length})</h3>
+        <h3 className="text-sm font-semibold text-[var(--ecl-text)] mb-3">Active Tickets ({tickets.length})</h3>
         {tickets.length === 0 ? (
-          <p className="text-xs text-[#94A3B8]">No active support tickets.</p>
+          <p className="text-xs ">No active support tickets.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-[#1F2026]">
+                <tr className="border-b ">
                   <th className={thStyle}>Ticket ID</th>
                   <th className={thStyle}>User</th>
                   <th className={thStyle}>Category</th>

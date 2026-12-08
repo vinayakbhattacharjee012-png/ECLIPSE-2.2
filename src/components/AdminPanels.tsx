@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 type Api = (url: string, init?: RequestInit) => Promise<any>;
 type Props = { gid: string; api: Api; onError: (msg: string) => void };
 
-export const box = 'rounded-xl border border-white/[0.075] bg-[#15151f]';
+export const box = 'rounded-xl border border-white/[0.075] ';
 export const btn = 'rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-slate-200 transition-colors hover:bg-white/[0.09] active:scale-[.98] disabled:opacity-50 motion-reduce:transition-none';
 export const Head = ({ t, s, right }: { t: string; s: string; right?: ReactNode }) => (
   <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-2xl font-semibold tracking-tight text-white">{t}</h2><p className="mt-1 text-sm text-slate-400">{s}</p></div>{right}</div>
@@ -89,7 +89,7 @@ export function AiModCenter({ gid, api, onError }: Props) {
             <div className={`${box} flex flex-wrap items-center gap-4 p-5`}>
               <button type="button" className={btn} disabled={busy} onClick={() => save({ on: !d.cfg.on })}>{d.cfg.on ? 'Turn off' : 'Turn on'}</button>
               <label className="flex items-center gap-2 text-sm text-slate-300">Confidence threshold
-                <select disabled={busy} value={d.cfg.threshold} onChange={(e) => save({ threshold: Number(e.target.value) })} className="rounded-lg border border-white/10 bg-[#090d17] px-2 py-1 text-sm text-white">
+                <select disabled={busy} value={d.cfg.threshold} onChange={(e) => save({ threshold: Number(e.target.value) })} className="rounded-lg border border-white/10  px-2 py-1 text-sm text-white">
                   {[...new Set([50, 60, 70, 80, 90, d.cfg.threshold])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}%</option>)}
                 </select>
               </label>
@@ -128,7 +128,7 @@ export function SuspiciousPanel({ gid, api, onError }: Props) {
       <Head t="Suspicious Activity" s="New members whose account looks risky. Nothing is done to them automatically; you decide." right={d && (
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2 text-xs text-slate-400">Sensitivity
-            <select value={d.min} onChange={(e) => act('suspicious', { method: 'PUT', body: JSON.stringify({ min: Number(e.target.value) }) })} className="rounded-lg border border-white/10 bg-[#090d17] px-2 py-1 text-white">
+            <select value={d.min} onChange={(e) => act('suspicious', { method: 'PUT', body: JSON.stringify({ min: Number(e.target.value) }) })} className="rounded-lg border border-white/10  px-2 py-1 text-white">
               {[...new Set([30, 40, 50, 60, 70, d.min])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>flag at {n}+</option>)}
             </select>
           </label>
@@ -166,7 +166,7 @@ export function InsightsPanel({ gid, api, onError, view }: Props & { view: 'repo
   const List = ({ rows }: { rows: [string, number][] }) => rows.length ? <ul className="space-y-1.5 text-sm">{rows.map(([k, n]) => <li key={k} className="flex justify-between text-slate-200"><span>{k}</span><span className="text-slate-400">{n}</span></li>)}</ul> : <div className="text-sm text-slate-500">None.</div>;
   return (
     <div className="space-y-6">
-      <Head t={title} s={sub} right={view === 'reports' && <select value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-lg border border-white/10 bg-[#090d17] px-2 py-1.5 text-sm text-white"><option value="daily">Last day</option><option value="weekly">Last 7 days</option><option value="monthly">Last 30 days</option></select>} />
+      <Head t={title} s={sub} right={view === 'reports' && <select value={period} onChange={(e) => setPeriod(e.target.value)} className="rounded-lg border border-white/10  px-2 py-1.5 text-sm text-white"><option value="daily">Last day</option><option value="weekly">Last 7 days</option><option value="monthly">Last 30 days</option></select>} />
       {!d ? <Skeleton /> : view === 'reports' ? (
         <>
           <div className="grid grid-cols-2 gap-4"><Stat l="Cases this period" v={d.total} /><Stat l="Previous period" v={d.prev} /></div>

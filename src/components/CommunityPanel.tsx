@@ -14,7 +14,7 @@ const TONE_CLS: Record<string, string> = { ok: 'bg-emerald-400/15 text-emerald-3
 const Pill = ({ s }: { s: string }) => <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${TONE_CLS[TONE[s] ?? 'mu']}`}>{s}</span>;
 const when = (t: number) => new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 const Stat = ({ l, v }: { l: string; v: string | number }) => (
-  <div className="rounded-xl border border-white/[0.075] bg-[#15151f] p-5"><div className="text-xs text-slate-400">{l}</div><div className="mt-1.5 text-2xl font-semibold text-white">{v}</div></div>
+  <div className="rounded-xl border border-white/[0.075]  p-5"><div className="text-xs text-slate-400">{l}</div><div className="mt-1.5 text-2xl font-semibold text-white">{v}</div></div>
 );
 
 export default function CommunityPanel({ gid, api, onError, view }: Props) {
@@ -45,9 +45,9 @@ export default function CommunityPanel({ gid, api, onError, view }: Props) {
       {!d ? <Skeleton /> : (
         <>
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{stats.map(([l, v]) => <Stat key={l} l={l} v={v} />)}</div>
-          <div className="overflow-x-auto rounded-xl border border-white/[0.075] bg-[#15151f]">
+          <div className="overflow-x-auto rounded-xl border border-white/[0.075] ">
             <table className="w-full text-left text-sm">
-              <thead className="bg-[#101018] text-xs text-slate-400"><tr>{head.map((h) => <th key={h} className="px-5 py-3 font-medium">{h}</th>)}</tr></thead>
+              <thead className=" text-xs text-slate-400"><tr>{head.map((h) => <th key={h} className="px-5 py-3 font-medium">{h}</th>)}</tr></thead>
               <tbody>
                 {rows.length ? rows.map((r, i) => <tr key={i} className="border-t border-white/[0.06] text-slate-200">{r.map((c, j) => <td key={j} className="px-5 py-4">{c}</td>)}</tr>)
                   : <tr><td colSpan={4} className="px-5 py-10 text-center text-slate-500">Nothing here yet.</td></tr>}

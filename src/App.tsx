@@ -261,7 +261,7 @@ export default function App() {
                 onClick={() => setActiveTab(id)}
                 className={`px-3.5 py-2.5 text-sm font-medium rounded-lg text-left transition-colors whitespace-nowrap shrink-0 ${
                   activeTab === id
-                    ? 'bg-[#7C3AED] text-white'
+                    ? ' text-white'
                     : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.08]'
                 }`}
               >
@@ -271,7 +271,7 @@ export default function App() {
           </nav>
         </div>
 
-        <div className="hidden lg:block p-6 border-t border-[#1E2433] text-xs text-slate-400 space-y-2">
+        <div className="hidden lg:block p-6 border-t  text-xs text-slate-400 space-y-2">
           <div className="font-medium text-slate-300">Eclipse Control Center</div>
           <div className="flex justify-between">
             <span>Region</span>
@@ -293,14 +293,14 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 min-w-0 flex flex-col bg-[#0B0D12]">
+      <div className="flex-1 min-w-0 flex flex-col bg-[var(--ecl-bg)]">
         {/* Top Bar */}
-        <header className="bg-[#121620] backdrop-blur-xl border-b border-[#1E2433] px-6 py-4 flex items-center justify-between gap-8">
+        <header className=" backdrop-blur-xl border-b  px-6 py-4 flex items-center justify-between gap-8">
           <div className="flex items-center gap-4">
             <span className="font-bold text-slate-100 font-sans tracking-wide">
               Eclipse Control Center
             </span>
-            <div className="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-400 bg-[#0B0D12] border border-[#1E2433] px-2.5 py-1 rounded-md">
+            <div className="hidden sm:flex items-center gap-2 text-xs font-mono text-slate-400 bg-[var(--ecl-bg)] border  px-2.5 py-1 rounded-md">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
               <span>{health?.rssMb ?? 24.5} MB / 256 MB</span>
               <span className="text-slate-600">|</span>
@@ -313,7 +313,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-lg transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border  rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 <span>Logout</span>
               </button>
@@ -330,7 +330,7 @@ export default function App() {
                     (el as HTMLInputElement | null)?.focus();
                   }, 50);
                 }}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white bg-[#7C3AED] hover:bg-violet-500 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow"
+                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-medium text-white  hover:bg-violet-500 rounded-lg transition-colors whitespace-nowrap shrink-0 shadow"
               >
                 <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Enter Token</span>

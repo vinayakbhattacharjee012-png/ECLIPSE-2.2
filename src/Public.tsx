@@ -150,7 +150,7 @@ export function PublicSite({ route }: { route: string }) {
   useEffect(() => { document.title = `Eclipse · ${NAV.find(([h]) => h === route)?.[1] ?? 'Eclipse'}`; window.scrollTo(0, 0); }, [route]);
   return (
     <div className="min-h-screen text-slate-100">
-      <header className="sticky top-0 z-10 border-b border-white/[0.08] bg-[#090A0F]/80 backdrop-blur-xl">
+      <header className="sticky top-0 z-10 border-b border-white/[0.08] /80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-6 py-3">
           <a href="#/features" className="font-bold tracking-tight text-slate-100">Eclipse</a>
           <nav className="flex flex-wrap items-center gap-1 text-sm" aria-label="Site">

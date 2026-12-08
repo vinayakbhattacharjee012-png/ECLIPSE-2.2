@@ -137,8 +137,8 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2433]">
+      <div className=" border  rounded-2xl p-6 shadow-xl space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b ">
           <div>
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400">
@@ -155,7 +155,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               type="button"
               onClick={handleSaveConfig}
               disabled={!sessionToken || saving}
-              className="px-4 py-2.5 text-xs font-semibold text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-xl transition-colors whitespace-nowrap"
+              className="px-4 py-2.5 text-xs font-semibold text-slate-200 bg-white/[0.06] hover:bg-white/[0.12] border  rounded-xl transition-colors whitespace-nowrap"
             >
               {saving ? 'Saving...' : 'Save Configuration'}
             </button>
@@ -186,7 +186,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.guildId}
               onChange={(e) => setConfig({ ...config, guildId: e.target.value })}
               placeholder="123456789012345678"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
+              className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -196,7 +196,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.channelId}
               onChange={(e) => setConfig({ ...config, channelId: e.target.value })}
               placeholder="Channel where panel posts"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
+              className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -206,7 +206,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.supportRoleId}
               onChange={(e) => setConfig({ ...config, supportRoleId: e.target.value })}
               placeholder="Staff role ID"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
+              className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -216,7 +216,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               value={config.logChannelId}
               onChange={(e) => setConfig({ ...config, logChannelId: e.target.value })}
               placeholder="Closed ticket logs channel"
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
+              className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2.5 text-xs font-mono text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
         </div>
@@ -229,7 +229,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               type="text"
               value={config.title}
               onChange={(e) => setConfig({ ...config, title: e.target.value })}
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-violet-500"
+              className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
           <div>
@@ -238,13 +238,13 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
               rows={2}
               value={config.description}
               onChange={(e) => setConfig({ ...config, description: e.target.value })}
-              className="w-full bg-[#0B0D12] border border-[#1E2433] rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-violet-500"
+              className="w-full bg-[var(--ecl-bg)] border  rounded-xl px-3.5 py-2.5 text-xs text-slate-100 focus:ring-2 focus:ring-violet-500"
             />
           </div>
         </div>
 
         {/* Categories Manager */}
-        <div className="space-y-4 pt-5 border-t border-[#1E2433]">
+        <div className="space-y-4 pt-5 border-t ">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-semibold text-slate-200">Ticket Categories &amp; Dropdown Options</h3>
             <button
@@ -259,13 +259,13 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {config.categories.map((cat, idx) => (
-              <div key={cat.id || idx} className="bg-[#0B0D12] border border-[#1E2433] rounded-2xl p-4 space-y-3">
+              <div key={cat.id || idx} className="bg-[var(--ecl-bg)] border  rounded-2xl p-4 space-y-3">
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
                     value={cat.emoji}
                     onChange={(e) => handleCategoryChange(idx, 'emoji', e.target.value)}
-                    className="w-12 bg-[#121620] border border-[#1E2433] rounded-xl px-2 py-1.5 text-center text-xs text-slate-100"
+                    className="w-12  border  rounded-xl px-2 py-1.5 text-center text-xs text-slate-100"
                     title="Emoji"
                   />
                   <input
@@ -273,7 +273,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
                     value={cat.label}
                     onChange={(e) => handleCategoryChange(idx, 'label', e.target.value)}
                     placeholder="Category Name"
-                    className="flex-1 bg-[#121620] border border-[#1E2433] rounded-xl px-3.5 py-1.5 text-xs text-slate-100 font-medium"
+                    className="flex-1  border  rounded-xl px-3.5 py-1.5 text-xs text-slate-100 font-medium"
                   />
                   <button
                     type="button"
@@ -292,7 +292,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
                       value={cat.prefix}
                       onChange={(e) => handleCategoryChange(idx, 'prefix', e.target.value)}
                       placeholder="support"
-                      className="w-full bg-[#121620] border border-[#1E2433] rounded-xl px-3 py-1.5 text-xs font-mono text-slate-300"
+                      className="w-full  border  rounded-xl px-3 py-1.5 text-xs font-mono text-slate-300"
                     />
                   </div>
                   <div>
@@ -302,7 +302,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
                       value={cat.id}
                       onChange={(e) => handleCategoryChange(idx, 'id', e.target.value)}
                       placeholder="support"
-                      className="w-full bg-[#121620] border border-[#1E2433] rounded-xl px-3 py-1.5 text-xs font-mono text-slate-300"
+                      className="w-full  border  rounded-xl px-3 py-1.5 text-xs font-mono text-slate-300"
                     />
                   </div>
                 </div>
@@ -314,7 +314,7 @@ export function TicketBuilderPanel({ botStatus, sessionToken }: TicketBuilderPan
                     value={cat.description}
                     onChange={(e) => handleCategoryChange(idx, 'description', e.target.value)}
                     placeholder="Short description for dropdown"
-                    className="w-full bg-[#121620] border border-[#1E2433] rounded-xl px-3 py-1.5 text-xs text-slate-300"
+                    className="w-full  border  rounded-xl px-3 py-1.5 text-xs text-slate-300"
                   />
                 </div>
               </div>

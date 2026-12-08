@@ -17,7 +17,7 @@ function IncidentCenter({ gid, api, onError }: { gid: string; api: Api; onError:
     setBusy(true); setErr('');
     try { await api(`/api/dash/guild/${gid}/incidents/${encodeURIComponent(open!)}/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); done?.(); toast('ok', 'Saved.'); await load(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   };
-  const field = 'rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white';
+  const field = 'rounded-lg border border-white/10  px-3 py-2 text-sm text-white';
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap gap-3">
@@ -26,7 +26,7 @@ function IncidentCenter({ gid, api, onError }: { gid: string; api: Api; onError:
         <select aria-label="Review status" value={st} onChange={(e) => setSt(e.target.value)} className={field}><option value="">All</option><option value="fp">False positives</option><option value="real">Not marked</option></select>
       </div>
       {!items.length ? <Empty t={d.items.length ? 'No incidents match.' : 'No incidents recorded.'} /> : (
-        <div className={`${box} overflow-x-auto`}><table className="w-full text-left text-sm"><thead className="bg-[#101018] text-xs text-slate-400"><tr>{['When', 'Guard', 'Actor', 'Review', 'Evidence'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+        <div className={`${box} overflow-x-auto`}><table className="w-full text-left text-sm"><thead className=" text-xs text-slate-400"><tr>{['When', 'Guard', 'Actor', 'Review', 'Evidence'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
           <tbody>{items.map((x: any) => <tr key={x.id} tabIndex={0} onClick={() => setOpen(x.id)} onKeyDown={(e) => e.key === 'Enter' && setOpen(x.id)} className="cursor-pointer border-t border-white/[0.06] text-slate-200 hover:bg-white/[0.03]"><td className="px-4 py-3 whitespace-nowrap">{ago(x.ts)}</td><td className="px-4 py-3">{x.label}</td><td className="px-4 py-3">{x.name ?? x.by}</td><td className="px-4 py-3">{x.fp ? 'False positive' : '—'}</td><td className="px-4 py-3">{x.evidence.length || '—'}</td></tr>)}</tbody></table></div>)}
       {cur && (
         <div role="dialog" aria-label="Incident details" className={`${box} space-y-4 p-5`}>
@@ -72,7 +72,7 @@ export function SecurityOverview({ gid, api, onError, go }: { gid: string; api: 
           {missing.length > 0 && <p className="mt-3 text-xs text-amber-300">Missing: {missing.map((p: any) => p.name).join(', ')}. Protections that need them cannot act until the bot role has them.</p>}</section>
       </div>
       <section className={`${box} overflow-x-auto`} aria-label="Protection coverage"><div className="px-5 pt-5 text-xs font-semibold uppercase tracking-wider text-slate-500">Protection coverage · {d.config.on ? 'Anti-Nuke armed' : 'Anti-Nuke paused'} · punishment: {d.config.punish}</div>
-        <table className="mt-3 w-full text-left text-sm"><thead className="bg-[#101018] text-xs text-slate-400"><tr>{['Guard', 'Severity', 'Trips at', 'Hits (30d)'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
+        <table className="mt-3 w-full text-left text-sm"><thead className=" text-xs text-slate-400"><tr>{['Guard', 'Severity', 'Trips at', 'Hits (30d)'].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr></thead>
           <tbody>{d.guards.map((g: any) => <tr key={g.key} className="border-t border-white/[0.06] text-slate-200"><td className="px-4 py-2.5">{g.label}</td><td className="px-4 py-2.5">{g.severity}</td><td className="px-4 py-2.5 text-slate-400">{g.immediate ? 'first occurrence' : `>${g.limit} in ${g.windowSec}s`}</td><td className="px-4 py-2.5">{g.hits30d}</td></tr>)}</tbody></table></section>
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={`${box} p-5`} aria-label="Repeat actors"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Repeat actors (30 days)</h3>

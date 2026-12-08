@@ -66,8 +66,8 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
 
   return (
     <div className="space-y-6">
-      <div className="bg-[#121620] border border-[#1E2433] rounded-2xl p-6 shadow-xl space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[#1E2433]">
+      <div className=" border  rounded-2xl p-6 shadow-xl space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b ">
           <div>
             <div className="flex items-center gap-2.5">
               <div className="w-9 h-9 rounded-xl bg-violet-500/10 border border-violet-500/30 flex items-center justify-center text-violet-400">
@@ -80,7 +80,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex items-center bg-[#0B0D12] border border-[#1E2433] rounded-xl p-1 text-xs">
+            <div className="flex items-center bg-[var(--ecl-bg)] border  rounded-xl p-1 text-xs">
               {(['active', 'closed', 'all'] as const).map((s) => (
                 <button
                   key={s}
@@ -97,7 +97,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
             <button
               type="button"
               onClick={fetchTickets}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-300 bg-white/[0.06] hover:bg-white/[0.12] border border-[#1E2433] rounded-xl transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-slate-300 bg-white/[0.06] hover:bg-white/[0.12] border  rounded-xl transition-colors whitespace-nowrap"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -105,10 +105,10 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
           </div>
         </div>
 
-        <div className="overflow-x-auto border border-[#1E2433] rounded-xl">
+        <div className="overflow-x-auto border  rounded-xl">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#0B0D12] border-b border-[#1E2433] text-slate-400 font-semibold">
+              <tr className="bg-[var(--ecl-bg)] border-b  text-slate-400 font-semibold">
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4">Ticket ID / Channel</th>
                 <th className="py-3 px-4">Category</th>

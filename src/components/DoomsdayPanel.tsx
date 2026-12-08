@@ -64,7 +64,7 @@ export function DoomsdayPanel({ gid, api, onError }: { gid: string; api: Api; on
         })}
       </div>
       <label className="block text-sm text-slate-300">Reason (kept in the timeline)
-        <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Optional" className="mt-1 w-full rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white" /></label>
+        <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="Optional" className="mt-1 w-full rounded-lg border border-white/10  px-3 py-2 text-sm text-white" /></label>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className={`${box} p-5`} aria-label="Active restrictions"><h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">Active restrictions</h3>
@@ -76,7 +76,7 @@ export function DoomsdayPanel({ gid, api, onError }: { gid: string; api: Api; on
       </div>
 
       <section className={`${box} space-y-3 p-5`} aria-label="Thresholds and report"><h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">Thresholds & report</h3>
-        {th && <div className="flex flex-wrap items-end gap-3">{(['alert', 'defcon', 'doomsday'] as const).map((k) => <label key={k} className="text-xs text-slate-400">{k.toUpperCase()} at<input type="number" min={10} max={100} disabled={!d.canOperate || busy} value={th[k]} onChange={(e) => setTh({ ...th, [k]: e.target.value })} className="mt-1 block w-24 rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-sm text-white" /></label>)}
+        {th && <div className="flex flex-wrap items-end gap-3">{(['alert', 'defcon', 'doomsday'] as const).map((k) => <label key={k} className="text-xs text-slate-400">{k.toUpperCase()} at<input type="number" min={10} max={100} disabled={!d.canOperate || busy} value={th[k]} onChange={(e) => setTh({ ...th, [k]: e.target.value })} className="mt-1 block w-24 rounded-lg border border-white/10  px-3 py-2 text-sm text-white" /></label>)}
           <button className={btn} disabled={!d.canOperate || busy} onClick={() => void saveTh()}>Save thresholds</button>
           <button className={btn} disabled={!d.canOperate} onClick={() => void report()}>Export recovery report</button></div>}
         <p className="text-xs text-slate-500">Whole numbers 10–100, each higher than the one before. Automatic escalation still stops at DEFCON. Defaults: {d.defaults.alert} / {d.defaults.defcon} / {d.defaults.doomsday}.</p></section>
@@ -91,7 +91,7 @@ export function DoomsdayPanel({ gid, api, onError }: { gid: string; api: Api; on
             {pre.unlocksChannels && <p className="text-sm text-slate-300">This unlocks channels that Doomsday locked.</p>}
             {pre.changes.length ? <ul className="divide-y divide-white/[0.06] text-sm text-slate-300">{pre.changes.map((c: any) => <li key={c.label} className="flex justify-between gap-3 py-1.5"><span>{c.label}</span><span className="font-mono text-xs text-slate-400">{c.from} → <b className="text-white">{c.to}</b></span></li>)}</ul> : <p className="text-sm text-slate-400">No settings will change.</p>}
             {pre.kept.length > 0 && <p className="text-xs text-amber-300">Left alone: {pre.kept.join(', ')}</p>}
-            {pre.typed && <label className="block text-sm text-slate-300">Type <b className="text-white">DOOMSDAY</b> to confirm<input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-lg border border-white/10 bg-[#090d17] px-3 py-2 text-white" /></label>}
+            {pre.typed && <label className="block text-sm text-slate-300">Type <b className="text-white">DOOMSDAY</b> to confirm<input autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} className="mt-1 w-full rounded-lg border border-white/10  px-3 py-2 text-white" /></label>}
             {err && <Notice kind="err">{err}</Notice>}
             <p className="text-xs text-slate-500">This confirmation expires after 60 seconds.</p>
             <div className="flex justify-end gap-2"><button className={btn} disabled={busy} onClick={() => setPre(null)}>Cancel</button>
