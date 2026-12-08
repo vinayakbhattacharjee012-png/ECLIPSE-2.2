@@ -1,3 +1,4 @@
+import { Terms as TermsPage, Privacy as PrivacyPage } from './site/Legal';
 import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { toast } from './components/Toast';
 import './site/site.css';
@@ -14,7 +15,8 @@ const P1 = (n: string) => pg(() => import('./site/pages'), n), P2 = (n: string) 
 const Features = P1('Features'), Commands = P1('Commands'), Security = P1('Security'), Dashboard = P1('Dashboard'), Docs = P1('Docs'), Support = P1('Support'), NotFound = P1('NotFound');
 const Status = P2('Status'), Changelog = P2('Changelog'), Community = P2('Community'), Assistant = P2('Assistant'), Detail = P2('FeatureDetail');
 const P3 = (n: string) => pg(() => import('./site/pages3'), n), SearchPage = P3('SearchPage'), FaqPage = P3('FaqPage'), GettingStarted = P3('GettingStarted'), About = P3('About');
-const Terms = pg(() => import('./site/Legal'), 'Terms'), Privacy = pg(() => import('./site/Legal'), 'Privacy');
+// legal pages are small and load with the shell, so the footer never jumps while a lazy chunk arrives
+const Terms = TermsPage, Privacy = PrivacyPage;
 
 interface Route { el: ComponentType<any>; title: string; desc: string }
 export const ROUTES: Record<string, Route> = {
@@ -45,7 +47,7 @@ export const ROUTES: Record<string, Route> = {
   '/status': { el: Status, title: 'Status', desc: 'Live service status for the ECLIPSE bot, API, dashboard and database.' },
   '/support': { el: Support, title: 'Support', desc: 'Get help with ECLIPSE: support server, bug reports, documentation and frequently asked questions.' },
   '/terms': { el: Terms, title: 'Terms of Service', desc: 'The terms that apply when you add ECLIPSE to a Discord server or use its website.' },
-  '/privacy': { el: Privacy, title: 'Privacy Policy', desc: 'What ECLIPSE stores, what it does not, and how to have your data removed.' },
+  '/privacy': { el: Privacy, title: 'Privacy Policy', desc: 'What ECLIPSE processes, why, where it is kept, and how to request access, correction or deletion.' },
 };
 
 const Fallback = () => <div className="mx-auto max-w-6xl px-8 py-24"><LoadingSkeleton rows={4} /></div>;
