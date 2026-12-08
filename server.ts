@@ -109,6 +109,8 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+const SETTING_KEYS = ['DISCORD_CLIENT_SECRET', 'CLIENT_ID', 'SUPPORT_URL', 'APP_URL'];
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
@@ -235,6 +237,22 @@ async function startServer() {
   app.get('/sitemap.xml', (req, res) => {
     const o = siteOrigin(req);
     res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/commands', '/security', '/docs', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+  });
+
+  // Operator-managed site settings (for hosts where editing environment variables is awkward). Values are write-only: the API reports set/unset, never the value.
+  app.get('/api/operator/settings', requireAuth, (_req, res) => {
+    res.json({ keys: SETTING_KEYS.map((key) => ({ key, set: Boolean(process.env[key]) })) });
+  });
+  app.post('/api/operator/settings', requireAuth, (req, res) => {
+    const key = String(req.body?.key ?? ''), value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+    if (!SETTING_KEYS.includes(key)) return void res.status(400).json({ error: 'Unknown setting.' });
+    if (value.length > 512 || /[\u0000-\u001f]/.test(value)) return void res.status(400).json({ error: 'Invalid value.' });
+    if (key === 'SUPPORT_URL' && value && !/^https:\/\/\S+$/.test(value)) return void res.status(400).json({ error: 'SUPPORT_URL must be an https link.' });
+    const store = eclipseRuntime.getStore(), saved = { ...(store.get<Record<string, string>>('settings', 'env') ?? {}) };
+    if (value) { saved[key] = value; process.env[key] = value; } else { delete saved[key]; delete process.env[key]; }
+    store.set('settings', 'env', saved); store.flush();
+    recordAction({ guildId: 'global', actorId: 'operator', actionType: 'operator', category: 'server', source: 'operator', phase: 'ok', feature: 'operator.settings', detail: `${value ? 'Set' : 'Cleared'} ${key}` });
+    res.json({ ok: true, key, set: Boolean(value) });
   });
 
   app.get('/api/bot/status', (req, res) => {
@@ -561,6 +579,8 @@ async function startServer() {
 
   initDb();
   await eclipseRuntime.getStore().load(); // pull saved data (Supabase, or the local file) before serving requests
+  // shortcut: settings saved from the operator console fill gaps only; a real environment variable always wins.
+  for (const [k, v] of Object.entries(eclipseRuntime.getStore().get<Record<string, string>>('settings', 'env') ?? {})) if (SETTING_KEYS.includes(k) && !process.env[k]) process.env[k] = v;
 
   let keepAliveTimer: NodeJS.Timeout | null = null;
   let initialPingTimer: NodeJS.Timeout | null = null;

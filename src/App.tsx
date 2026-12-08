@@ -14,6 +14,7 @@ import { CloudSetupPanel } from './components/CloudSetupPanel.tsx';
 import { DiscordEmbedPreview } from './components/DiscordEmbedPreview.tsx';
 import { LogsAndAudit } from './components/LogsAndAudit.tsx';
 import { OperatorPanel } from './components/OperatorPanel.tsx';
+import { SiteSettings } from './components/SiteSettings.tsx';
 import { RegistryExplorer } from './components/RegistryExplorer.tsx';
 import { TicketBuilderPanel } from './components/TicketBuilderPanel.tsx';
 import { TicketManagerPanel } from './components/TicketManagerPanel.tsx';
@@ -499,6 +500,7 @@ export default function App() {
 
           {(activeTab === 'overview' || activeTab === 'credentials') && (
             <>
+              {activeTab === 'credentials' && <SiteSettings sessionToken={sessionToken} />}
               <OperatorPanel
                 authStatus={authStatus}
                 sessionToken={sessionToken}
