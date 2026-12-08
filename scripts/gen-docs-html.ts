@@ -1,7 +1,7 @@
 // Renders public/docs.html: a self-contained, no-framework docs page built from the real guides (src/site/data.ts) and public/commands.json.
 // Run: npx tsx scripts/gen-docs-html.ts
 import { readFileSync, writeFileSync } from 'node:fs';
-import { DOCS, FAQ } from '../src/site/data.ts';
+import { DOCS, DOC_GROUPS, FAQ, guideCommands } from '../src/site/data.ts';
 
 interface Cmd { name: string; desc: string; args?: string; who?: string }
 const reg = JSON.parse(readFileSync(new URL('../public/commands.json', import.meta.url), 'utf8')) as { total: number; categories: { id: string; label: string; emoji?: string; blurb?: string; groups: { root: string; desc: string; cmds: Cmd[] }[] }[] };
@@ -14,8 +14,12 @@ const rich = (t: string) => esc(t).replace(/(^|[\s(])(\/[a-z][a-z-]*(?: [a-z][a-
   if (known.has(one)) return `${pre}<code data-copy="${one}">${one}</code>${two.slice(one.length)}`;
   return m;
 });
-const nav = [...DOCS.map((d) => [d.id, d.title]), ['faq', 'FAQ'], ['reference', 'Command reference']];
-const guides = DOCS.map((d) => `<section id="${d.id}" data-s><h2>${esc(d.title)}</h2><p class="lead">${esc(d.intro)}</p><ol>${d.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol></section>`).join('\n');
+const who = new Map(reg.categories.flatMap((c) => c.groups.flatMap((g) => g.cmds.map((x) => [x.name, x.who ?? ''] as [string, string]))));
+const byId = new Map(DOCS.map((d) => [d.id, d]));
+const nav = DOC_GROUPS.map((g) => `<p class="grp">${esc(g.label)}</p>${g.ids.map((id) => `<a href="#${id}">${esc(byId.get(id)!.title)}</a>`).join('')}`).join('') + '<p class="grp">Reference</p><a href="#faq">FAQ</a><a href="#reference">Command reference</a>';
+const groupOf = (id: string) => DOC_GROUPS.find((g) => g.ids.includes(id))?.label ?? '';
+const guides = DOC_GROUPS.flatMap((g) => g.ids).map((id) => byId.get(id)!).map((d) => { const gc = guideCommands(d.steps, who);
+  return `<section id="${d.id}" data-s><p class="eyebrow">${esc(groupOf(d.id))} · Guide ${DOCS.indexOf(d) + 1} of ${DOCS.length}</p><h2>${esc(d.title)}</h2><p class="lead">${esc(d.intro)}</p>${gc.summary ? `<p class="meta">${d.steps.length} steps · Access: ${esc(gc.summary)}</p>` : ''}<ol>${d.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol>${gc.cmds.length ? `<details><summary>Commands in this guide (${gc.cmds.length})</summary><table>${gc.cmds.map((c) => `<tr><td><code data-copy="${esc(c.name)}">${esc(c.name)}</code></td><td>${esc(c.who)}</td></tr>`).join('')}</table></details>` : ''}</section>`; }).join('\n');
 const faq = `<section id="faq" data-s><h2>FAQ</h2>${FAQ.map(([q, a]) => `<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('')}</section>`;
 const ref = `<section id="reference" data-s><h2>Command reference</h2><p class="lead">${reg.total} commands, generated from the bot’s own command registry.</p>${reg.categories.map((c) => `<details class="cat"><summary>${esc(c.label)} <span>${c.groups.reduce((n, g) => n + g.cmds.length, 0)}</span></summary>${c.groups.map((g) => `<h3>/${esc(g.root)}</h3><table>${g.cmds.map((x) => `<tr><td><code data-copy="${esc(x.name)}">${esc(x.name)}</code>${x.args ? ` <small>${esc(x.args)}</small>` : ''}</td><td>${esc(x.desc)}</td></tr>`).join('')}</table>`).join('')}</details>`).join('')}</section>`;
 
@@ -32,7 +36,7 @@ a{color:var(--l)}header{position:sticky;top:0;z-index:5;display:flex;align-items
 header b{letter-spacing:.2em;color:#fff}header nav{margin-left:auto;display:flex;gap:1rem;font-size:.9rem}header nav a{text-decoration:none;color:var(--mu)}header nav a:hover{color:#fff}
 #bar{position:fixed;left:0;top:0;height:2px;width:100%;transform:scaleX(0);transform-origin:left;background:linear-gradient(90deg,var(--v),#D946EF);z-index:9}
 .wrap{display:grid;grid-template-columns:15rem minmax(0,1fr);gap:2.5rem;max-width:72rem;margin:0 auto;padding:2rem 1.25rem 5rem}
-aside{position:sticky;top:5rem;align-self:start;max-height:calc(100vh - 6rem);overflow:auto}aside a{display:block;padding:.35rem .75rem;border-radius:.5rem;color:var(--mu);text-decoration:none;font-size:.9rem}
+aside{position:sticky;top:5rem;align-self:start;max-height:calc(100vh - 6rem);overflow:auto}aside .grp{margin:1rem .75rem .3rem;font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:#A78BFA;font-weight:600}.eyebrow{margin:0;font-size:.7rem;letter-spacing:.16em;text-transform:uppercase;color:#A78BFA;font-weight:600}.meta{margin:.2rem 0 0;font-size:.8rem;color:#71717A}aside a{display:block;padding:.35rem .75rem;border-radius:.5rem;color:var(--mu);text-decoration:none;font-size:.9rem}
 aside a:hover{background:rgba(255,255,255,.05);color:#fff}aside a.on{background:rgba(139,92,246,.15);color:#fff}
 h1{font-size:clamp(2rem,5vw,3rem);line-height:1.1;margin:.2em 0;color:#fff}h2{color:#fff;font-size:1.6rem;margin:0}h3{color:var(--l);font-family:ui-monospace,monospace;font-size:.95rem;margin:1.4rem 0 .4rem}
 .lead{color:var(--mu)}section{margin:0 0 3rem}ol{list-style:none;counter-reset:s;padding:0;display:grid;gap:.7rem}
@@ -45,12 +49,12 @@ table{width:100%;border-collapse:collapse;font-size:.9rem}td{padding:.35rem .5re
 #q{width:100%;padding:.75rem 1rem;border-radius:.75rem;border:1px solid var(--line);background:#111114;color:#fff;font:inherit;margin:1rem 0 2rem}#q:focus{outline:2px solid var(--v)}
 #toast{position:fixed;bottom:1.2rem;left:50%;transform:translate(-50%,2rem);opacity:0;background:#111114;border:1px solid var(--v);padding:.5rem 1rem;border-radius:.6rem;transition:.3s}#toast.s{opacity:1;transform:translate(-50%,0)}
 @keyframes in{from{opacity:0;transform:translateY(10px)}}
-@media(max-width:860px){header nav a:nth-child(n+3){display:none}.wrap{grid-template-columns:minmax(0,1fr)}code{overflow-wrap:anywhere}td:first-child{white-space:normal}aside{position:static;display:flex;gap:.3rem;overflow-x:auto;max-height:none}aside a{white-space:nowrap}table,tbody,tr,td{display:block}td:first-child{border-top:1px solid var(--line);padding-bottom:0}td+td{border:0;padding-top:0;color:var(--mu)}}
+@media(max-width:860px){header nav a:nth-child(n+3){display:none}.wrap{grid-template-columns:minmax(0,1fr)}code{overflow-wrap:anywhere}td:first-child{white-space:normal}aside{position:static;display:flex;gap:.3rem;overflow-x:auto;max-height:none}aside a{white-space:nowrap}aside .grp{display:none}table,tbody,tr,td{display:block}td:first-child{border-top:1px solid var(--line);padding-bottom:0}td+td{border:0;padding-top:0;color:var(--mu)}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style></head><body>
 <div id="bar" aria-hidden="true"></div>
 <header><b>ECLIPSE</b><nav aria-label="Site"><a href="/">Home</a><a href="/features">Features</a><a href="/commands">Commands</a><a href="/support">Support</a></nav></header>
-<div class="wrap"><aside aria-label="Sections">${nav.map(([id, t]) => `<a href="#${id}">${esc(t)}</a>`).join('')}</aside>
+<div class="wrap"><aside aria-label="Sections">${nav}</aside>
 <main><h1>Documentation</h1><p class="lead">From invite to protected server. Click any command to copy it.</p>
 <input id="q" type="search" placeholder="Filter guides and commands, e.g. backup, ticket, raid…" aria-label="Filter documentation">
 ${guides}

@@ -47,6 +47,27 @@ export const DOCS: DocSection[] = [
   { id: 'troubleshooting', title: 'Troubleshooting', intro: 'The usual suspects.', steps: ['Slash commands missing: re-invite with the applications.commands scope and wait a few minutes.', 'Bot cannot act on a member: move the ECLIPSE role higher than the member’s top role.', 'Anti-nuke punished a trusted admin: add them with /antinuke whitelist.', 'Nothing is logged: run /logs status and /logs test, and check the bot can send messages in the log channel.', 'Still stuck: ask in the support server.'] },
 ];
 
+/** Sidebar structure for the guides. Every DOCS id appears exactly once (checked in scripts/site-api.test.ts). */
+export const DOC_GROUPS: { label: string; blurb: string; ids: string[] }[] = [
+  { label: 'Start here', blurb: 'Invite the bot and set the basics.', ids: ['getting-started', 'installation', 'configuration'] },
+  { label: 'Protect your server', blurb: 'Moderation, security and recovery.', ids: ['moderation', 'security', 'verification', 'logging', 'backups', 'appeals'] },
+  { label: 'Grow your community', blurb: 'Tickets, levels, events and tools.', ids: ['tickets', 'leveling', 'giveaways', 'polls', 'community-tools', 'events-economy'] },
+  { label: 'Get help', blurb: 'When something is not working.', ids: ['troubleshooting'] },
+];
+
+/** The real commands a guide mentions, with who may run each (from the registry's own `who` field), plus a one-line permission summary. */
+export function guideCommands(steps: string[], who: Map<string, string>) {
+  const seen = new Map<string, string>();
+  for (const m of steps.join(' ').matchAll(/(?:^|[\s(])(\/[a-z][a-z-]*(?: [a-z][a-z-]*)?)/g)) {
+    const two = m[1], one = two.split(' ')[0], name = who.has(two) ? two : who.has(one) ? one : '';
+    if (name && !seen.has(name)) seen.set(name, who.get(name)!);
+  }
+  const cmds = [...seen].map(([name, w]) => ({ name, who: w })), n = (f: (w: string) => boolean) => cmds.filter((c) => f(c.who)).length;
+  const parts = [[n((w) => w === 'Everyone'), 'everyone'], [n((w) => w === 'Moderators'), 'moderators'], [n((w) => /owner/i.test(w)), 'owner only']] as const;
+  const summary = parts.filter(([k]) => k).map(([k, l]) => `${k} ${l}`).join(' · ');
+  return { cmds, summary };
+}
+
 export const FAQ: [string, string][] = [
   ['How do I add ECLIPSE?', 'Use the Add to Discord button, pick your server and accept the permissions. You need the Manage Server permission on that server.'],
   ['What prefix does it use?', 'The default is e. and you can change it with /prefix set. Every command also works as a slash command.'],

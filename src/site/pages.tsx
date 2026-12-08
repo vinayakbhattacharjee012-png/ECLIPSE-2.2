@@ -3,7 +3,7 @@ import { ArrowRight, Bug, ExternalLink, LifeBuoy, Search } from 'lucide-react';
 import { toast } from '../components/Toast';
 import { list, saveList } from './prefs';
 import { SecurityViz } from './pages2';
-import { DOCS, FAQ, FEATURES, type Feature } from './data';
+import { DOCS, DOC_GROUPS, FAQ, FEATURES, guideCommands, type Feature } from './data';
 import { Link } from './router';
 import {
   AddToDiscord, btnGhost, btnPrimary, Container, CommandExplorer, CTASection, cx, FAQAccordion, FeatureGrid, Hero, LoadingSkeleton,
@@ -108,6 +108,7 @@ const DOC_RECENT = 'eclipse.docs.recent.v1';
 export function Docs() {
   const { data } = useCommands(), [q, setQ] = useState(''), [recent, setRecent] = useState(() => list(DOC_RECENT));
   const valid = useMemo(() => { const s = new Set<string>(); for (const c of data?.categories ?? []) for (const g of c.groups) { s.add(`/${g.root}`); for (const x of g.cmds) s.add(x.name); } return s; }, [data]);
+  const who = useMemo(() => { const m = new Map<string, string>(); for (const c of data?.categories ?? []) for (const g of c.groups) for (const x of g.cmds) m.set(x.name, x.who); return m; }, [data]);
   const copy = useCallback((c: string) => { navigator.clipboard?.writeText(c).then(() => toast('ok', `Copied ${c}`)).catch(() => toast('err', 'Copy is blocked by your browser.')); }, []);
   const all = useMemo(() => [...DOCS, { id: 'faq', title: 'FAQ', intro: 'Quick answers.', steps: FAQ.map(([a, b]) => `${a} ${b}`) }], []);
   const shown = useMemo(() => { const n = q.trim().toLowerCase(); return n ? DOCS.filter((d) => `${d.title} ${d.intro} ${d.steps.join(' ')}`.toLowerCase().includes(n)) : DOCS; }, [q]);
@@ -125,7 +126,7 @@ export function Docs() {
       <PageHeader eyebrow="Documentation" title="From invite to protected server." text="Step-by-step guides that use the bot’s real commands. Click any command to copy it." />
       <Container className="grid gap-12 py-14 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Documentation sections" className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <ul className="flex gap-2 overflow-x-auto lg:flex-col lg:gap-1">{all.map((d) => <li key={d.id} className="shrink-0"><Link to={`/docs#${d.id}`} aria-current={active === d.id ? 'location' : undefined} className={cx('block rounded-lg px-3 py-2 text-sm transition-colors', active === d.id ? 'bg-[#8B5CF6]/15 text-white' : 'text-[#A1A1AA] hover:bg-white/5 hover:text-white')}>{d.title}</Link></li>)}</ul>
+          <div className="flex gap-6 overflow-x-auto lg:flex-col lg:gap-5">{DOC_GROUPS.map((g) => <div key={g.label} className="shrink-0"><p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[.16em] text-[#A78BFA]">{g.label}</p><ul className="flex gap-2 lg:flex-col lg:gap-0.5">{g.ids.map((id) => all.find((x) => x.id === id)).filter((d): d is (typeof all)[number] => !!d).map((d) => <li key={d.id} className="shrink-0"><Link to={`/docs#${d.id}`} aria-current={active === d.id ? 'location' : undefined} className={cx('block rounded-lg px-3 py-1.5 text-sm transition-colors', active === d.id ? 'bg-[#8B5CF6]/15 text-white' : 'text-[#A1A1AA] hover:bg-white/5 hover:text-white')}>{d.title}</Link></li>)}</ul></div>)}<div className="shrink-0"><p className="mb-1.5 px-3 text-[11px] font-semibold uppercase tracking-[.16em] text-[#A78BFA]">Reference</p><ul><li><Link to="/docs#faq" className="block rounded-lg px-3 py-1.5 text-sm text-[#A1A1AA] hover:bg-white/5 hover:text-white">FAQ</Link></li><li><Link to="/commands" className="block rounded-lg px-3 py-1.5 text-sm text-[#A1A1AA] hover:bg-white/5 hover:text-white">All commands</Link></li></ul></div></div>
         </nav>
         <div className="min-w-0 space-y-10">
           <div className="space-y-3">
@@ -136,8 +137,9 @@ export function Docs() {
           {!shown.length && <p className="rounded-2xl border border-dashed border-[#272333] p-10 text-center text-sm text-[#A1A1AA]">No guides match “{q}”. Try the <Link to="/commands" className="text-[#A78BFA] underline">command directory</Link> or <Link to="/assistant" className="text-[#A78BFA] underline">ask the assistant</Link>.</p>}
           {shown.map((d, di) => (
             <section key={d.id} id={d.id} className="scroll-mt-24">
-              <h2 className="font-display text-2xl font-bold text-white">{d.title}</h2><p className="mt-2 text-[#A1A1AA]">{d.intro}</p>
+              <p className="mb-1 text-[11px] font-semibold uppercase tracking-[.16em] text-[#A78BFA]">{DOC_GROUPS.find((g) => g.ids.includes(d.id))?.label} · Guide {DOCS.indexOf(d) + 1} of {DOCS.length}</p><h2 className="font-display text-2xl font-bold text-white">{d.title}</h2><p className="mt-2 text-[#A1A1AA]">{d.intro}</p>{(() => { const gc = guideCommands(d.steps, who); return gc.summary && <p className="mt-2 text-xs text-[#71717A]">{d.steps.length} steps · Access: {gc.summary}</p>; })()}
               <ol className="mt-5 space-y-3">{d.steps.map((s, i) => <li key={s}><Reveal delay={Math.min(i, 5) * 60}><div className="doc-step flex gap-4 rounded-xl border border-[#272333] bg-[#17171D] p-4 text-sm leading-[1.9] text-[#D4D4D8]"><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#8B5CF6]/20 text-xs font-bold text-[#C4B5FD]">{i + 1}</span><span><Rich text={s} valid={valid} onCopy={copy} /></span></div></Reveal></li>)}</ol>
+              {(() => { const gc = guideCommands(d.steps, who); return gc.cmds.length > 0 && <details className="mt-4 rounded-xl border border-[#272333] bg-[#111114] px-4 py-3 text-sm"><summary className="cursor-pointer text-[#C4B5FD]">Commands in this guide ({gc.cmds.length})</summary><ul className="mt-3 grid gap-x-6 gap-y-1.5 sm:grid-cols-2">{gc.cmds.map((c) => <li key={c.name} className="flex items-center justify-between gap-3"><button type="button" onClick={() => copy(c.name)} title="Click to copy" className="font-mono text-xs text-[#D4D4D8] hover:text-white">{c.name}</button><span className="text-[11px] text-[#71717A]">{c.who}</span></li>)}</ul></details>; })()}
               {!q && <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-[#71717A]">{DOCS[di - 1] && <Link to={`/docs#${DOCS[di - 1].id}`} className="hover:text-white">← {DOCS[di - 1].title}</Link>}{DOCS[di + 1] && <Link to={`/docs#${DOCS[di + 1].id}`} className="hover:text-white">{DOCS[di + 1].title} →</Link>}<Link to="/commands" className="text-[#A78BFA] hover:text-white">Command reference</Link></p>}
             </section>
           ))}
