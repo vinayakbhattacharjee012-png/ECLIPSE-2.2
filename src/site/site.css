@@ -52,9 +52,6 @@ html[data-motion=reduced] .showcase{overflow-x:auto;mask-image:none!important}
 @keyframes emcres{from{opacity:0;transform:scale(.9) rotate(-14deg)}to{opacity:1;transform:none}}
 .em-glow{animation:emglow 4.5s ease-in-out 1.8s infinite}
 @keyframes emglow{50%{opacity:.4}}
-.em-spark{transform-box:fill-box;transform-origin:center;animation:emspark 3.2s ease-in-out 1.4s infinite}
-.em-spark+.em-spark{animation-delay:2.4s}
-@keyframes emspark{0%,100%{opacity:.25;transform:scale(.6)}50%{opacity:1;transform:scale(1.05)}}
 .em-letter{display:inline-block;opacity:0;transform:translateY(.45em);animation:emletter .6s cubic-bezier(.2,.7,.2,1) both}
 @keyframes emletter{to{opacity:1;transform:none}}
-@media(prefers-reduced-motion:reduce){.em-ring,.em-cres,.em-glow,.em-spark,.em-letter{animation:none!important;opacity:1;transform:none;stroke-dashoffset:0}}
+@media(prefers-reduced-motion:reduce){.em-ring,.em-cres,.em-glow,.em-letter{animation:none!important;opacity:1;transform:none;stroke-dashoffset:0}}
