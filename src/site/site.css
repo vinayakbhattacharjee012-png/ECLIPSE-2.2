@@ -44,3 +44,17 @@ html[data-motion=reduced] .showcase-track{animation:none!important}
 html[data-motion=reduced] .showcase{overflow-x:auto;mask-image:none!important}
 .doc-step{transition:transform .25s,border-color .25s,box-shadow .25s}.doc-step:hover{transform:translateY(-2px);border-color:rgba(139,92,246,.5);box-shadow:0 8px 24px -12px rgba(139,92,246,.45)}
 @media(prefers-reduced-motion:reduce){.doc-step:hover{transform:none}}
+
+/* ECLIPSE mark: CSS-only animation (see src/site/brand.tsx). Transform/opacity/dashoffset only. */
+.em-ring{stroke-dasharray:578;stroke-dashoffset:578;animation:emdraw 1.6s cubic-bezier(.6,0,.2,1) .15s both}
+@keyframes emdraw{to{stroke-dashoffset:0}}
+.em-cres{transform-box:view-box;transform-origin:100px 100px;opacity:0;animation:emcres 1.1s cubic-bezier(.2,.7,.2,1) .7s both}
+@keyframes emcres{from{opacity:0;transform:scale(.9) rotate(-14deg)}to{opacity:1;transform:none}}
+.em-glow{animation:emglow 4.5s ease-in-out 1.8s infinite}
+@keyframes emglow{50%{opacity:.4}}
+.em-spark{transform-box:fill-box;transform-origin:center;animation:emspark 3.2s ease-in-out 1.4s infinite}
+.em-spark+.em-spark{animation-delay:2.4s}
+@keyframes emspark{0%,100%{opacity:.25;transform:scale(.6)}50%{opacity:1;transform:scale(1.05)}}
+.em-letter{display:inline-block;opacity:0;transform:translateY(.45em);animation:emletter .6s cubic-bezier(.2,.7,.2,1) both}
+@keyframes emletter{to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.em-ring,.em-cres,.em-glow,.em-spark,.em-letter{animation:none!important;opacity:1;transform:none;stroke-dashoffset:0}}

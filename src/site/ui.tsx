@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowUp, Check, ChevronDown, Copy, ExternalLink, Menu, R
 import { api, ApiError, clearApiCache } from './api';
 import { Link, usePath } from './router';
 import { FAQ, FEATURES, SECURITY_LAYERS, type Feature } from './data';
+import { EclipseLogo, EclipseMark } from './brand';
 
 /* ───────── data hooks ───────── */
 export interface SiteInfo { inviteUrl: string | null; supportUrl: string | null; dashboardConfigured: boolean; botState: string; guilds: number | null }
@@ -129,7 +130,7 @@ export const StatusIndicator = ({ tone, label }: { tone: Tone; label: string }) 
 /* ───────── navigation ───────── */
 export const Logo = ({ className }: { className?: string }) => (
   <Link to="/" aria-label="ECLIPSE home" className={cx('mr-2 flex shrink-0 items-center gap-2.5 font-display text-lg font-bold tracking-[.14em] text-white', className)}>
-    <img src="/favicon.svg" alt="" width={28} height={28} /> ECLIPSE
+    <EclipseMark size={30} /> ECLIPSE
   </Link>
 );
 
@@ -160,9 +161,10 @@ export function Hero() {
       <div aria-hidden className="float-slow pointer-events-none absolute -top-48 left-1/2 h-[30rem] w-[60rem] -translate-x-1/2 rounded-full bg-[#8B5CF6]/25 blur-[130px]" />
       <div aria-hidden className="float-slow pointer-events-none absolute right-[-10rem] top-40 h-72 w-72 rounded-full bg-[#D946EF]/15 blur-[110px] [animation-delay:-6s]" />
       <div aria-hidden className="eclipse-ring pointer-events-none absolute left-1/2 top-24 hidden h-[26rem] w-[26rem] -translate-x-1/2 rounded-full sm:block" />
-      <Container className="relative flex flex-col items-center pb-20 pt-20 text-center sm:pt-28">
+      <Container className="relative flex flex-col items-center pb-20 pt-16 text-center sm:pt-24">
+        <EclipseLogo size={112} animate className="mb-8" />
         <span style={{ animationDelay: '60ms' }} className="hero-in mb-7 inline-flex items-center gap-2 rounded-full border border-[#272333] bg-white/[0.03] px-4 py-1.5 text-xs font-medium text-[#C4B5FD]"><span className="h-1.5 w-1.5 rounded-full bg-[#A78BFA]" /> Discord moderation, security &amp; community platform</span>
-        <h1 style={{ animationDelay: '160ms' }} className="hero-in font-display max-w-4xl text-balance text-5xl font-bold uppercase leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl">The power behind your <span className="grad-shift bg-gradient-to-r from-[#A78BFA] via-[#D946EF] to-[#A78BFA] bg-clip-text text-transparent">Discord community.</span></h1>
+        <h1 style={{ animationDelay: '160ms' }} className="hero-in font-display max-w-4xl text-balance text-5xl font-bold uppercase leading-[1.02] tracking-tight text-white sm:text-6xl lg:text-7xl">Beyond <span className="grad-shift bg-gradient-to-r from-[#A78BFA] via-[#D946EF] to-[#A78BFA] bg-clip-text text-transparent">ordinary.</span></h1>
         <p style={{ animationDelay: '300ms' }} className="hero-in mt-7 max-w-2xl text-balance text-lg leading-relaxed text-[#A1A1AA]">One platform. Complete protection. Smarter community management. ECLIPSE brings advanced security, moderation and powerful community tools together.</p>
         <div style={{ animationDelay: '440ms' }} className="hero-in mt-10 flex flex-wrap justify-center gap-3"><AddToDiscord /><OpenDashboard /></div>
       </Container>
