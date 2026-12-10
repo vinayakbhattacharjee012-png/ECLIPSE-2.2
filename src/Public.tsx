@@ -12,7 +12,7 @@ import { ErrorBoundary, Footer, LoadingSkeleton, PageChrome } from './site/ui';
 // Every page except Home is its own chunk, fetched when first visited.
 const pg = (f: () => Promise<Record<string, any>>, name: string): ComponentType<any> => lazy(() => f().then((m) => ({ default: m[name] })));
 const P1 = (n: string) => pg(() => import('./site/pages'), n), P2 = (n: string) => pg(() => import('./site/pages2'), n);
-const Features = P1('Features'), Commands = P1('Commands'), Security = P1('Security'), Dashboard = P1('Dashboard'), Docs = P1('Docs'), Support = P1('Support'), NotFound = P1('NotFound');
+const Features = P1('Features'), Commands = P1('Commands'), Security = P1('Security'), DashboardApp = lazy(() => import('./Dashboard').then((m) => ({ default: m.Dashboard }))), Docs = P1('Docs'), Support = P1('Support'), NotFound = P1('NotFound');
 const Status = P2('Status'), Changelog = P2('Changelog'), Community = P2('Community'), Assistant = P2('Assistant'), Detail = P2('FeatureDetail');
 const P3 = (n: string) => pg(() => import('./site/pages3'), n), SearchPage = P3('SearchPage'), FaqPage = P3('FaqPage'), GettingStarted = P3('GettingStarted'), About = P3('About');
 // legal pages are small and load with the shell, so the footer never jumps while a lazy chunk arrives
@@ -44,7 +44,7 @@ export const ROUTES: Record<string, Route> = {
   '/commands': { el: Commands, title: 'Commands', desc: 'Search every ECLIPSE command with descriptions, usage, arguments and required permissions.' },
   '/protection': { el: Security, title: 'Protection', desc: 'How ECLIPSE protects a Discord server: anti-nuke architecture, anti-raid, permission controls, moderation safeguards and security logging.' },
   '/security': { el: SecurityDisclosure, title: 'Security disclosure', desc: 'Report a vulnerability in ECLIPSE responsibly: how to report, what to expect and how we classify severity.' },
-  '/dashboard': { el: Dashboard, title: 'Dashboard', desc: 'Sign in with Discord to manage ECLIPSE for your server from the web dashboard.' },
+  '/dashboard': { el: DashboardApp, title: 'Dashboard', desc: 'Sign in with Discord to manage ECLIPSE for your server from the web dashboard.' },
   '/docs': { el: Docs, title: 'Documentation', desc: 'Getting started, installation, configuration, moderation, security, tickets, leveling and troubleshooting guides for ECLIPSE.' },
   '/status': { el: Status, title: 'Status', desc: 'Live service status for the ECLIPSE bot, API, dashboard and database.' },
   '/support': { el: Support, title: 'Support', desc: 'Get help with ECLIPSE: support server, bug reports, documentation and frequently asked questions.' },
@@ -63,10 +63,18 @@ export function PublicSite({ path }: { path: string }) {
   });
   useEffect(() => { const f = () => toast('err', 'Your session expired. Sign in again to continue.'); window.addEventListener('eclipse:auth-expired', f); return () => window.removeEventListener('eclipse:auth-expired', f); }, []);
   useEffect(() => { if (window.location.hash) scrollToHash(window.location.hash.slice(1)); }, []);
+  // The dashboard is a full-screen app with its own header and sidebar, so it is shown without the public navbar, footer or heading.
+  if (path === '/dashboard') return (
+    <div className="min-h-screen text-white">
+      <OfflineBanner />
+      <ErrorBoundary key={path}><Suspense fallback={<Fallback />}><Page /></Suspense></ErrorBoundary>
+      <ToastHost />
+    </div>
+  );
   return (
     <div className="min-h-screen text-white">
       <OfflineBanner /><PageChrome /><Navbar />
-      <ErrorBoundary key={path}>{path === '/dashboard' ? <main id="content" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></main> : <div id="content" role="main" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></div>}</ErrorBoundary>
+      <ErrorBoundary key={path}><div id="content" role="main" className="site-page"><Suspense fallback={<Fallback />}><Page /></Suspense></div></ErrorBoundary>
       <Footer /><ToastHost />
     </div>
   );

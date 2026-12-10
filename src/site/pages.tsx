@@ -10,7 +10,6 @@ import {
   OpenDashboard, PageHeader, ProductPreview, Reveal, SectionHead, SecurityShowcase, StatisticsSection, useCommands, useSiteInfo,
 } from './ui';
 
-export const DashboardPage = lazy(() => import('../Dashboard').then((m) => ({ default: m.Dashboard })));
 
 function FeatureVisual({ f, i }: { f: Feature; i: number }) {
   const Icon = f.icon; const hue = ['from-[#8B5CF6]/25', 'from-[#D946EF]/20', 'from-[#A78BFA]/25'][i % 3];
@@ -81,16 +80,6 @@ export function Security() {
   );
 }
 
-export function Dashboard() {
-  const { data } = useSiteInfo();
-  return (
-    <>
-      <PageHeader eyebrow="Dashboard" title="Manage your server from the web." text="Sign in with Discord, choose a server you manage and configure ECLIPSE without typing commands. The dashboard is the real control panel and shows your live server data once you sign in." />
-      {data && !data.dashboardConfigured && <Container className="pt-8"><div role="status" className="rounded-xl border border-amber-500/30 bg-amber-500/[0.07] px-5 py-4 text-sm text-amber-200">Dashboard login is not configured on this deployment yet (it needs CLIENT_ID and DISCORD_CLIENT_SECRET).</div></Container>}
-      <Container className="py-12"><Suspense fallback={<LoadingSkeleton rows={4} />}><DashboardPage /></Suspense></Container>
-    </>
-  );
-}
 
 const CMD_RE = /\/[a-z][a-z-]*(?: [a-z][a-z-]*)?/g;
 /** Turns real command names inside prose into copy chips; anything not in the live registry stays plain text. */
