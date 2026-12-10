@@ -11,10 +11,9 @@ import * as insights from './bot/src/web/insights.ts';
 import * as ctl from './bot/src/web/control.ts';
 import * as setup from './bot/src/web/setup.ts';
 import * as modc from './bot/src/web/modcenter.ts';
-import * as cfgh from './bot/src/web/confighist.ts';
-import * as stasks from './bot/src/web/stafftasks.ts';
-import * as cmdos from './bot/src/web/commandos.ts';
-import * as dir from './bot/src/web/directory.ts';
+import * as sec5 from './bot/src/web/security5.ts';
+import * as neb2 from './bot/src/web/nebula2.ts';
+import { staffTier } from './bot/src/modules/staff/tiers.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -108,14 +107,19 @@ export function registerDashboard(app: Express) {
 
   // ── Modules: giveaways, leveling, jail, quarantine. Every call re-checks the member through the bot. ──
   type Ctx = { g: any; m: any; d: { store: any; client: any } };
-  const route = (method: 'get' | 'post' | 'put', path: string, fn: (x: Ctx, req: Request) => Promise<any> | any) =>
+  const route = (method: 'get' | 'post' | 'put' | 'delete', path: string, fn: (x: Ctx, req: Request) => Promise<any> | any) =>
     (app as any)[method](`/api/dash/guild/:id${path}`, async (req: Request, res: Response) => {
       const x = await memberFor(req.params.id, (res.locals as any).s.uid); if (!x) return void res.status(404).json({ error: 'Server not found, or you cannot manage it.' });
       try {
         const r = await fn({ ...x, d: { store: eclipseRuntime.getStore(), client: eclipseRuntime.getClient() } }, req);
         if (r && r.ok === false) return void res.status(400).json({ error: r.error });
-        res.json(r && 'ok' in r ? (r.data ?? { ok: true }) : r);
-      } catch (e) { console.error('[dashboard]', e); res.status(500).json({ error: 'Something went wrong. Try again.' }); }
+        res.json(r && 'ok' in r ? (r.data ?? r) : r);
+      } catch (e) {
+        const msg = (e as Error)?.message;
+        if (msg && msg.length < 220 && !/sqlite|sql|enoent/i.test(msg)) return void res.status(400).json({ error: msg });
+        console.error('[dashboard]', e);
+        res.status(500).json({ error: 'Something went wrong. Try again.' });
+      }
     });
   route('get', '/meta', ({ g }) => mod.guildMeta(g));
   route('get', '/members', ({ g }, req) => mod.searchMembers(g, String(req.query.q ?? '')));
@@ -123,16 +127,6 @@ export function registerDashboard(app: Express) {
   route('post', '/modcenter/config', ({ d, g, m }, req) => modc.configure(d, g, m, req.body ?? {}));
   route('get', '/modcenter/member', ({ d, g }, req) => modc.member(d, g, String(req.query.q ?? '')));
   route('post', '/modcenter/requests/:id/:act', ({ d, g, m }, req) => req.params.act === 'cancel' ? modc.cancelReq(d, g, m, Number(req.params.id)) : req.params.act === 'approve' || req.params.act === 'deny' ? modc.decideReq(d, g, m, Number(req.params.id), req.params.act === 'approve', req.body?.note) : { ok: false, error: 'Unknown action.' });
-  route('get', '/directory', ({ g, m, d }, req) => dir.list(d, g, m, { q: req.query.q, page: req.query.page }));
-  route('get', '/command-os', ({ g, m, d }) => cmdos.overview(d, g, m));
-  route('get', '/staff/tasks', ({ g, m, d }) => stasks.list(d, g, m));
-  route('post', '/staff/tasks', ({ g, m, d }, req) => stasks.add(d, g, m, req.body ?? {}));
-  route('post', '/staff/tasks/:id/done', ({ g, m, d }, req) => stasks.finish(d, g, m, Number(req.params.id)));
-  route('post', '/staff/tasks/:id/remove', ({ g, m, d }, req) => stasks.drop(d, g, m, Number(req.params.id)));
-  route('get', '/config/revisions', ({ d, g }) => cfgh.list(d, g));
-  route('post', '/config/revisions', ({ d, g, m }, req) => cfgh.save(d, g, m, req.body?.note));
-  route('get', '/config/revisions/:rev/diff', ({ d, g }, req) => cfgh.compare(d, g, Number(req.params.rev)));
-  route('post', '/config/revisions/:rev/restore', ({ d, g, m }, req) => cfgh.restore(d, g, m, Number(req.params.rev), req.body?.confirm));
   route('get', '/setup', ({ d, g }) => setup.overview(d, g));
   route('post', '/setup/plan', ({ d, g }, req) => setup.plan(d, g, req.body?.preset, req.body?.modules));
   route('post', '/setup/run', ({ d, g, m }, req) => setup.run(d, g, m, req.body ?? {}));
@@ -213,4 +207,78 @@ export function registerDashboard(app: Express) {
   route('get', '/quarantine', ({ d, g }) => mod.quarantineView(d, g));
   route('put', '/quarantine', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, false));
   route('post', '/quarantine/post', ({ d, g, m }, req) => mod.saveQuarantine(d, g, m, req.body, true));
+
+  // ── NEBULA Security 5.0 (Auto Moderation 5.0 + Anti-Nuke 5.0) ──
+  const needSecRank = (d: any, g: any, m: any) => (staffTier(d.store, g, m) <= 1 ? null : { ok: false, error: 'Only the server owner or senior security administrators can change Anti-Nuke settings.' });
+  route('get', '/sec5/overview', ({ d, g }) => sec5.security5Overview(d, g.id));
+  route('get', '/sec5/automod', ({ d, g }) => sec5.getAutoMod5State(d, g.id));
+  route('put', '/sec5/automod', ({ d, g, m }, req) => sec5.updateAutoMod5State(d, g.id, m.id, req.body ?? {}));
+  route('post', '/sec5/automod/rules', ({ d, g, m }, req) => sec5.upsertCustomRule5(d, g.id, m.id, req.body ?? {}));
+  route('put', '/sec5/automod/rules/:rid', ({ d, g, m }, req) => sec5.upsertCustomRule5(d, g.id, m.id, req.body ?? {}, String(req.params.rid)));
+  route('post', '/sec5/automod/rules/:rid/duplicate', ({ d, g, m }, req) => sec5.duplicateCustomRule5(d, g.id, m.id, String(req.params.rid)));
+  route('delete', '/sec5/automod/rules/:rid', ({ d, g, m }, req) => sec5.deleteCustomRule5(d, g.id, m.id, String(req.params.rid)));
+  route('post', '/sec5/automod/rules/test', ({ d, g }, req) => sec5.testRules5(d, g.id, req.body ?? {}));
+  route('post', '/sec5/automod/ai/analyze', ({ d, g }, req) => sec5.runAiAnalyze5(d, g.id, String(req.body?.content ?? '')));
+  route('get', '/sec5/automod/cases', ({ d, g }) => sec5.listModerationCases5(d, g.id));
+  route('get', '/sec5/automod/false-positives', ({ d, g }) => sec5.listFalsePositives5(d, g.id));
+  route('post', '/sec5/automod/logs/:lid/review', ({ d, g, m }, req) => sec5.reviewLogItem5(d, g.id, m.id, String(req.params.lid), req.body?.decision, req.body?.note));
+  route('get', '/sec5/automod/appeals', ({ d, g }) => sec5.listAppeals5(d, g.id));
+  route('post', '/sec5/automod/appeals/:num/decide', ({ d, g, m }, req) => sec5.decideAppeal5(d, g.id, m.id, Number(req.params.num), req.body?.decision, req.body?.note));
+  route('get', '/sec5/automod/analytics', ({ d, g }) => sec5.computeAutoMod5Analytics(d.store, g.id));
+  route('get', '/sec5/automod/logs', ({ d, g }) => ({ items: sec5.getAutoMod5Logs(d.store, g.id) }));
+
+  route('get', '/sec5/antinuke', ({ d, g }) => sec5.getAntiNuke5State(d, g.id));
+  route('put', '/sec5/antinuke', ({ d, g, m }, req) => needSecRank(d, g, m) ?? sec5.updateAntiNuke5State(d, g.id, m.id, req.body ?? {}));
+  route('post', '/sec5/antinuke/protected', ({ d, g, m }, req) => needSecRank(d, g, m) ?? sec5.updateProtectedAccess5(d, g.id, m.id, req.body ?? {}));
+  route('post', '/sec5/antinuke/emergency', ({ d, g, m }, req) => needSecRank(d, g, m) ?? sec5.handleEmergency5(d, g.id, m.id, req.body ?? {}));
+  route('post', '/sec5/antinuke/incidents/:iid/action', ({ d, g, m }, req) => needSecRank(d, g, m) ?? sec5.handleIncidentAction5(d, g.id, m.id, String(req.params.iid), req.body ?? {}));
+  route('post', '/sec5/antinuke/approvals/:aid', ({ d, g, m }, req) => needSecRank(d, g, m) ?? sec5.handleApprovalDecision5(d, g.id, m.id, String(req.params.aid), req.body ?? {}));
+  route('post', '/sec5/antinuke/simulate', ({ d, g, m }, req) => needSecRank(d, g, m) ?? sec5.simulateAntiNukeDrill5(d, g, m.id, req.body?.category ?? 'channel'));
+
+  // ── NEBULA Progression 2.0 (Leveling, Nebula Coins Economy, Welcome Banners, Seasons) ──
+  const needAdmin = (d: any, g: any, m: any) => (staffTier(d.store, g, m) <= 2 ? null : { ok: false, error: 'Only server administrators can modify this configuration.' });
+  route('get', '/prog2/overview', ({ d, g }) => neb2.prog2Overview(d, g.id));
+  route('get', '/prog2/config', ({ d, g }) => neb2.prog2GetConfig(d, g.id));
+  route('put', '/prog2/config', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2UpdateConfig(d, g.id, m.id, req.body ?? {}));
+  route('get', '/prog2/leaderboards', ({ d, g }, req) => neb2.prog2Leaderboards(d, g.id, req.query));
+  route('get', '/prog2/member/:uid', ({ d, g }, req) => neb2.prog2MemberProfile(d, g.id, String(req.params.uid)));
+  route('post', '/prog2/xp/adjust', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2AdjustXp(d, g.id, m.id, req.body ?? {}));
+  route('post', '/prog2/prestige/:uid', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2PrestigeMember(d, g.id, String(req.params.uid), m.id));
+  route('get', '/prog2/economy', ({ d, g }) => neb2.prog2GetEconomy(d, g.id));
+  route('put', '/prog2/economy', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2UpdateEconomy(d, g.id, req.body ?? {}));
+  route('post', '/prog2/economy/adjust', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2AdjustBalance(d, g.id, m.id, req.body ?? {}));
+  route('post', '/prog2/economy/transfer', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2Transfer(d, g.id, req.body ?? {}));
+  route('get', '/prog2/economy/ledger', ({ d, g }, req) => neb2.prog2GetLedger(d, g.id, req.query));
+  route('get', '/prog2/shop', ({ d, g }) => neb2.prog2GetShop(d, g.id));
+  route('post', '/prog2/shop', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2UpsertShopItem(d, g.id, req.body ?? {}));
+  route('delete', '/prog2/shop/:iid', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2DeleteShopItem(d, g.id, String(req.params.iid)));
+  route('post', '/prog2/shop/refund', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2RefundPurchase(d, g.id, m.id, req.body ?? {}));
+  route('get', '/prog2/engage', ({ d, g }) => neb2.prog2GetEngage(d, g.id));
+  route('put', '/prog2/engage', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2UpdateEngage(d, g.id, req.body ?? {}));
+  route('get', '/prog2/seasons', ({ d, g }) => neb2.prog2GetSeasons(d, g.id));
+  route('post', '/prog2/seasons', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2CreateSeason(d, g.id, req.body ?? {}));
+  route('post', '/prog2/seasons/:sid/:act', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2SeasonAction(d, g.id, String(req.params.sid), m.id, req.params.act === 'end' ? 'end' : 'start'));
+  route('get', '/prog2/welcome', ({ d, g }) => neb2.prog2GetWelcome(d, g.id));
+  route('put', '/prog2/welcome', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2UpdateWelcome(d, g.id, req.body ?? {}));
+  route('post', '/prog2/welcome/preview', ({ d, g }, req) => neb2.prog2PreviewWelcome(d, g.id, req.body ?? {}));
+  route('post', '/prog2/rankcard/preview', ({ d, g }, req) => neb2.prog2PreviewRankCard(d, g.id, req.body ?? {}));
+  route('put', '/prog2/rankcard/:uid', ({ d, g, m }, req) => neb2.prog2SaveMemberRankCard(d, g.id, String(req.params.uid || m.id), req.body ?? {}));
+  route('get', '/prog2/integrity', ({ d, g }) => neb2.prog2Integrity(d, g.id));
+  route('post', '/prog2/migrate', ({ d, g, m }) => needAdmin(d, g, m) ?? neb2.prog2Migrate(d, g.id, m.id));
+  route('get', '/prog2/export', ({ d, g, m }) => needAdmin(d, g, m) ?? neb2.prog2Export(d, g.id));
+  route('post', '/prog2/import', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.prog2Import(d, g.id, m.id, req.body ?? {}));
+
+  // ── NEBULA Moderation 2.0 ──
+  route('get', '/mod2/overview', ({ d, g }) => neb2.mod2Overview(d, g.id));
+  route('get', '/mod2/config', ({ d, g }) => neb2.mod2GetConfig(d, g.id));
+  route('put', '/mod2/config', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.mod2UpdateConfig(d, g.id, m.id, req.body ?? {}));
+  route('put', '/mod2/warnings', ({ d, g, m }, req) => needAdmin(d, g, m) ?? neb2.mod2UpdateWarnConfig(d, g.id, req.body ?? {}));
+  route('get', '/mod2/cases', ({ d, g }, req) => neb2.mod2ListCases(d, g.id, req.query));
+  route('get', '/mod2/cases/:num', ({ d, g }, req) => neb2.mod2GetCase(d, g.id, Number(req.params.num)));
+  route('post', '/mod2/cases/:num/reason', ({ d, g, m }, req) => neb2.mod2EditCaseReason(d, g.id, Number(req.params.num), m.id, req.body ?? {}));
+  route('post', '/mod2/cases/:num/note', ({ d, g, m }, req) => neb2.mod2AddCaseNote(d, g.id, Number(req.params.num), m.id, req.body ?? {}));
+  route('get', '/mod2/member/:uid', ({ d, g }, req) => neb2.mod2MemberHistory(d, g.id, String(req.params.uid)));
+  route('get', '/mod2/staff', ({ d, g }, req) => neb2.mod2StaffStats(d, g.id, req.query));
+  route('get', '/mod2/scheduled', ({ d, g }) => neb2.mod2Scheduled(d, g.id));
+  route('get', '/mod2/audit', ({ d, g }) => neb2.mod2Audit(d, g.id));
 }

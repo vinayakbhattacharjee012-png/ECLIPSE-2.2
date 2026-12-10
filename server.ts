@@ -8,6 +8,8 @@ import { eclipseRuntime } from './bot/src/runtime.ts';
 import { reportError } from './bot/src/core/sentinel.ts';
 import { commandsOverview } from './bot/src/modules/help/index.ts';
 import { registerDashboard } from './dashboard-api.ts';
+import * as sec5 from './bot/src/web/security5.ts';
+import * as neb2 from './bot/src/web/nebula2.ts';
 import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -154,7 +156,21 @@ async function startServer() {
     });
   });
 
-  app.post('/api/auth/claim', (req, res) => {
+  const authHits = new Map<string, number[]>();
+  const authRateLimit = (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const recent = (authHits.get(ip) ?? []).filter((t) => t > now - 60_000);
+    recent.push(now);
+    authHits.set(ip, recent);
+    if (recent.length > 15) {
+      res.status(429).json({ error: 'Too many authentication attempts. Wait a minute before retrying.' });
+      return;
+    }
+    next();
+  };
+
+  app.post('/api/auth/claim', authRateLimit, (req, res) => {
     if (getEnvAdminSecret()) {
       res.status(409).json({
         error: 'ECLIPSE_ADMIN_SECRET is configured in environment secrets. Use it to unlock.',
@@ -184,7 +200,7 @@ async function startServer() {
     res.json({ ok: true, sessionToken });
   });
 
-  app.post('/api/auth/unlock', (req, res) => {
+  app.post('/api/auth/unlock', authRateLimit, (req, res) => {
     const secretKey = typeof req.body?.secretKey === 'string' ? req.body.secretKey.trim() : '';
     if (!secretKey) {
       res.status(400).json({ error: 'Enter your operator secret key.' });
@@ -520,6 +536,392 @@ async function startServer() {
     }
   });
 
+  const nebulaHits = new Map<string, number[]>();
+  const nebulaRateLimit = (req: Request, res: Response, next: NextFunction) => {
+    const ip = req.ip || 'unknown';
+    const now = Date.now();
+    const recent = (nebulaHits.get(ip) ?? []).filter((t) => t > now - 60_000);
+    recent.push(now);
+    nebulaHits.set(ip, recent);
+    if (recent.length > 90) {
+      res.status(429).json({ error: 'Rate limit exceeded for NEBULA operations. Try again shortly.' });
+      return;
+    }
+    next();
+  };
+
+  app.get('/api/nebula/overview', requireAuth, nebulaRateLimit, (_req, res) => {
+    try {
+      res.json(eclipseRuntime.getInfrastructureOverview());
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message || 'Failed to read infrastructure overview.' });
+    }
+  });
+
+  app.get('/api/nebula/explorer/collections', requireAuth, nebulaRateLimit, (_req, res) => {
+    const diag = eclipseRuntime.getStore().getSqliteDiagnostics();
+    res.json({ collections: diag.collections });
+  });
+
+  app.get('/api/nebula/explorer/records', requireAuth, nebulaRateLimit, (req, res) => {
+    const collection = typeof req.query.collection === 'string' ? req.query.collection.trim().slice(0, 64) : '';
+    if (!collection) {
+      res.status(400).json({ error: 'Query parameter "collection" is required.' });
+      return;
+    }
+    const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 120) : '';
+    const page = Number(req.query.page ?? 1);
+    const pageSize = Number(req.query.pageSize ?? 20);
+    const data = eclipseRuntime.getStore().browseCollection(collection, {
+      search,
+      page: Number.isFinite(page) ? page : 1,
+      pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+    });
+    res.json(data);
+  });
+
+  app.get('/api/nebula/backups/overview', requireAuth, nebulaRateLimit, (_req, res) => {
+    try {
+      const mgr = eclipseRuntime.getBackupManager();
+      res.json(mgr.getOverview());
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message || 'Failed to read backup overview.' });
+    }
+  });
+
+  app.get('/api/nebula/backups/settings', requireAuth, nebulaRateLimit, (_req, res) => {
+    try {
+      const mgr = eclipseRuntime.getBackupManager();
+      res.json({
+        settings: mgr.getSettings(),
+        retentionPreview: mgr.previewRetentionCleanup(),
+      });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message || 'Failed to read backup settings.' });
+    }
+  });
+
+  app.put('/api/nebula/backups/settings', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const mgr = eclipseRuntime.getBackupManager();
+      const settings = mgr.updateSettings(req.body ?? {}, 'operator');
+      res.json({
+        ok: true,
+        settings,
+        retentionPreview: mgr.previewRetentionCleanup(),
+        overview: mgr.getOverview(),
+      });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message || 'Failed to update backup settings.' });
+    }
+  });
+
+  app.post('/api/nebula/backups/retention/preview', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const mgr = eclipseRuntime.getBackupManager();
+      res.json({ ok: true, preview: mgr.previewRetentionCleanup(req.body ?? {}) });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message || 'Failed to preview retention cleanup.' });
+    }
+  });
+
+  app.post('/api/nebula/backups/retention/run', requireAuth, nebulaRateLimit, (req, res) => {
+    if (req.body?.confirmed !== true) {
+      res.status(400).json({ error: 'Explicit confirmation ("confirmed": true) is required to run retention cleanup.' });
+      return;
+    }
+    try {
+      const mgr = eclipseRuntime.getBackupManager();
+      const result = mgr.runRetentionCleanup('operator');
+      res.json({ ok: true, result, overview: mgr.getOverview() });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message || 'Retention cleanup failed.' });
+    }
+  });
+
+  app.get('/api/nebula/backups/audit', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const limitRaw = Number(req.query.limit ?? 60);
+      const limit = Number.isFinite(limitRaw) ? Math.min(200, Math.max(1, Math.round(limitRaw))) : 60;
+      const mgr = eclipseRuntime.getBackupManager();
+      res.json({ items: mgr.getAudit(limit) });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message || 'Failed to load backup audit log.' });
+    }
+  });
+
+  app.get('/api/nebula/backups', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const mgr = eclipseRuntime.getBackupManager();
+      const search = typeof req.query.search === 'string' ? req.query.search.slice(0, 120) : '';
+      const type = typeof req.query.type === 'string' ? req.query.type.slice(0, 24) : 'all';
+      const integrity = typeof req.query.integrity === 'string' ? req.query.integrity.slice(0, 24) : 'all';
+      const label = typeof req.query.label === 'string' ? req.query.label.slice(0, 32) : '';
+      const page = Number(req.query.page ?? 1);
+      const pageSize = Number(req.query.pageSize ?? 20);
+      const list = mgr.listBackups({
+        search,
+        type,
+        integrity,
+        label,
+        page: Number.isFinite(page) ? page : 1,
+        pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+      });
+      res.json({ overview: mgr.getOverview(), ...list });
+    } catch (err) {
+      res.status(500).json({ error: (err as Error).message || 'Failed to list SQLite backups.' });
+    }
+  });
+
+  app.post('/api/nebula/backups', requireAuth, nebulaRateLimit, async (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const mgr = eclipseRuntime.getBackupManager();
+      const backup = await mgr.createBackup({
+        type: 'manual',
+        customName: typeof body.customName === 'string' ? body.customName : undefined,
+        note: typeof body.note === 'string' ? body.note : undefined,
+        labels: Array.isArray(body.labels) ? body.labels : undefined,
+        createdBy: 'operator',
+      });
+      res.status(201).json({ ok: true, backup, overview: mgr.getOverview() });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message || 'Backup creation failed.' });
+    }
+  });
+
+  app.get('/api/nebula/backups/:id', requireAuth, nebulaRateLimit, (req, res) => {
+    const id = String(req.params.id || '').trim();
+    const mgr = eclipseRuntime.getBackupManager();
+    const backup = mgr.getBackup(id);
+    if (!backup) {
+      res.status(404).json({ error: 'Backup not found.' });
+      return;
+    }
+    res.json({ backup });
+  });
+
+  app.patch('/api/nebula/backups/:id', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const body = req.body ?? {};
+      const mgr = eclipseRuntime.getBackupManager();
+      const backup = mgr.updateBackup(
+        id,
+        {
+          filename: typeof body.filename === 'string' ? body.filename : undefined,
+          note: typeof body.note === 'string' ? body.note : undefined,
+          labels: Array.isArray(body.labels) ? body.labels : undefined,
+        },
+        'operator',
+      );
+      res.json({ ok: true, backup });
+    } catch (err) {
+      const msg = (err as Error).message || 'Failed to update backup.';
+      res.status(/not found/i.test(msg) ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/nebula/backups/:id/verify', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const mgr = eclipseRuntime.getBackupManager();
+      const backup = mgr.verifyBackup(id, 'operator');
+      res.json({ ok: true, backup });
+    } catch (err) {
+      const msg = (err as Error).message || 'Backup verification failed.';
+      res.status(/not found/i.test(msg) ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/nebula/backups/:id/download', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const mgr = eclipseRuntime.getBackupManager();
+      const info = mgr.getDownloadInfo(id, 'operator');
+      const safeName = info.filename.replace(/["\\\r\n]/g, '_');
+      res.setHeader('Content-Type', 'application/vnd.sqlite3');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+      res.setHeader('Content-Length', String(info.sizeBytes));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store');
+      if (info.sha256) res.setHeader('X-Backup-SHA256', info.sha256);
+      const stream = fs.createReadStream(info.filePath);
+      stream.on('error', () => {
+        if (!res.headersSent) res.status(500).json({ error: 'Unable to stream backup file.' });
+        else res.end();
+      });
+      stream.pipe(res);
+    } catch (err) {
+      const msg = (err as Error).message || 'Backup download failed.';
+      res.status(/not found|missing/i.test(msg) ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.get('/api/nebula/backups/:id/restore-preview', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const mgr = eclipseRuntime.getBackupManager();
+      res.json({ ok: true, preview: mgr.previewRestore(id) });
+    } catch (err) {
+      const msg = (err as Error).message || 'Failed to inspect restore preview.';
+      res.status(/not found|missing/i.test(msg) ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.post('/api/nebula/backups/:id/restore', requireAuth, nebulaRateLimit, async (req, res) => {
+    const body = req.body ?? {};
+    if (body.confirmed !== true) {
+      res.status(400).json({ error: 'Explicit confirmation ("confirmed": true) is required before restoring.' });
+      return;
+    }
+    try {
+      const id = String(req.params.id || '').trim();
+      const mgr = eclipseRuntime.getBackupManager();
+      const result = await mgr.restoreBackup(id, {
+        confirmed: true,
+        confirmText: typeof body.confirmText === 'string' ? body.confirmText : undefined,
+        actor: 'operator',
+      });
+      res.json(result);
+    } catch (err) {
+      const msg = (err as Error).message || 'Database restore failed.';
+      res.status(/not found|missing/i.test(msg) ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  app.delete('/api/nebula/backups/:id', requireAuth, nebulaRateLimit, (req, res) => {
+    try {
+      const id = String(req.params.id || '').trim();
+      const mgr = eclipseRuntime.getBackupManager();
+      const result = mgr.deleteBackup(id, 'operator');
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      const msg = (err as Error).message || 'Failed to delete backup.';
+      res.status(/not found/i.test(msg) ? 404 : 400).json({ error: msg });
+    }
+  });
+
+  // ── Operator Console Security 5.0 API (Bearer-authenticated + rate-limited) ──
+  const sec5Route = (
+    method: 'get' | 'post' | 'put' | 'delete',
+    subpath: string,
+    fn: (d: sec5.Sec5Deps, gid: string, req: Request) => Promise<any> | any,
+  ) => {
+    (app as any)[method](`/api/nebula/security5/:gid${subpath}`, requireAuth, nebulaRateLimit, async (req: Request, res: Response) => {
+      const gid = String(req.params.gid ?? '').trim();
+      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(gid)) {
+        res.status(400).json({ error: 'Invalid workspace/guild ID.' });
+        return;
+      }
+      try {
+        const result = await fn({ store: eclipseRuntime.getStore(), client: eclipseRuntime.getClient() }, gid, req);
+        if (result && result.ok === false) {
+          res.status(400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({ error: (err as Error).message || 'Security 5.0 operation failed.' });
+      }
+    });
+  };
+
+  sec5Route('get', '/overview', (d, gid) => sec5.security5Overview(d, gid));
+  sec5Route('get', '/automod', (d, gid) => sec5.getAutoMod5State(d, gid));
+  sec5Route('put', '/automod', (d, gid, req) => sec5.updateAutoMod5State(d, gid, 'operator', req.body ?? {}));
+  sec5Route('post', '/automod/rules', (d, gid, req) => sec5.upsertCustomRule5(d, gid, 'operator', req.body ?? {}));
+  sec5Route('put', '/automod/rules/:rid', (d, gid, req) => sec5.upsertCustomRule5(d, gid, 'operator', req.body ?? {}, String(req.params.rid)));
+  sec5Route('post', '/automod/rules/:rid/duplicate', (d, gid, req) => sec5.duplicateCustomRule5(d, gid, 'operator', String(req.params.rid)));
+  sec5Route('delete', '/automod/rules/:rid', (d, gid, req) => sec5.deleteCustomRule5(d, gid, 'operator', String(req.params.rid)));
+  sec5Route('post', '/automod/rules/test', (d, gid, req) => sec5.testRules5(d, gid, req.body ?? {}));
+  sec5Route('post', '/automod/ai/analyze', (d, gid, req) => sec5.runAiAnalyze5(d, gid, String(req.body?.content ?? '')));
+  sec5Route('get', '/automod/cases', (d, gid) => sec5.listModerationCases5(d, gid));
+  sec5Route('get', '/automod/false-positives', (d, gid) => sec5.listFalsePositives5(d, gid));
+  sec5Route('post', '/automod/logs/:lid/review', (d, gid, req) => sec5.reviewLogItem5(d, gid, 'operator', String(req.params.lid), req.body?.decision, req.body?.note));
+  sec5Route('get', '/automod/appeals', (d, gid) => sec5.listAppeals5(d, gid));
+  sec5Route('post', '/automod/appeals/:num/decide', (d, gid, req) => sec5.decideAppeal5(d, gid, 'operator', Number(req.params.num), req.body?.decision, req.body?.note));
+  sec5Route('get', '/automod/analytics', (d, gid) => sec5.computeAutoMod5Analytics(d.store, gid));
+  sec5Route('get', '/automod/logs', (d, gid) => ({ items: sec5.getAutoMod5Logs(d.store, gid) }));
+
+  sec5Route('get', '/antinuke', (d, gid) => sec5.getAntiNuke5State(d, gid));
+  sec5Route('put', '/antinuke', (d, gid, req) => sec5.updateAntiNuke5State(d, gid, 'operator', req.body ?? {}));
+  sec5Route('post', '/antinuke/protected', (d, gid, req) => sec5.updateProtectedAccess5(d, gid, 'operator', req.body ?? {}));
+  sec5Route('post', '/antinuke/emergency', (d, gid, req) => sec5.handleEmergency5(d, gid, 'operator', req.body ?? {}));
+  sec5Route('post', '/antinuke/incidents/:iid/action', (d, gid, req) => sec5.handleIncidentAction5(d, gid, 'operator', String(req.params.iid), req.body ?? {}));
+  sec5Route('post', '/antinuke/approvals/:aid', (d, gid, req) => sec5.handleApprovalDecision5(d, gid, 'operator', String(req.params.aid), req.body ?? {}));
+  sec5Route('post', '/antinuke/simulate', (d, gid, req) => sec5.simulateAntiNukeDrill5(d, gid, 'operator', req.body?.category ?? 'channel'));
+
+  // ── Operator Console Progression 2.0 & Moderation 2.0 APIs (Bearer-auth + rate-limited) ──
+  const neb2Route = (
+    namespace: 'prog2' | 'mod2',
+    method: 'get' | 'post' | 'put' | 'delete',
+    subpath: string,
+    fn: (d: neb2.Nebula2Deps, gid: string, req: Request) => Promise<any> | any,
+  ) => {
+    (app as any)[method](`/api/nebula/${namespace}/:gid${subpath}`, requireAuth, nebulaRateLimit, async (req: Request, res: Response) => {
+      const gid = String(req.params.gid ?? '').trim();
+      if (!/^[a-zA-Z0-9_-]{1,32}$/.test(gid)) {
+        res.status(400).json({ error: 'Invalid workspace/guild ID.' });
+        return;
+      }
+      try {
+        const result = await fn({ store: eclipseRuntime.getStore(), client: eclipseRuntime.getClient() }, gid, req);
+        if (result && (result.ok === false || (result.error && result.status))) {
+          res.status(Number(result.status) || 400).json({ error: result.error });
+          return;
+        }
+        res.json(result);
+      } catch (err) {
+        res.status(400).json({ error: (err as Error).message || 'Operation failed.' });
+      }
+    });
+  };
+
+  neb2Route('prog2', 'get', '/overview', (d, gid) => neb2.prog2Overview(d, gid));
+  neb2Route('prog2', 'get', '/config', (d, gid) => neb2.prog2GetConfig(d, gid));
+  neb2Route('prog2', 'put', '/config', (d, gid, req) => neb2.prog2UpdateConfig(d, gid, 'operator', req.body ?? {}));
+  neb2Route('prog2', 'get', '/leaderboards', (d, gid, req) => neb2.prog2Leaderboards(d, gid, req.query));
+  neb2Route('prog2', 'get', '/member/:uid', (d, gid, req) => neb2.prog2MemberProfile(d, gid, String(req.params.uid)));
+  neb2Route('prog2', 'post', '/xp/adjust', (d, gid, req) => neb2.prog2AdjustXp(d, gid, 'operator', req.body ?? {}));
+  neb2Route('prog2', 'post', '/prestige/:uid', (d, gid, req) => neb2.prog2PrestigeMember(d, gid, String(req.params.uid), 'operator'));
+  neb2Route('prog2', 'get', '/economy', (d, gid) => neb2.prog2GetEconomy(d, gid));
+  neb2Route('prog2', 'put', '/economy', (d, gid, req) => neb2.prog2UpdateEconomy(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'post', '/economy/adjust', (d, gid, req) => neb2.prog2AdjustBalance(d, gid, 'operator', req.body ?? {}));
+  neb2Route('prog2', 'post', '/economy/transfer', (d, gid, req) => neb2.prog2Transfer(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'get', '/economy/ledger', (d, gid, req) => neb2.prog2GetLedger(d, gid, req.query));
+  neb2Route('prog2', 'get', '/shop', (d, gid) => neb2.prog2GetShop(d, gid));
+  neb2Route('prog2', 'post', '/shop', (d, gid, req) => neb2.prog2UpsertShopItem(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'delete', '/shop/:iid', (d, gid, req) => neb2.prog2DeleteShopItem(d, gid, String(req.params.iid)));
+  neb2Route('prog2', 'post', '/shop/refund', (d, gid, req) => neb2.prog2RefundPurchase(d, gid, 'operator', req.body ?? {}));
+  neb2Route('prog2', 'get', '/engage', (d, gid) => neb2.prog2GetEngage(d, gid));
+  neb2Route('prog2', 'put', '/engage', (d, gid, req) => neb2.prog2UpdateEngage(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'get', '/seasons', (d, gid) => neb2.prog2GetSeasons(d, gid));
+  neb2Route('prog2', 'post', '/seasons', (d, gid, req) => neb2.prog2CreateSeason(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'post', '/seasons/:sid/:act', (d, gid, req) => neb2.prog2SeasonAction(d, gid, String(req.params.sid), 'operator', req.params.act === 'end' ? 'end' : 'start'));
+  neb2Route('prog2', 'get', '/welcome', (d, gid) => neb2.prog2GetWelcome(d, gid));
+  neb2Route('prog2', 'put', '/welcome', (d, gid, req) => neb2.prog2UpdateWelcome(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'post', '/welcome/preview', (d, gid, req) => neb2.prog2PreviewWelcome(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'post', '/rankcard/preview', (d, gid, req) => neb2.prog2PreviewRankCard(d, gid, req.body ?? {}));
+  neb2Route('prog2', 'put', '/rankcard/:uid', (d, gid, req) => neb2.prog2SaveMemberRankCard(d, gid, String(req.params.uid), req.body ?? {}));
+  neb2Route('prog2', 'get', '/integrity', (d, gid) => neb2.prog2Integrity(d, gid));
+  neb2Route('prog2', 'post', '/migrate', (d, gid) => neb2.prog2Migrate(d, gid, 'operator'));
+  neb2Route('prog2', 'get', '/export', (d, gid) => neb2.prog2Export(d, gid));
+  neb2Route('prog2', 'post', '/import', (d, gid, req) => neb2.prog2Import(d, gid, 'operator', req.body ?? {}));
+
+  neb2Route('mod2', 'get', '/overview', (d, gid) => neb2.mod2Overview(d, gid));
+  neb2Route('mod2', 'get', '/config', (d, gid) => neb2.mod2GetConfig(d, gid));
+  neb2Route('mod2', 'put', '/config', (d, gid, req) => neb2.mod2UpdateConfig(d, gid, 'operator', req.body ?? {}));
+  neb2Route('mod2', 'put', '/warnings', (d, gid, req) => neb2.mod2UpdateWarnConfig(d, gid, req.body ?? {}));
+  neb2Route('mod2', 'get', '/cases', (d, gid, req) => neb2.mod2ListCases(d, gid, req.query));
+  neb2Route('mod2', 'get', '/cases/:num', (d, gid, req) => neb2.mod2GetCase(d, gid, Number(req.params.num)));
+  neb2Route('mod2', 'post', '/cases/:num/reason', (d, gid, req) => neb2.mod2EditCaseReason(d, gid, Number(req.params.num), 'operator', req.body ?? {}));
+  neb2Route('mod2', 'post', '/cases/:num/note', (d, gid, req) => neb2.mod2AddCaseNote(d, gid, Number(req.params.num), 'operator', req.body ?? {}));
+  neb2Route('mod2', 'get', '/member/:uid', (d, gid, req) => neb2.mod2MemberHistory(d, gid, String(req.params.uid)));
+  neb2Route('mod2', 'get', '/staff', (d, gid, req) => neb2.mod2StaffStats(d, gid, req.query));
+  neb2Route('mod2', 'get', '/scheduled', (d, gid) => neb2.mod2Scheduled(d, gid));
+  neb2Route('mod2', 'get', '/audit', (d, gid) => neb2.mod2Audit(d, gid));
+
   app.all('/api/*', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
@@ -546,6 +948,7 @@ async function startServer() {
 
   initDb();
   await eclipseRuntime.getStore().load(); // pull saved data (Supabase, or the local file) before serving requests
+  eclipseRuntime.getBackupManager();
 
   let keepAliveTimer: NodeJS.Timeout | null = null;
   let initialPingTimer: NodeJS.Timeout | null = null;

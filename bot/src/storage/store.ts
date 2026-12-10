@@ -25,39 +25,220 @@ export class Store {
   private removed = new Set<string>();
   private full = false; // upload the whole local copy once (first sync from an empty or older remote)
 
+  private writeLocked = false;
+  private lockQueue: Promise<void> = Promise.resolve();
+
   constructor(file: string | null) {
     this.dbFile = file ? file.replace(/\.json$/, '.db') : null;
     if (this.dbFile) {
-      mkdirSync(dirname(this.dbFile), { recursive: true });
-      if (existsSync(this.dbFile)) {
-        this.initialMtime = statSync(this.dbFile).mtimeMs;
-      }
-      this.db = new DatabaseSync(this.dbFile);
-      if (this.initialMtime) {
-        try {
-          utimesSync(this.dbFile, new Date(this.initialMtime), new Date(this.initialMtime));
-        } catch {}
-      }
-      this.db.exec(`
-        CREATE TABLE IF NOT EXISTS eclipse_store_kv (
-          collection TEXT NOT NULL,
-          key TEXT NOT NULL,
-          value TEXT NOT NULL,
-          PRIMARY KEY (collection, key)
-        );
-      `);
-      const stmt = this.db.prepare('SELECT collection, key, value FROM eclipse_store_kv');
-      const rows = stmt.all() as { collection: string; key: string; value: string }[];
-      for (const row of rows) {
-        let m = this.d.get(row.collection);
-        if (!m) { m = new Map(); this.d.set(row.collection, m); }
-        try {
-          m.set(row.key, JSON.parse(row.value));
-        } catch {
-          m.set(row.key, row.value);
-        }
+      this.openDbHandle(true);
+    }
+  }
+
+  private openDbHandle(preserveInitialMtime: boolean) {
+    if (!this.dbFile) return;
+    mkdirSync(dirname(this.dbFile), { recursive: true });
+    if (preserveInitialMtime && existsSync(this.dbFile)) {
+      this.initialMtime = statSync(this.dbFile).mtimeMs;
+    }
+    this.db = new DatabaseSync(this.dbFile);
+    if (preserveInitialMtime && this.initialMtime) {
+      try {
+        utimesSync(this.dbFile, new Date(this.initialMtime), new Date(this.initialMtime));
+      } catch {}
+    }
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS eclipse_store_kv (
+        collection TEXT NOT NULL,
+        key TEXT NOT NULL,
+        value TEXT NOT NULL,
+        PRIMARY KEY (collection, key)
+      );
+    `);
+    this.d.clear();
+    const stmt = this.db.prepare('SELECT collection, key, value FROM eclipse_store_kv');
+    const rows = stmt.all() as { collection: string; key: string; value: string }[];
+    for (const row of rows) {
+      let m = this.d.get(row.collection);
+      if (!m) { m = new Map(); this.d.set(row.collection, m); }
+      try {
+        m.set(row.key, JSON.parse(row.value));
+      } catch {
+        m.set(row.key, row.value);
       }
     }
+  }
+
+  getDbFile(): string | null { return this.dbFile; }
+  getDb(): DatabaseSync | null { return this.db; }
+  isWriteLocked(): boolean { return this.writeLocked; }
+
+  /** Serialize critical maintenance (e.g. restore) and pause background flushes during execution. */
+  async withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+    let release!: () => void;
+    const prev = this.lockQueue;
+    this.lockQueue = new Promise<void>((resolve) => { release = resolve; });
+    await prev;
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
+    this.writeLocked = true;
+    try {
+      return await fn();
+    } finally {
+      this.writeLocked = false;
+      release();
+    }
+  }
+
+  /** Synchronously flush in-memory collections to SQLite disk without touching Supabase. */
+  flushLocalSync() {
+    if (!this.dbFile || !this.db) return;
+    this.writeLocal();
+  }
+
+  /** Close the active SQLite file handle cleanly (used during atomic restore). */
+  closeDb() {
+    if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
+    if (this.db) {
+      try { this.db.close(); } catch {}
+      this.db = null;
+    }
+  }
+
+  /** Reopen the SQLite database file and reload all collections into memory. */
+  reopenDb() {
+    if (!this.dbFile) return;
+    this.closeDb();
+    this.openDbHandle(false);
+    this.touched.clear();
+    this.removed.clear();
+    if (existsSync(this.dbFile)) {
+      this.initialMtime = statSync(this.dbFile).mtimeMs;
+    }
+  }
+
+  /** Inspect real SQLite metadata, tables, schema, and collection counts without exposing host paths. */
+  getSqliteDiagnostics() {
+    const collections = [...this.d.entries()].map(([name, m]) => ({
+      name,
+      count: m.size,
+    })).sort((a, b) => b.count - a.count);
+
+    if (!this.dbFile || !this.db) {
+      return {
+        engine: this.dbFile ? 'sqlite-closed' : 'memory',
+        available: false,
+        fileSizeBytes: 0,
+        walSizeBytes: 0,
+        journalMode: null as string | null,
+        pageSize: 0,
+        pageCount: 0,
+        sqliteVersion: null as string | null,
+        tables: [] as { name: string; rowCount: number; columns: { name: string; type: string; pk: boolean; notnull: boolean }[] }[],
+        collections,
+        totalRecords: collections.reduce((n, c) => n + c.count, 0),
+        approxMemoryBytes: this.approxBytes(),
+      };
+    }
+
+    const fileSizeBytes = existsSync(this.dbFile) ? statSync(this.dbFile).size : 0;
+    const walFile = `${this.dbFile}-wal`;
+    const walSizeBytes = existsSync(walFile) ? statSync(walFile).size : 0;
+    let journalMode: string | null = null;
+    let pageSize = 0;
+    let pageCount = 0;
+    let sqliteVersion: string | null = null;
+    const tables: { name: string; rowCount: number; columns: { name: string; type: string; pk: boolean; notnull: boolean }[] }[] = [];
+
+    try {
+      const jm = this.db.prepare('PRAGMA journal_mode').get() as Record<string, unknown> | undefined;
+      journalMode = jm ? String(Object.values(jm)[0] ?? '') : null;
+      const ps = this.db.prepare('PRAGMA page_size').get() as Record<string, unknown> | undefined;
+      pageSize = ps ? Number(Object.values(ps)[0] ?? 0) : 0;
+      const pc = this.db.prepare('PRAGMA page_count').get() as Record<string, unknown> | undefined;
+      pageCount = pc ? Number(Object.values(pc)[0] ?? 0) : 0;
+      const sv = this.db.prepare('SELECT sqlite_version() AS v').get() as { v?: string } | undefined;
+      sqliteVersion = sv?.v ?? null;
+
+      const rawTables = this.db.prepare(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+      ).all() as { name: string }[];
+
+      for (const t of rawTables) {
+        if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(t.name)) continue;
+        const cnt = this.db.prepare(`SELECT COUNT(*) AS c FROM "${t.name}"`).get() as { c?: number } | undefined;
+        const cols = this.db.prepare(`PRAGMA table_info("${t.name}")`).all() as { name: string; type: string; notnull: number; pk: number }[];
+        tables.push({
+          name: t.name,
+          rowCount: Number(cnt?.c ?? 0),
+          columns: cols.map((col) => ({
+            name: col.name,
+            type: col.type || 'TEXT',
+            pk: Boolean(col.pk),
+            notnull: Boolean(col.notnull),
+          })),
+        });
+      }
+    } catch {
+      // Keep partial metadata if pragma query fails
+    }
+
+    return {
+      engine: 'sqlite',
+      available: true,
+      fileSizeBytes,
+      walSizeBytes,
+      journalMode,
+      pageSize,
+      pageCount,
+      sqliteVersion,
+      tables,
+      collections,
+      totalRecords: collections.reduce((n, c) => n + c.count, 0),
+      approxMemoryBytes: this.approxBytes(),
+    };
+  }
+
+  /** Safe paginated inspection of records inside a collection (redacts sensitive auth/session fields). */
+  browseCollection(collection: string, opts: { search?: string; page?: number; pageSize?: number } = {}) {
+    const REDACTED_COLLECTIONS = new Set(['auth', 'dashSession']);
+    const page = Math.max(1, Math.floor(opts.page ?? 1));
+    const pageSize = Math.min(50, Math.max(1, Math.floor(opts.pageSize ?? 20)));
+    const q = (opts.search ?? '').trim().toLowerCase();
+
+    if (REDACTED_COLLECTIONS.has(collection)) {
+      return {
+        collection,
+        redacted: true,
+        total: this.col(collection).size,
+        page,
+        pageSize,
+        items: [] as { key: string; preview: string; sizeBytes: number }[],
+      };
+    }
+
+    const entries = [...this.col(collection).entries()];
+    const filtered = q
+      ? entries.filter(([k, v]) => {
+          if (k.toLowerCase().includes(q)) return true;
+          try { return JSON.stringify(v).toLowerCase().includes(q); } catch { return false; }
+        })
+      : entries;
+
+    const total = filtered.length;
+    const start = (page - 1) * pageSize;
+    const slice = filtered.slice(start, start + pageSize);
+    const items = slice.map(([key, val]) => {
+      let serialized = '';
+      try { serialized = JSON.stringify(val); } catch { serialized = String(val); }
+      const scrubbed = serialized.replace(/"(token|secret|password|hash|salt|apiKey|api_key|csrf)"\s*:\s*"[^"]*"/gi, '"$1":"[REDACTED]"');
+      return {
+        key,
+        preview: scrubbed.length > 260 ? `${scrubbed.slice(0, 260)}…` : scrubbed,
+        sizeBytes: Buffer.byteLength(serialized, 'utf8'),
+      };
+    });
+
+    return { collection, redacted: false, total, page, pageSize, items };
   }
 
   protected async connect(url: string, key: string): Promise<any> {
@@ -122,7 +303,7 @@ export class Store {
     this.col(c).delete(k);
     this.touched.delete(`${c}\0${k}`); this.removed.add(`${c}\0${k}`);
     this.dirty();
-    if (this.db) {
+    if (this.db && !this.writeLocked) {
       const stmt = this.db.prepare('DELETE FROM eclipse_store_kv WHERE collection = ? AND key = ?');
       stmt.run(c, k);
     }
@@ -134,7 +315,7 @@ export class Store {
   approxBytes(): number { return Buffer.byteLength(JSON.stringify(this.snapshot())); }
   get backend(): 'supabase' | 'sqlite' | 'memory' { return !this.dbFile ? 'memory' : this.remote ? 'supabase' : 'sqlite'; }
   private dirty() {
-    if (!this.dbFile || this.timer) return;
+    if (!this.dbFile || this.timer || this.writeLocked) return;
     this.timer = setTimeout(() => this.flush(), DEBOUNCE_MS); this.timer.unref();
   }
   private snapshot(): Snapshot {
@@ -163,7 +344,7 @@ export class Store {
 
   flush() {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
-    if (!this.dbFile) return;
+    if (!this.dbFile || this.writeLocked) return;
     if (this.remote) void this.flushAsync(); else { this.writeLocal(); this.touched.clear(); this.removed.clear(); }
   }
 

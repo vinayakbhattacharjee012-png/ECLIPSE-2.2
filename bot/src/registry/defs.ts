@@ -22,6 +22,7 @@ d('moderation', 'mod', 'softban', 'Ban+unban to purge recent messages', { g: 2, 
 d('moderation', 'mod', 'kick', 'Kick a member', { g: 2, p: 'KickMembers', risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
 d('moderation', 'mod', 'timeout', 'Timeout a member', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,minutes:i,reason:s', ax: axis({ minutes: MIN, reason: REASONS }) });
 d('moderation', 'mod', 'unmute', 'Remove a timeout', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s', ax: axis({ reason: REASONS }) });
+d('moderation', 'mod', 'untimeout', 'Remove a member timeout', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s' });
 d('moderation', 'mod', 'warn', 'Warn a member (logged as a case)', { g: 3, p: 'ModerateMembers', risk: true, o: 'user:u!,reason:s,severity:i', ax: axis({ reason: REASONS, severity: SEVERITY }), ctx: { type: 'user', label: 'Eclipse Warn' } });
 d('moderation', 'mod', 'cases', 'List cases for a user', { g: 3, p: 'ModerateMembers', o: 'user:u!' });
 d('automation', 'automation', 'list', 'List Automation Studio workflows and their health', { p: 'ManageGuild', e: true });
@@ -35,6 +36,9 @@ d('modcenter', 'modcenter', 'deny', 'Deny a queued request', { g: 2, p: 'Moderat
 d('modcenter', 'modcenter', 'cancel', 'Cancel your own queued request', { g: 3, p: 'ModerateMembers', o: 'id:i!' });
 d('modcenter', 'modcenter', 'config', 'Require approval for sensitive actions', { g: 1, p: 'Administrator', risk: true, o: 'enabled:b,actions:s', ax: axis({ enabled: [true, false] }) });
 d('modcenter', 'modcenter', 'member', 'Risk profile built from recorded facts', { g: 3, p: 'ModerateMembers', e: true, o: 'user:u!' });
+d('modcenter', 'modcenter', 'stats', 'Moderation activity analytics for the last 30 days', { g: 3, p: 'ModerateMembers', e: true });
+d('modcenter', 'modcenter', 'settings', 'View Moderation 2.0 command policies and limits', { g: 2, p: 'ManageGuild', e: true });
+d('modcenter', 'modcenter', 'logs', 'Recent moderation cases and audit trail', { g: 3, p: 'ModerateMembers', e: true, o: 'moderator:u' });
 d('casework', 'casework', 'view', 'Open a case with status, assignee, notes and evidence', { g: 3, p: 'ModerateMembers', e: true, o: 'id:i!' });
 d('casework', 'casework', 'status', 'Set a case to open, review, escalated or resolved', { g: 3, p: 'ModerateMembers', o: 'id:i!,status:s!', ax: axis({ status: ['open', 'review', 'escalated', 'resolved'] }) });
 d('casework', 'casework', 'assign', 'Assign a case to a moderator (or unassign it)', { g: 3, p: 'ModerateMembers', o: 'id:i!,staff:u,unassign:b' });
@@ -188,6 +192,12 @@ d('economy', 'economy', 'flip', 'Coin-flip bet', { cd: 3000, o: 'amount:i!,call:
 d('economy', 'economy', 'slots', 'Slot machine', { cd: 3000, o: 'amount:i!,mode:s', ax: axis({ amount: BET, mode: ['safe', 'normal', 'high'] }) });
 d('economy', 'economy', 'trade', 'Offer a coin-for-item trade', { cd: 5000, risk: true, o: 'user:u!,item:s!,price:i!', ax: axis({ price: BET }) });
 d('economy', 'economy', 'top', 'Richest members');
+d('economy', 'economy', 'weekly', 'Claim weekly Nebula Coins reward', { cd: 5000 });
+d('economy', 'economy', 'monthly', 'Claim monthly Nebula Coins reward', { cd: 5000 });
+d('economy', 'economy', 'transfer', 'Transfer Nebula Coins to another member', { cd: 3000, risk: true, o: 'user:u!,amount:i!,note:s' });
+d('economy', 'economy', 'wallet', 'View Nebula Coins wallet and level summary', { o: 'user:u' });
+d('economy', 'economy', 'transactions', 'View recent Nebula Coins transaction ledger', { o: 'user:u' });
+d('economy', 'economy', 'adjust', 'Admin grant or deduct Nebula Coins with audit reason', { p: 'ManageGuild', risk: true, o: 'user:u!,amount:i!,reason:s!' });
 d('economy', 'shop', 'list', 'Browse the server shop');
 d('economy', 'shop', 'add', 'Add a shop item', { p: 'ManageGuild', o: 'name:s!,price:i!,kind:s,role:r', ax: axis({ kind: ['cosmetic', 'consumable', 'equip', 'role'] }) });
 d('economy', 'shop', 'remove', 'Remove a shop item', { p: 'ManageGuild', o: 'name:s!' });
@@ -195,14 +205,22 @@ d('economy', 'shop', 'buy', 'Buy an item', { o: 'name:s!,qty:i', ax: axis({ qty:
 d('economy', 'shop', 'inventory', 'Your inventory', { o: 'user:u' });
 d('economy', 'shop', 'use', 'Use a consumable', { o: 'name:s!' });
 d('economy', 'shop', 'equip', 'Equip an item to your profile', { o: 'name:s!' });
+d('economy', 'shop', 'refund', 'Refund a recorded shop purchase by ID', { p: 'ManageGuild', risk: true, o: 'purchase_id:s!,reason:s' });
 d('economy', 'level', 'rank', 'XP rank card', { o: 'user:u' });
 d('economy', 'level', 'top', 'XP leaderboard: all time, this week or this month, text or voice', { o: 'period:s,source:s', ax: axis({ period: ['all', 'week', 'month'], source: ['all', 'text', 'voice'] }) });
 d('economy', 'level', 'config', 'Level-up settings: XP range, cooldown, voice XP, announcement channel and message', { p: 'ManageGuild', o: 'min:i,max:i,cooldown:i,voice:i,channel:c,message:s,announce:b', ax: axis({ min: range(1, 100), max: range(1, 200), cooldown: [0, 10, 30, 60, 120, 300], voice: [0, 1, 2, 5, 10, 20], announce: [true, false] }) });
 d('economy', 'level', 'rewards', 'List the level reward roles', { e: true });
 d('economy', 'level', 'rewardadd', 'Role reward at a level', { p: 'ManageRoles', risk: true, o: 'level:i!,role:r!', ax: axis({ level: range(1, 100) }) });
 d('economy', 'level', 'rewardremove', 'Remove a level reward', { p: 'ManageRoles', o: 'level:i!' });
+d('economy', 'level', 'prestige', 'Ascend to the next Prestige tier when eligible', { cd: 5000 });
+d('economy', 'level', 'compare', 'Compare your level and XP with another member', { o: 'user:u!' });
+d('economy', 'level', 'activity', 'View daily/weekly XP progress and caps', { o: 'user:u' });
+d('economy', 'level', 'seasons', 'View the active XP season and top standings');
+d('economy', 'level', 'xp', 'Admin adjust member XP with audit reason', { p: 'ManageGuild', risk: true, o: 'user:u!,amount:i!,reason:s' });
 d('economy', 'profile', 'view', 'Profile card', { o: 'user:u' });
 d('economy', 'profile', 'set', 'Set bio/color', { o: 'bio:s,color:s' });
+d('economy', 'profile', 'privacy', 'Control leaderboard and balance visibility', { o: 'hide_leaderboard:b,hide_balance:b' });
+d('economy', 'profile', 'customize', 'Customize your Rank Card theme, progress bar and frame', { o: 'theme:s,progress_style:s,frame:s,accent:s' });
 d('economy', 'embed', 'save', 'Save an embed template', { p: 'ManageMessages', o: 'name:s!,title:s!,description:s!,color:s' });
 d('economy', 'embed', 'send', 'Send a saved embed template', { p: 'ManageMessages', o: 'name:s!,channel:c' });
 

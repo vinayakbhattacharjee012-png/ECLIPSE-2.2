@@ -16,6 +16,7 @@ import { GUARDS, PROFILES, applyProfile, cfgOf, freshSec, type ProfileId, isWhit
 import { lockdown, recover } from './lockdown.ts';
 import { raidCfg, saveRaid, scoreJoin, surge, type RaidAction } from './raid.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
+import { mapGuardToCategory, processAdminEvent5 } from '../security5/antinuke5.ts';
 
 export { slide };
 const PUNISH: Punish[] = ['ban', 'kick', 'strip', 'quarantine'], RAID_ACTIONS: RaidAction[] = ['flag', 'quarantine', 'kick'];
@@ -81,10 +82,43 @@ export const roleClone = (r: any) => ({ name: r.name, color: r.color, hoist: r.h
 
 export async function watch(d: Deps, g: Guild, key: string, x: Extra = {}) {
   const c = cfgOf(d.store, g.id); if (!c.on || !g.members.me?.permissions.has(P.ViewAuditLog)) return;
-  const e = (await g.fetchAuditLogs({ type: GUARDS[key].audit as any, limit: 1 }).catch(() => null))?.entries.first();
-  if (!e?.executorId || Date.now() - e.createdTimestamp > 5000 || e.executorId === d.client.user!.id) return;
+  let e = (await g.fetchAuditLogs({ type: GUARDS[key].audit as any, limit: 1 }).catch(() => null))?.entries.first();
+  if (!e || Date.now() - e.createdTimestamp > 5000) {
+    // Brief retry to handle Discord audit-log propagation delay without blocking the event loop
+    await new Promise((r) => setTimeout(r, 450));
+    e = (await g.fetchAuditLogs({ type: GUARDS[key].audit as any, limit: 1 }).catch(() => null))?.entries.first();
+  }
+  if (!e || Date.now() - e.createdTimestamp > 8000) {
+    // Record honest unattributed administrative activity (never fabricates an actor)
+    processAdminEvent5(d.store, {
+      guildId: g.id,
+      category: mapGuardToCategory(key),
+      eventType: key,
+      actorId: null,
+      attribution: 'unavailable',
+      detail: `${GUARDS[key]?.label ?? key} observed without matching recent audit-log entry.`,
+    });
+    return;
+  }
+  if (e.executorId === d.client.user!.id) return;
   if (x.once) { const sk = `${g.id}:${key}`; if (seen.get(sk) === e.id) return; seen.set(sk, e.id); }
-  const m = await g.members.fetch(e.executorId).catch(() => null); if (!m) return;
+  const m = e.executorId ? await g.members.fetch(e.executorId).catch(() => null) : null;
+  processAdminEvent5(d.store, {
+    guildId: g.id,
+    category: mapGuardToCategory(key),
+    eventType: key,
+    actorId: e.executorId ?? null,
+    actorName: m?.user.username ?? e.executor?.username ?? null,
+    actorRoleIds: m ? [...m.roles.cache.keys()] : [],
+    isGuildOwner: Boolean(e.executorId && e.executorId === g.ownerId),
+    isBotActor: Boolean(m?.user.bot || e.executor?.bot),
+    targetId: (e.target as any)?.id ?? null,
+    targetName: (e.target as any)?.name ?? (e.target as any)?.username ?? null,
+    auditLogId: e.id,
+    attribution: e.executorId ? 'verified' : 'uncertain',
+    detail: `${GUARDS[key]?.label ?? key}${e.reason ? `: ${e.reason}` : ''}`,
+  });
+  if (!m) return;
   await strike(d, g, m, key, x);
 }
 
@@ -231,6 +265,16 @@ export const hook: Module['hook'] = (d) => {
     if (gained) void watch(d, n.guild, 'dangerousPerm', { rollback: () => n.setPermissions(o.permissions, 'anti-nuke rollback') }); else if (o.permissions.bitfield !== n.permissions.bitfield || o.name !== n.name) void watch(d, n.guild, 'roleUpdate');
   });
   c.on('webhooksUpdate', (ch) => 'guild' in ch && void watch(d, ch.guild, 'webhook', { channel: ch }));
+  c.on('guildIntegrationsUpdate', (g) => {
+    processAdminEvent5(d.store, {
+      guildId: g.id,
+      category: 'integration',
+      eventType: 'integrationUpdate',
+      actorId: null,
+      attribution: 'uncertain',
+      detail: 'Server integrations updated (Discord guildIntegrationsUpdate gateway event).',
+    });
+  });
   c.on('guildBanAdd', (b) => void watch(d, b.guild, 'ban', { undo: () => b.guild.members.unban(b.user.id, 'anti-nuke recovery') }));
   c.on('guildBanRemove', (b) => void watch(d, b.guild, 'unban'));
   c.on('guildUpdate', (o, n) => { if (o.vanityURLCode !== n.vanityURLCode) void watch(d, n, 'vanity'); if (o.name !== n.name || o.icon !== n.icon || o.banner !== n.banner) void watch(d, n, 'guildEdit'); });

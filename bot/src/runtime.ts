@@ -8,7 +8,9 @@ import {
   setRuntimeEnv,
   type BotRuntimeConfig,
 } from './core/env.ts';
+import path from 'node:path';
 import { Store } from './storage/store.ts';
+import { SqliteBackupManager } from './storage/sqlite-backup.ts';
 import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
@@ -32,6 +34,7 @@ import {
 import { activeJails, jailCfg } from './modules/jail/index.ts';
 import {
   flushPendingWrites,
+  getPendingWriteCount,
   initDb,
   isDbConnected,
   listActions,
@@ -87,6 +90,7 @@ const DEFAULT_UPTIME_STATE: PersistedUptimeState = {
 
 class EclipseRuntime {
   private storeInstance: Store | null = null;
+  private backupManager: SqliteBackupManager | null = null;
   private client: Client | null = null;
   private deps: Deps | null = null;
   private state: BotState = 'awaiting_token';
@@ -392,6 +396,121 @@ class EclipseRuntime {
       this.storeInstance = new Store(`${env.dataDir}/eclipse.json`);
     }
     return this.storeInstance;
+  }
+
+  getBackupManager(): SqliteBackupManager {
+    if (!this.backupManager) {
+      const env = getEnv();
+      const backupDir = (process.env.BACKUP_DIR || '').trim() || path.join(env.dataDir, 'sqlite-backups');
+      this.backupManager = new SqliteBackupManager(this.getStore(), backupDir);
+      this.backupManager.startSchedule();
+    }
+    return this.backupManager;
+  }
+
+  getInfrastructureOverview() {
+    const store = this.getStore();
+    const sqlite = store.getSqliteDiagnostics();
+    const backups = this.getBackupManager().getOverview();
+    const status = this.getStatus();
+    const mem = process.memoryUsage();
+    const supabaseConfigured = Boolean(
+      (process.env.SUPABASE_URL || '').trim()
+      && ((process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim() || (process.env.SUPABASE_SECRET_KEY || '').trim()),
+    );
+    const supabaseConnected = isDbConnected();
+
+    return {
+      generatedAt: Date.now(),
+      version: 'NEBULA 3.0',
+      storageBackend: store.backend,
+      database: {
+        id: this.getBackupManager().getDbId(),
+        name: 'Eclipse Primary SQLite',
+        engine: sqlite.engine,
+        available: sqlite.available,
+        sqliteVersion: sqlite.sqliteVersion,
+        journalMode: sqlite.journalMode,
+        pageSize: sqlite.pageSize,
+        pageCount: sqlite.pageCount,
+        fileSizeBytes: sqlite.fileSizeBytes,
+        walSizeBytes: sqlite.walSizeBytes,
+        approxMemoryBytes: sqlite.approxMemoryBytes,
+        totalRecords: sqlite.totalRecords,
+        tableCount: sqlite.tables.length,
+        collectionCount: sqlite.collections.length,
+        tables: sqlite.tables,
+        collections: sqlite.collections,
+      },
+      backups,
+      sync: {
+        primaryBackend: store.backend,
+        supabaseConfigured,
+        supabaseConnected,
+        pendingWrites: getPendingWriteCount(),
+        mode: supabaseConnected ? 'sqlite+supabase-sync' : sqlite.available ? 'sqlite-local' : 'memory-only',
+      },
+      providers: [
+        {
+          id: 'sqlite',
+          name: 'SQLite Embedded Engine',
+          category: 'Database',
+          supported: true,
+          configured: sqlite.available,
+          status: sqlite.available ? 'connected' : 'unavailable',
+          detail: sqlite.available
+            ? `SQLite ${sqlite.sqliteVersion ?? ''} · ${sqlite.totalRecords.toLocaleString()} KV records · ${sqlite.journalMode ?? 'default'} journal`
+            : 'Running in memory-only mode',
+        },
+        {
+          id: 'supabase',
+          name: 'Supabase PostgreSQL Sync',
+          category: 'Cloud Database',
+          supported: true,
+          configured: supabaseConfigured,
+          status: supabaseConnected ? 'connected' : supabaseConfigured ? 'degraded' : 'unconfigured',
+          detail: supabaseConnected
+            ? 'Remote sync & action_logs active'
+            : supabaseConfigured
+              ? 'Credentials set, waiting for schema or connection'
+              : 'Optional — set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to enable cloud sync',
+        },
+        {
+          id: 'discord',
+          name: 'Discord Gateway & REST',
+          category: 'Bot Runtime',
+          supported: true,
+          configured: status.hasToken,
+          status: status.state === 'ready' ? 'connected' : status.state === 'connecting' ? 'connecting' : status.state === 'error' ? 'error' : 'offline',
+          detail: status.state === 'ready'
+            ? `${status.tag ?? 'Online'} · ${status.guildCount} guild(s) · ${status.pingMs ?? 0}ms WS`
+            : status.lastError || `State: ${status.state}`,
+        },
+        {
+          id: 'ai',
+          name: 'OpenAI-Compatible AI Endpoint',
+          category: 'AI Inference',
+          supported: true,
+          configured: status.aiConfigured,
+          status: status.aiConfigured ? 'configured' : 'unconfigured',
+          detail: status.aiConfigured ? 'Configured via AI_API_URL / AI_MODEL' : 'Optional — configure AI_API_URL, AI_API_KEY, AI_MODEL',
+        },
+      ],
+      monitoring: {
+        processUptimeSec: Math.floor(process.uptime()),
+        nodeVersion: process.version,
+        rssMb: Number((mem.rss / 1_048_576).toFixed(1)),
+        heapUsedMb: Number((mem.heapUsed / 1_048_576).toFixed(1)),
+        heapTotalMb: Number((mem.heapTotal / 1_048_576).toFixed(1)),
+        externalMb: Number((mem.external / 1_048_576).toFixed(1)),
+        botState: status.state,
+        wsPingMs: status.pingMs,
+        guildCount: status.guildCount,
+        moduleCount: status.moduleCount,
+        commandCount: status.commandCount,
+        lastDailyRamReset: this.getLastDailyRamReset(),
+      },
+    };
   }
 
   ensureOnline() {
@@ -862,6 +981,7 @@ class EclipseRuntime {
       this.reconnectAttempts = 0;
     }
     stopScheduler();
+    this.backupManager?.stopSchedule();
     if (this.startedAt || this.readUptimeState().activeSessionStart) {
       this.recordStop(reason);
     } else {

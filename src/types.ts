@@ -173,8 +173,175 @@ export interface HealthResponse {
   guilds: number;
   pingMs: number | null;
   rssMb: number;
-  storage: 'supabase' | 'local' | 'memory';
+  storage: 'supabase' | 'sqlite' | 'local' | 'memory';
   dbConnected: boolean;
   lastDailyRamReset: DailyRamResetSummary | null;
 }
+
+export type SqliteBackupType = 'manual' | 'scheduled' | 'pre-restore';
+export type SqliteIntegrityStatus = 'verified' | 'failed' | 'unverified';
+export type SqliteBackupStatus = 'completed' | 'failed' | 'missing';
+
+export interface SqliteBackupRecord {
+  id: string;
+  filename: string;
+  dbId: string;
+  type: SqliteBackupType;
+  status: SqliteBackupStatus;
+  integrityStatus: SqliteIntegrityStatus;
+  integrityDetail: string | null;
+  integrityCheckedAt: number | null;
+  createdAt: number;
+  updatedAt: number;
+  createdBy: string;
+  sizeBytes: number;
+  sha256: string;
+  tableCount: number;
+  rowCount: number;
+  collectionCount: number;
+  sqliteVersion: string | null;
+  note: string;
+  labels: string[];
+}
+
+export interface SqliteBackupSettings {
+  prefix: string;
+  namingPattern: string;
+  retentionDays: number;
+  maxBackups: number;
+  scheduleEnabled: boolean;
+  scheduleIntervalHours: number;
+  autoIntegrityCheck: boolean;
+  storageWarningMb: number;
+}
+
+export interface SqliteBackupOverview {
+  dbId: string;
+  storageLabel: string;
+  sqliteAvailable: boolean;
+  activeDbSizeBytes: number;
+  activeRecordCount: number;
+  activeCollectionCount: number;
+  totalBackups: number;
+  verifiedCount: number;
+  failedCount: number;
+  unverifiedCount: number;
+  totalBackupBytes: number;
+  storageWarningMb: number;
+  storageWarningActive: boolean;
+  latestBackup: SqliteBackupRecord | null;
+  scheduleEnabled: boolean;
+  scheduleIntervalHours: number;
+  lastScheduledAt: number | null;
+  nextScheduledAt: number | null;
+  settings: SqliteBackupSettings;
+  busy: boolean;
+}
+
+export interface SqliteBackupAuditEvent {
+  id: string;
+  ts: number;
+  action: string;
+  actor: string;
+  backupId: string | null;
+  filename: string | null;
+  ok: boolean;
+  detail: string;
+}
+
+export interface RetentionPreview {
+  protectedBackupId: string | null;
+  wouldDeleteCount: number;
+  wouldReclaimBytes: number;
+  candidates: { id: string; filename: string; createdAt: number; sizeBytes: number; type: SqliteBackupType }[];
+}
+
+export interface RestorePreview {
+  backup: SqliteBackupRecord;
+  targetDbId: string;
+  canRestore: boolean;
+  checksumMatch: boolean;
+  integrity: {
+    ok: boolean;
+    detail: string;
+    compatible: boolean;
+    tableCount: number;
+    rowCount: number;
+    collectionCount: number;
+    sqliteVersion: string | null;
+    tables: string[];
+  };
+  safetyBackupRequired: boolean;
+  currentDatabase: {
+    engine: string;
+    fileSizeBytes: number;
+    totalRecords: number;
+    collectionCount: number;
+    tableCount: number;
+  };
+  warnings: string[];
+  confirmationToken: string;
+}
+
+export interface NebulaProviderStatus {
+  id: string;
+  name: string;
+  category: string;
+  supported: boolean;
+  configured: boolean;
+  status: string;
+  detail: string;
+}
+
+export interface NebulaOverview {
+  generatedAt: number;
+  version: string;
+  storageBackend: 'supabase' | 'sqlite' | 'memory';
+  database: {
+    id: string;
+    name: string;
+    engine: string;
+    available: boolean;
+    sqliteVersion: string | null;
+    journalMode: string | null;
+    pageSize: number;
+    pageCount: number;
+    fileSizeBytes: number;
+    walSizeBytes: number;
+    approxMemoryBytes: number;
+    totalRecords: number;
+    tableCount: number;
+    collectionCount: number;
+    tables: {
+      name: string;
+      rowCount: number;
+      columns: { name: string; type: string; pk: boolean; notnull: boolean }[];
+    }[];
+    collections: { name: string; count: number }[];
+  };
+  backups: SqliteBackupOverview;
+  sync: {
+    primaryBackend: string;
+    supabaseConfigured: boolean;
+    supabaseConnected: boolean;
+    pendingWrites: number;
+    mode: string;
+  };
+  providers: NebulaProviderStatus[];
+  monitoring: {
+    processUptimeSec: number;
+    nodeVersion: string;
+    rssMb: number;
+    heapUsedMb: number;
+    heapTotalMb: number;
+    externalMb: number;
+    botState: BotState;
+    wsPingMs: number | null;
+    guildCount: number;
+    moduleCount: number;
+    commandCount: number;
+    lastDailyRamReset: DailyRamResetSummary | null;
+  };
+}
+
 
