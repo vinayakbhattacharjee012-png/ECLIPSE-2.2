@@ -11,6 +11,10 @@ import * as insights from './bot/src/web/insights.ts';
 import * as ctl from './bot/src/web/control.ts';
 import * as setup from './bot/src/web/setup.ts';
 import * as modc from './bot/src/web/modcenter.ts';
+import * as cfgh from './bot/src/web/confighist.ts';
+import * as stasks from './bot/src/web/stafftasks.ts';
+import * as cmdos from './bot/src/web/commandos.ts';
+import * as dir from './bot/src/web/directory.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -119,6 +123,16 @@ export function registerDashboard(app: Express) {
   route('post', '/modcenter/config', ({ d, g, m }, req) => modc.configure(d, g, m, req.body ?? {}));
   route('get', '/modcenter/member', ({ d, g }, req) => modc.member(d, g, String(req.query.q ?? '')));
   route('post', '/modcenter/requests/:id/:act', ({ d, g, m }, req) => req.params.act === 'cancel' ? modc.cancelReq(d, g, m, Number(req.params.id)) : req.params.act === 'approve' || req.params.act === 'deny' ? modc.decideReq(d, g, m, Number(req.params.id), req.params.act === 'approve', req.body?.note) : { ok: false, error: 'Unknown action.' });
+  route('get', '/directory', ({ g, m, d }, req) => dir.list(d, g, m, { q: req.query.q, page: req.query.page }));
+  route('get', '/command-os', ({ g, m, d }) => cmdos.overview(d, g, m));
+  route('get', '/staff/tasks', ({ g, m, d }) => stasks.list(d, g, m));
+  route('post', '/staff/tasks', ({ g, m, d }, req) => stasks.add(d, g, m, req.body ?? {}));
+  route('post', '/staff/tasks/:id/done', ({ g, m, d }, req) => stasks.finish(d, g, m, Number(req.params.id)));
+  route('post', '/staff/tasks/:id/remove', ({ g, m, d }, req) => stasks.drop(d, g, m, Number(req.params.id)));
+  route('get', '/config/revisions', ({ d, g }) => cfgh.list(d, g));
+  route('post', '/config/revisions', ({ d, g, m }, req) => cfgh.save(d, g, m, req.body?.note));
+  route('get', '/config/revisions/:rev/diff', ({ d, g }, req) => cfgh.compare(d, g, Number(req.params.rev)));
+  route('post', '/config/revisions/:rev/restore', ({ d, g, m }, req) => cfgh.restore(d, g, m, Number(req.params.rev), req.body?.confirm));
   route('get', '/setup', ({ d, g }) => setup.overview(d, g));
   route('post', '/setup/plan', ({ d, g }, req) => setup.plan(d, g, req.body?.preset, req.body?.modules));
   route('post', '/setup/run', ({ d, g, m }, req) => setup.run(d, g, m, req.body ?? {}));

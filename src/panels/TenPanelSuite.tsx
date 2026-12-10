@@ -110,7 +110,7 @@ function GiveawayPanel({ gid, api, meta, onError }: PanelProps) {
                   <th className={thStyle}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2026]">
+              <tbody className="divide-y divide-[var(--ecl-border)]">
                 {items.map((x) => (
                   <tr key={x.id} className="hover:bg-white/[0.02]">
                     <td className={tdStyle}>{x.reward}</td>
@@ -595,7 +595,7 @@ function MusicPanel({ gid, api, onError }: PanelProps) {
                   <th className={thStyle}>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2026]">
+              <tbody className="divide-y divide-[var(--ecl-border)]">
                 {queue.tracks.map((t, idx) => (
                   <tr key={idx} className="hover:bg-white/[0.02]">
                     <td className={`${tdStyle} font-mono `}>{idx + 1}</td>
@@ -670,7 +670,7 @@ function WarningsPanel({ gid, api, onError }: PanelProps) {
                   <th className={thStyle}>Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2026]">
+              <tbody className="divide-y divide-[var(--ecl-border)]">
                 {warnings.map((w) => (
                   <tr key={w.id} className="hover:bg-white/[0.02]">
                     <td className={`${tdStyle} font-mono text-violet-400`}>#{w.id}</td>
@@ -749,7 +749,7 @@ function TicketsPanel({ gid, api, meta, onError }: PanelProps) {
                   <th className={thStyle}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1F2026]">
+              <tbody className="divide-y divide-[var(--ecl-border)]">
                 {tickets.map((t) => (
                   <tr key={t.id} className="hover:bg-white/[0.02]">
                     <td className={`${tdStyle} font-mono text-violet-400`}>#{t.id}</td>

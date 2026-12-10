@@ -619,7 +619,7 @@ export function EclipseShieldPanel({ guildId, sessionToken }: EclipseShieldPanel
                   <th className="py-3 px-4 text-right">Timestamp</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#1E2433]">
+              <tbody className="divide-y divide-[var(--ecl-border)]">
                 {filteredLogs.length === 0 ? (
                   <tr>
                     <td colSpan={5} className="py-10 text-center text-slate-500">

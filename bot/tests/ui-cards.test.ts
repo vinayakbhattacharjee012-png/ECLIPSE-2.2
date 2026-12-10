@@ -18,7 +18,7 @@ test('/case: colour follows the action, three inline fields, shared footer', asy
   const e = async (n: number) => ((await moderationH.case(c(n))) as any).embeds[0].toJSON();
   assert.equal((await e(1)).color, COLOR.danger); assert.equal((await e(2)).color, COLOR.success); assert.equal((await e(3)).color, COLOR.warn);
   const j = await e(1); assert.equal(j.title, 'Case #1 · BAN'); assert.deepEqual(j.fields.map((f: any) => f.name), ['User', 'Moderator', 'When']); assert.ok(j.fields.every((f: any) => f.inline)); assert.equal(j.footer.text, 'Eclipse Security • v2.0');
-  assert.equal(await moderationH.case(c(99)), 'No such case.');
+  assert.equal(await moderationH.case(c(99)), '⚠️ No such case.');
 });
 test('warnings card shows the points bar against the escalation limit', () => {
   const s = new Store(null); const g: any = { id: 'g1' }, u: any = user();

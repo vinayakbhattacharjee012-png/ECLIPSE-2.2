@@ -5,6 +5,8 @@ import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { canAssign, staffCfg, staffTier, TIER_NAMES, type Slot, type StaffCfg, type Tier } from './tiers.ts';
 import { COLOR } from '../../ui/theme.ts';
+import * as T from './tasks.ts';
+import { cards as osCards } from '../../web/commandos.ts';
 
 const SLOTS: Slot[] = ['1', '2', '3'];
 const list = (c: StaffCfg, s: Slot) => [...c[s].u.map((u) => `<@${u}>`), ...c[s].r.map((r) => `<@&${r}>`)].join(' ') || '—';
@@ -34,6 +36,32 @@ function render(g: Guild, cfg: StaffCfg, slot: Slot, tier: Tier) {
 }
 
 export const H: Record<string, Handler> = {
+  async 'staff.command-os'(c) {
+    const cs = osCards({ store: c.store, client: c.client } as any, c.guild);
+    return panel({ title: 'Command OS', accent: COLOR.brand, icon: 'shield', ephemeral: true, body: [rows(cs.map((x) => [x.title, `**${x.value}** · ${x.detail}`]))] });
+  },
+  async 'staff.task-add'(c) {
+    const r = T.add(c.store, c.guild.id, c.actor.id, String(c.a.title ?? ''), c.a.user?.id ?? null);
+    if (typeof r === 'string') return `⚠️ ${r}`;
+    audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'staff.task.add', phase: 'ok', detail: `#${r.id} ${r.title}`.slice(0, 200) });
+    return `✅ Task **#${r.id}** added${r.assignee ? ` for <@${r.assignee}>` : ''}: ${r.title}`;
+  },
+  async 'staff.task-list'(c) {
+    const f = String(c.a.filter ?? 'open'), tasks = T.tasksOf(c.store, c.guild.id, f === 'done' ? { status: 'done' } : f === 'mine' ? { status: 'open', assignee: c.actor.id } : { status: 'open' });
+    const lines = tasks.map((t) => `**#${t.id}** ${t.title}${t.assignee ? ` · <@${t.assignee}>` : ''}${t.status === 'done' ? ` · done by <@${t.doneBy}>` : ''}`);
+    return panel({ title: `Staff tasks · ${f}`, accent: COLOR.brand, icon: 'shield', ephemeral: true, body: [lines.join('\n') || 'No tasks here.'] });
+  },
+  async 'staff.task-done'(c) {
+    const r = T.complete(c.store, c.guild.id, Number(c.a.id), c.actor.id); if (typeof r === 'string') return `⚠️ ${r}`;
+    if (!r.changed) return `✅ Task **#${r.task.id}** was already done by <@${r.task.doneBy}>.`;
+    audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'staff.task.done', phase: 'ok', detail: `#${r.task.id}` });
+    return `✅ Task **#${r.task.id}** marked done.`;
+  },
+  async 'staff.task-remove'(c) {
+    if (!T.remove(c.store, c.guild.id, Number(c.a.id))) return `⚠️ No task #${c.a.id}.`;
+    audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'staff.task.remove', phase: 'ok', detail: `#${c.a.id}` });
+    return `🗑️ Task #${c.a.id} removed.`;
+  },
   async 'staff.panel'(c) { const t = staffTier(c.store, c.guild, c.actor); return render(c.guild, staffCfg(c.store, c.guild.id), '2', t); },
   async 'trust.trust'(c) {
     const slot = ({ extra_owner: '1', trusted_mod: '2', extra_mod: '3' } as Record<string, Slot>)[String(c.a.tier)]; if (!slot) return 'tier: extra_owner | trusted_mod | extra_mod';

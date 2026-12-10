@@ -9,6 +9,7 @@ import { CATEGORY, diff, serialize, summarize, type ChSnap, type Snap } from './
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 import * as centre from './centre.ts';
 import { checksum, newCode, type SnapMeta } from './centre.ts';
+import * as CH from './confighist.ts';
 
 /** dm: owners/extra owners who get every auto-backup file in their DMs (Xenon-style). */
 export interface BackupCfg { hours: number; keep: number; jobId?: string; dm?: string[] }
@@ -119,6 +120,32 @@ export const H: Record<string, Handler> = {
   },
   async 'backup.auto'(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.hours = Math.min(720, Math.max(0, Number(c.a.hours))); c.store.set('cfg:backup', c.guild.id, cfg); arm(c, c.guild.id); return cfg.hours ? `⏱️ Auto-backup every **${cfg.hours}h** (keeping ${cfg.keep}).` : `${EM.community.afk} Auto-backup turned off.`; },
   async 'backup.delete'(c) { if (!c.store.get('snap', `${c.guild.id}:${idOf(c)}`)) return 'No such backup.'; dropSnap(c.store, c.guild.id, idOf(c)); audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'backup.delete', phase: 'ok', detail: `#${idOf(c)}` }); return `🗑️ Backup #${idOf(c)} deleted.`; },
+  // Settings history (ECLIPSE's own configuration, not Discord structure).
+  async 'backup.config-save'(c) {
+    const r = CH.save(c.store, c.guild.id, c.actor.id, String(c.a.note ?? '')); if ('error' in r) return `⚠️ ${r.error}`;
+    if (!r.created) return `✅ Settings are unchanged since revision **#${r.rev.id}**, so no new revision was needed.`;
+    audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'backups.config.save', phase: 'ok', detail: `#${r.rev.id}` });
+    return `✅ Saved settings revision **#${r.rev.id}** (${Object.keys(r.rev.data).length} settings groups).`;
+  },
+  async 'backup.config-list'(c) {
+    const l = CH.revs(c.store, c.guild.id);
+    if (!l.length) return panel({ title: 'Settings history', accent: COLOR.brand, ephemeral: true, body: ['No revisions yet. Save one with `/backup config-save`.'] });
+    return panel({ title: 'Settings history', accent: COLOR.brand, ephemeral: true, body: [l.slice(0, 15).map((r) => `**#${r.id}** · <t:${Math.floor(r.ts / 1000)}:R> · <@${r.by}>${r.note ? ` · ${r.note}` : ''}`).join('\n')] });
+  },
+  async 'backup.config-diff'(c) {
+    const r = CH.revOf(c.store, c.guild.id, idOf(c)); if (!r) return `⚠️ No settings revision #${idOf(c)}.`;
+    const ch = CH.compare(CH.capture(c.store, c.guild.id), r.data);
+    return panel({ title: `Rolling back to #${r.id} would change`, accent: COLOR.warn, ephemeral: true, body: [ch.length ? ch.slice(0, 25).map(CH.describe).join('\n') : 'Nothing: current settings already match this revision.'] });
+  },
+  async 'backup.config-restore'(c) {
+    const r = CH.revOf(c.store, c.guild.id, idOf(c)); if (!r) return `⚠️ No settings revision #${idOf(c)}.`;
+    const ch = CH.compare(CH.capture(c.store, c.guild.id), r.data); if (!ch.length) return '✅ Current settings already match this revision.';
+    if (!(await c.confirm(`Roll ECLIPSE settings back to revision #${r.id}? Your current settings are saved first, so you can undo this.\n${ch.slice(0, 10).map(CH.describe).join('\n')}`))) return;
+    const out = CH.restore(c.store, c.guild.id, r.id, c.actor.id);
+    if ('error' in out) { audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'backups.config.restore', phase: 'fail', detail: out.error }); return `⚠️ ${out.error}`; }
+    audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'backups.config.restore', phase: 'ok', detail: `to #${r.id}, ${out.applied.length} groups, undo with #${out.safety}` });
+    return `✅ Settings rolled back to **#${r.id}** (${out.applied.length} groups changed). To undo, restore **#${out.safety}**.`;
+  },
 };
 
 /** Send the snapshot file to every subscribed owner / extra owner. Anyone who lost that rank is dropped from the list. */

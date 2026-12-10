@@ -1,4 +1,5 @@
 // Welcome banner: a generated image (avatar, name, server, member count) posted when someone joins.
+import { readFileSync } from 'node:fs';
 import { AttachmentBuilder, type GuildMember, type User } from 'discord.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
 import { avatarOf, fit } from '../../ui/card.ts';
@@ -12,6 +13,7 @@ export const TEMPLATES = {
   minimal: { from: '#0B0F1A', to: '#101525', accent: '#F8FAFC' },
   cosmic: { from: '#06040F', to: '#2A1458', accent: '#A78BFA' },
   glass: { from: '#151D30', to: '#24314F', accent: '#38BDF8' },
+  eclipse: { from: '#09090B', to: '#1B1030', accent: '#8B5CF6' }, // the ECLIPSE brand banner (bot/assets/eclipse-banner.png), drawn as-is
 } as const;
 export type Template = keyof typeof TEMPLATES;
 export interface BannerCfg { on: boolean; channel?: string; template: Template; message: string }
@@ -20,6 +22,12 @@ const cfgOf = (s: Deps['store'], gid: string): BannerCfg => ({ on: false, templa
 
 export async function renderBanner(o: { template: Template; server: string; user: string; count: number; message: string; avatar?: Buffer | null }): Promise<Buffer> {
   const W = 1024, H = 420, t = TEMPLATES[o.template] ?? TEMPLATES.midnight, c = createCanvas(W, H), x = c.getContext('2d');
+  if (o.template === 'eclipse') { // brand artwork, centre-cropped to the card size
+    const img = await loadImage(readFileSync(new URL('../../../assets/eclipse-banner.png', import.meta.url)));
+    const s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
+    x.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    return c.encode('png');
+  }
   const bg = x.createLinearGradient(0, 0, W, H); bg.addColorStop(0, t.from); bg.addColorStop(1, t.to); x.fillStyle = bg; x.fillRect(0, 0, W, H);
   x.fillStyle = t.accent; x.globalAlpha = 0.12; x.beginPath(); x.arc(W - 120, 60, 220, 0, Math.PI * 2); x.fill(); x.globalAlpha = 1; // one soft glow, not clutter
   x.fillStyle = t.accent; x.fillRect(0, H - 8, W, 8);

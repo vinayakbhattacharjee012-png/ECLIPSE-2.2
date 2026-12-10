@@ -18,7 +18,7 @@ const days = (a: any) => Math.min(7, Math.max(0, Number(a.days ?? 0)));
 async function removal(c: Parameters<Handler>[0], kind: 'ban' | 'kick' | 'softban' | 'tempban') {
   const need = botNeeds(c, kind === 'kick' ? P.KickMembers : P.BanMembers); if (need) return need;
   const u = c.a.user, t = await target(c, u); if (t.err) return `⛔ ${t.err}`;
-  if (kind === 'kick' && !t.member) return 'That user is not in the server.';
+  if (kind === 'kick' && !t.member) return '⚠️ That user is not in the server.';
   const q = (await import('./modcenter/index.ts')).gate(c, kind, reasonOf(c), { hours: kind === 'tempban' ? Number(c.a.hours ?? 24) : undefined, days: days(c.a) }); if (q) return q;
   const reason = auditReason(c), ds = days(c.a) * 86400;
   if (kind === 'kick') await t.member!.kick(reason);
@@ -39,21 +39,21 @@ export const H: Record<string, Handler> = {
   ban: (c) => removal(c, 'ban'), kick: (c) => removal(c, 'kick'), softban: (c) => removal(c, 'softban'), tempban: (c) => removal(c, 'tempban'),
   async unban(c) {
     const need = botNeeds(c, P.BanMembers); if (need) return need;
-    const id = String(c.a.userid).trim(); if (!/^\d{15,22}$/.test(id)) return 'Provide a valid user ID.';
+    const id = String(c.a.userid).trim(); if (!/^\d{15,22}$/.test(id)) return '⚠️ Provide a valid user ID.';
     await c.guild.members.unban(id, auditReason(c));
     const k = addCase(c.store, c.guild.id, 'unban', id, c.actor.id, reasonOf(c));
     return actionCard(c, 'unban', { id }, k);
   },
   async timeout(c) {
     const need = botNeeds(c, P.ModerateMembers); if (need) return need;
-    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return '⚠️ That user is not in the server.';
     const min = Math.min(40320, Math.max(1, Number(c.a.minutes ?? 10)));
     await t.member.timeout(min * 60_000, auditReason(c));
     const k = addCase(c.store, c.guild.id, 'timeout', t.member.id, c.actor.id, `${reasonOf(c)} (${fmtDur(min * 60_000)})`);
     return actionCard(c, 'timeout', t.member.user, k, [['Duration', fmtDur(min * 60_000)]]);
   },
   async unmute(c) {
-    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return '⚠️ That user is not in the server.';
     await t.member.timeout(null, auditReason(c)); const k = addCase(c.store, c.guild.id, 'unmute', t.member.id, c.actor.id, reasonOf(c));
     return actionCard(c, 'unmute', t.member.user, k);
   },
@@ -66,14 +66,14 @@ export const H: Record<string, Handler> = {
   },
   async case(c) {
     const k = c.store.get<any>('cases', `${c.guild.id}:${c.a.id}`);
-    if (!k) return 'No such case.';
+    if (!k) return '⚠️ No such case.';
     const tone = /^(ban|kick|softban|tempban|jail)/.test(k.type) ? 'danger' : /^(unban|unmute|release)/.test(k.type) ? 'success' : 'warn';
     const e = inlineFields(embedFor(tone, `Case #${k.n} · ${String(k.type).toUpperCase()}`, `**Reason**\n${String(k.reason).slice(0, 900)}`), [['User', `<@${k.userId}>`], ['Moderator', `<@${k.modId}>`], ['When', `<t:${Math.floor(k.ts / 1000)}:R>`]]);
     return { embeds: [e], allowedMentions: { parse: [] } };
   },
   async purge(c) {
     const need = botNeeds(c, P.ManageMessages); if (need) return need;
-    const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return 'Use this in a text channel.';
+    const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return '⚠️ Use this in a text channel.';
     const f = String(c.a.filter ?? 'all'), uid = c.a.user?.id;
     const msgs = (await ch.messages.fetch({ limit: 100 })).filter((m) => (!uid || m.author.id === uid) &&
       (f === 'all' || (f === 'bots' && m.author.bot) || (f === 'humans' && !m.author.bot) || (f === 'links' && /https?:\/\//i.test(m.content)) || (f === 'attachments' && m.attachments.size > 0) || (f === 'embeds' && m.embeds.length > 0)));
@@ -83,7 +83,7 @@ export const H: Record<string, Handler> = {
   },
   async slowmode(c) {
     const need = botNeeds(c, P.ManageChannels); if (need) return need;
-    const ch: any = c.a.channel ?? c.channel; if (!ch?.setRateLimitPerUser) return 'Pick a text channel.';
+    const ch: any = c.a.channel ?? c.channel; if (!ch?.setRateLimitPerUser) return '⚠️ Pick a text channel.';
     await ch.setRateLimitPerUser(Math.min(21600, Number(c.a.seconds)), auditReason(c)); return `🐌 Slowmode in ${ch} set to ${c.a.seconds}s.`;
   },
   lock: (c) => setLock(c, false), unlock: (c) => setLock(c, true),
@@ -103,7 +103,7 @@ export const H: Record<string, Handler> = {
       ['Latest', l.slice(-3).reverse().map((k) => `#${k.n} ${k.type} — ${k.reason.slice(0, 60)}`).join('\n') || 'none']], u.displayAvatarURL({ size: 256 }))], flags: MessageFlags.Ephemeral };
   },
   async reason(c) {
-    const k = c.store.get<any>('cases', `${c.guild.id}:${c.a.id}`); if (!k) return 'No such case.';
+    const k = c.store.get<any>('cases', `${c.guild.id}:${c.a.id}`); if (!k) return '⚠️ No such case.';
     const old = k.reason; k.reason = String(c.a.reason).slice(0, 400); c.store.set('cases', `${c.guild.id}:${c.a.id}`, k);
     return { embeds: [stackedEmbed('brand', `✏️ Case #${k.n} Updated`, 'Reason edited.', [['Before', old], ['After', k.reason], ['Edited by', c.actor.user.tag]])], flags: MessageFlags.Ephemeral };
   },
@@ -113,14 +113,14 @@ export const H: Record<string, Handler> = {
   },
   async nick(c) {
     const need = botNeeds(c, P.ManageNicknames); if (need) return need;
-    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return '⚠️ That user is not in the server.';
     const before = t.member.displayName, nn = c.a.nickname ? String(c.a.nickname).slice(0, 32) : null; await t.member.setNickname(nn, auditReason(c));
     return { embeds: [stackedEmbed('brand', '🏷️ Nickname Changed', `Updated **${t.member.user.tag}**.`, [['Before', before], ['After', nn ?? '(reset)'], ['Moderator', c.actor.user.tag]], t.member.user.displayAvatarURL({ size: 256 }))] };
   },
   async role(c) {
     const need = botNeeds(c, P.ManageRoles); if (need) return need;
     const e = checkRole(c.guild as any, c.actor as any, c.a.role); if (e) return `⛔ ${e}`;
-    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return '⚠️ That user is not in the server.';
     const rm = !!c.a.remove; await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
     const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
     return { embeds: [stackedEmbed(rm ? 'warn' : 'success', rm ? '➖ Role Removed' : '➕ Role Added', `Updated **${t.member.user.tag}**.`, [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))], allowedMentions: { parse: [] } };
@@ -133,18 +133,18 @@ export const H: Record<string, Handler> = {
   async 'clear.contains'(c) { const t = String(c.a.text).toLowerCase(); return purgeBy(c, `"${t.slice(0, 20)}"`, (m) => m.content.toLowerCase().includes(t)); },
   async 'clear.all'(c) { return purgeBy(c, 'all', () => true); },
   async 'clear.until'(c) {
-    const id = String(c.a.message_id).trim(); if (!/^\d{15,22}$/.test(id)) return 'Give a valid message ID.';
+    const id = String(c.a.message_id).trim(); if (!/^\d{15,22}$/.test(id)) return '⚠️ Give a valid message ID.';
     return purgeBy(c, 'since message', (m) => BigInt(m.id) > BigInt(id), 100);
   },
   async vckick(c) {
     const need = botNeeds(c, P.MoveMembers); if (need) return need;
-    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member?.voice.channel) return 'That member is not in a voice channel.';
+    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member?.voice.channel) return '⚠️ That member is not in a voice channel.';
     const ch = t.member.voice.channel.name; await t.member.voice.disconnect(auditReason(c)); const k = addCase(c.store, c.guild.id, 'vckick', t.member.id, c.actor.id, reasonOf(c));
     return { embeds: [stackedEmbed('warn', '🔌 Disconnected From Voice', `Removed **${t.member.user.tag}** from **${ch}**.`, [['Member', t.member.user.tag], ['Reason', reasonOf(c)], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))] };
   },
   async massban(c) {
     const need = botNeeds(c, P.BanMembers); if (need) return need;
-    const ids = [...new Set(String(c.a.ids).split(/[\s,]+/).filter((x) => /^\d{15,22}$/.test(x)))].slice(0, 25); if (!ids.length) return 'Give up to 25 user IDs separated by spaces or commas.';
+    const ids = [...new Set(String(c.a.ids).split(/[\s,]+/).filter((x) => /^\d{15,22}$/.test(x)))].slice(0, 25); if (!ids.length) return '⚠️ Give up to 25 user IDs separated by spaces or commas.';
     if (!(await c.confirm(`Ban **${ids.length}** user(s)? ${ids.slice(0, 6).map((x) => `\`${x}\``).join(' ')}${ids.length > 6 ? ' …' : ''}`))) return;
     let ok = 0, skipped = 0; for (const id of ids) {
       const t = await target(c, { id } as any); if (t.err) { skipped++; continue; }
@@ -154,7 +154,7 @@ export const H: Record<string, Handler> = {
   },
   async nuke(c) {
     const need = botNeeds(c, P.ManageChannels); if (need) return need;
-    const ch: any = c.a.channel ?? c.channel; if (ch?.type !== ChannelType.GuildText) return 'Pick a text channel.';
+    const ch: any = c.a.channel ?? c.channel; if (ch?.type !== ChannelType.GuildText) return '⚠️ Pick a text channel.';
     if (!(await c.confirm(`Wipe ALL messages in ${ch} by recreating it? Webhooks and pins are lost; permissions are kept.`))) return;
     const fresh = await ch.clone({ reason: auditReason(c) }); await fresh.setPosition(ch.position).catch(() => {}); await ch.delete(auditReason(c));
     addCase(c.store, c.guild.id, 'nuke', '-', c.actor.id, `#${fresh.name} recreated`);
@@ -164,7 +164,7 @@ export const H: Record<string, Handler> = {
 async function roleSet(c: Parameters<Handler>[0], mode: 'add' | 'remove' | 'toggle'): Promise<Reply> {
   const need = botNeeds(c, P.ManageRoles); if (need) return need;
   const e = checkRole(c.guild as any, c.actor as any, c.a.role); if (e) return `⛔ ${e}`;
-  const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
+  const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return '⚠️ That user is not in the server.';
   const has = t.member.roles.cache.has(c.a.role.id), rm = mode === 'remove' || (mode === 'toggle' && has);
   if (mode === 'add' && has) return `${t.member} already has that role.`; if (mode === 'remove' && !has) return `${t.member} does not have that role.`;
   await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
@@ -173,14 +173,14 @@ async function roleSet(c: Parameters<Handler>[0], mode: 'add' | 'remove' | 'togg
 }
 async function purgeBy(c: Parameters<Handler>[0], label: string, pred: (m: any) => boolean, cap = 100): Promise<Reply> {
   const need = botNeeds(c, P.ManageMessages); if (need) return need;
-  const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return 'Use this in a text channel.';
+  const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return '⚠️ Use this in a text channel.';
   const n = Math.min(cap, Math.max(1, Number(c.a.amount ?? 100))), msgs = (await ch.messages.fetch({ limit: 100 })).filter((m) => !m.pinned && pred(m));
   const del = await ch.bulkDelete([...msgs.values()].slice(0, n), true), k = addCase(c.store, c.guild.id, 'purge', c.a.user?.id ?? '-', c.actor.id, `${del.size} msgs (${label})`);
   return { embeds: [stackedEmbed('success', `${EM.moderation.purge} Messages Purged`, 'Messages older than 14 days and pinned messages are skipped.', [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]])], flags: MessageFlags.Ephemeral };
 }
 async function setLock(c: Parameters<Handler>[0], open: boolean) {
   const need = botNeeds(c, P.ManageChannels); if (need) return need;
-  const ch: any = c.a.channel ?? c.channel; if (ch?.type !== ChannelType.GuildText) return 'Pick a text channel.';
+  const ch: any = c.a.channel ?? c.channel; if (ch?.type !== ChannelType.GuildText) return '⚠️ Pick a text channel.';
   await ch.permissionOverwrites.edit(c.guild.roles.everyone, { SendMessages: open ? null : false }, { reason: auditReason(c) });
   return open ? `🔓 ${ch} unlocked.` : `🔒 ${ch} locked.`;
 }

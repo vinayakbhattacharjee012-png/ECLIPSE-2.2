@@ -103,6 +103,11 @@ d('community', 'welcome', 'test', 'Preview a card', { p: 'ManageGuild', o: 'kind
 const TIERS = ['extra_owner', 'trusted_mod', 'extra_mod'], PUNISH = ['ban', 'kick', 'strip', 'quarantine'], GUARD_KEYS = Object.keys(GUARDS);
 d('staff', 'staff', 'panel', 'Interactive staff & trust panel', { t: 1, e: true });
 d('staff', 'trust', 'trust', 'Add/remove a user or role in a staff tier', { t: 1, risk: true, o: 'tier:s!,user:u,role:r,remove:b', ax: axis({ tier: TIERS, remove: [false, true] }) });
+d('staff', 'staff', 'command-os', 'Command OS: what needs attention on this server, from real data', { t: 2, e: true });
+d('staff', 'staff', 'task-add', 'Add a staff task, optionally assigned to a staff member', { t: 2, e: true, o: 'title:s!,user:u' });
+d('staff', 'staff', 'task-list', 'Open staff tasks (or all, or only yours)', { t: 2, e: true, o: 'filter:s', ax: axis({ filter: ['open', 'done', 'mine'] }) });
+d('staff', 'staff', 'task-done', 'Mark a staff task done', { t: 2, e: true, o: 'id:i!' });
+d('staff', 'staff', 'task-remove', 'Remove a staff task', { t: 2, risk: true, e: true, o: 'id:i!' });
 d('security', 'dashboard', 'dashboard', 'Interactive control dashboard', { t: 1, e: true });
 d('security', 'antinuke', 'panel', 'Anti-Nuke dashboard tab', { t: 1, e: true });
 d('security', 'antinuke', 'toggle', 'Turn anti-nuke on/off', { t: 1, risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
@@ -146,6 +151,10 @@ d('backups', 'backup', 'import', 'Restore missing roles/channels from a backup .
 d('backups', 'backup', 'list', 'List snapshots', { t: 1, e: true });
 d('backups', 'backup', 'diff', 'Preview what a restore would add', { t: 1, o: 'id:i!' });
 d('backups', 'backup', 'restore', 'Restore missing items from a snapshot (owner only)', { t: 0, risk: true, cd: 60000, o: 'id:i!' });
+d('backups', 'backup', 'config-save', 'Save a revision of ECLIPSE’s settings for this server', { t: 1, e: true, o: 'note:s' });
+d('backups', 'backup', 'config-list', 'Settings revisions you can compare or roll back to', { t: 1, e: true });
+d('backups', 'backup', 'config-diff', 'What rolling back to a settings revision would change', { t: 1, e: true, o: 'id:i!' });
+d('backups', 'backup', 'config-restore', 'Roll ECLIPSE settings back to a revision (owner only, undoable)', { t: 0, risk: true, cd: 30000, e: true, o: 'id:i!' });
 d('backups', 'backup', 'auto', 'Auto-backup interval in hours (0 = off)', { t: 1, risk: true, o: 'hours:i!', ax: axis({ hours: [0, 1, 3, 6, 12, 24, 48, 72, 168] }) });
 d('backups', 'backup', 'dm', 'Get every auto-backup file in your DMs (owners only)', { t: 1, e: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('backups', 'backup', 'delete', 'Delete a snapshot', { t: 1, risk: true, o: 'id:i!' });
@@ -424,7 +433,7 @@ d('autoresponder', 'autoresponder', 'remove', 'Delete an auto responder', { p: '
 d('autoresponder', 'autoresponder', 'toggle', 'Turn an auto responder on or off', { p: 'ManageGuild', g: 2, o: 'id:i!' });
 d('autoresponder', 'autoresponder', 'list', 'List auto responders', { p: 'ManageGuild', g: 2, e: true });
 d('autoresponder', 'autoresponder', 'clear', 'Delete every auto responder', { p: 'ManageGuild', g: 1, risk: true });
-d('welcomebanner', 'banner', 'banner', 'Welcome banner: set it up, preview it, switch it on/off, pick a template', { p: 'ManageGuild', o: 'action:s,channel:c,template:s,message:s', ax: axis({ action: ['setup', 'preview', 'on', 'off', 'template'], template: ['midnight', 'aurora', 'neon', 'minimal', 'cosmic', 'glass'] }) });
+d('welcomebanner', 'banner', 'banner', 'Welcome banner: set it up, preview it, switch it on/off, pick a template', { p: 'ManageGuild', o: 'action:s,channel:c,template:s,message:s', ax: axis({ action: ['setup', 'preview', 'on', 'off', 'template'], template: ['midnight', 'aurora', 'neon', 'minimal', 'cosmic', 'glass', 'eclipse'] }) });
 d('sentinel', 'sentinel', 'sentinel', 'Error incidents, AI diagnosis and the alert channel (operators only)', { p: 'ManageGuild', e: true, o: 'action:s,id:s,channel:c', ax: axis({ action: ['status', 'incidents', 'diagnose', 'channel'] }) });
 d('snipe', 'snipe', 'snipe', 'Show deleted messages in this channel, or manage snipe: stats, clear, on, off', { p: 'ManageMessages', e: true, o: 'action:s,amount:i,user:u,keep:i', ax: axis({ action: ['show', 'stats', 'clear', 'on', 'off'], amount: range(1, 10), keep: [5, 10, 25, 50, 100, 200] }) });
 d('sticky', 'sticky', 'set', 'Keep a message at the bottom of a channel', { p: 'ManageMessages', g: 2, risk: true, o: 'message:s!,channel:c,title:s' });

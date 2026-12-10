@@ -118,7 +118,7 @@ export function TicketManagerPanel({ sessionToken }: TicketManagerPanelProps) {
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1E2433]">
+            <tbody className="divide-y divide-[var(--ecl-border)]">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-slate-500">
