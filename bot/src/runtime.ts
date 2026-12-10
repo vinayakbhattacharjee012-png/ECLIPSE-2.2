@@ -15,6 +15,7 @@ import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
 import { STALE, autoDefer, direct, exec, findEntry, friendlyError, respond, resolveRun, unanswerable } from './core/dispatch.ts';
 import { problemCard } from './ui/theme.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
+import { InstanceLeaseManager } from './core/lease.ts';
 import { buildCommands } from './core/commands.ts';
 import { buildInviteUrl, registerCommands } from './core/register.ts';
 import { presenceLine } from './core/presence.ts';
@@ -46,7 +47,7 @@ import {
   resetDailyRam,
 } from './modules/cleanup/index.ts';
 
-export type BotState = 'awaiting_token' | 'connecting' | 'ready' | 'error' | 'stopped';
+export type BotState = 'awaiting_token' | 'connecting' | 'ready' | 'error' | 'stopped' | 'standby';
 
 export interface LogEntry {
   ts: number;
@@ -808,6 +809,36 @@ class EclipseRuntime {
       return { ok: false, status: this.getStatus() };
     }
 
+    return this.claimLease();
+  }
+
+  private lease: InstanceLeaseManager | null = null;
+  private leaseRunning = false;
+  private leaseOwned = false;
+
+  /** Only the instance holding the lease connects to Discord, so two copies never answer the same event twice. */
+  private async claimLease(): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
+    if (!this.lease) {
+      this.lease = new InstanceLeaseManager(
+        this.getStore(),
+        async () => { this.leaseOwned = true; await this.connectNow(); },
+        async () => { this.leaseOwned = false; await this.stopBot(false, 'Another ECLIPSE copy took over the bot', true); },
+      );
+    }
+    // A free lease is taken, and the bot connects, inside start(). Afterwards, a held lease reconnects directly.
+    if (!this.leaseRunning) { this.leaseRunning = true; await this.lease.start(); }
+    else if (this.leaseOwned) await this.connectNow();
+    if (!this.leaseOwned) {
+      this.state = 'standby';
+      this.lastError = 'Another ECLIPSE copy is running this bot. This copy takes over if that copy stops.';
+      this.log('warn', this.lastError);
+      return { ok: false, status: this.getStatus() };
+    }
+    return { ok: this.state === 'ready', status: this.getStatus() };
+  }
+
+  private async connectNow(): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
+    const env = getEnv();
     await this.stopBot(false, 'Reconnecting', true);
     this.manualStop = false;
     this.lastFatalAuthError = false;
@@ -856,6 +887,8 @@ class EclipseRuntime {
 
   async stopBot(clearToken = false, reason = 'Manual disconnect', internal = false) {
     if (!internal) {
+      this.leaseRunning = false;
+      await this.lease?.stop();
       this.manualStop = true;
       this.cancelReconnect();
       this.stopWatchdog();

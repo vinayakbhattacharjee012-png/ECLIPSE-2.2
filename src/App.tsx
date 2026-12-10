@@ -201,6 +201,13 @@ export default function App() {
         Icon: CheckCircle2,
       };
     }
+    if (s === 'standby') {
+      return {
+        label: 'Standby: another copy is running the bot',
+        tone: 'text-slate-400',
+        Icon: Clock,
+      };
+    }
     if (s === 'connecting') {
       return {
         label: 'Connecting to Discord Gateway',

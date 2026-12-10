@@ -33,16 +33,15 @@ export class InstanceLeaseManager {
 
   private async tryAcquire() {
     const now = Date.now();
+    // The shared record wins over this copy's local one: a local copy can be stale or belong to another host.
     let current = this.store.get<{ owner: string; expiresAt: number }>('bot_state', LEASE_KEY);
-    if (!current) {
-      try {
-        const fetched = await getBotState(LEASE_KEY);
-        if (fetched && typeof fetched === 'object') {
-          current = fetched as { owner: string; expiresAt: number };
-          this.store.set('bot_state', LEASE_KEY, current);
-        }
-      } catch {}
-    }
+    try {
+      const fetched = await getBotState(LEASE_KEY);
+      if (fetched && typeof fetched === 'object') {
+        current = fetched as { owner: string; expiresAt: number };
+        this.store.set('bot_state', LEASE_KEY, current);
+      }
+    } catch {}
 
     const hasValidActiveLease = current && current.owner !== this.ownerId && current.expiresAt > now;
 

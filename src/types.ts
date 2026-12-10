@@ -1,4 +1,4 @@
-export type BotState = 'awaiting_token' | 'connecting' | 'ready' | 'error' | 'stopped';
+export type BotState = 'awaiting_token' | 'connecting' | 'ready' | 'error' | 'stopped' | 'standby';
 
 export interface GuildSummary {
   id: string;
