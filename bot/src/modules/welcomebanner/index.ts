@@ -1,9 +1,6 @@
 // Welcome Banner 2.0: customisable 1024x420 PNG welcome banners, rejoin detection, welcome DM/role, and join logs.
 import { AttachmentBuilder, type GuildMember, type User } from 'discord.js';
 import { createCanvas, loadImage } from '@napi-rs/canvas';
-import { readFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { avatarOf, fit } from '../../ui/card.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import type { Store } from '../../storage/store.ts';
@@ -16,10 +13,23 @@ export const TEMPLATES = {
   minimal: { label: 'Minimal Slate', bg: '#0B0F1A', glow: '#F8FAFC', from: '#0B0F1A', to: '#101525', accent: '#F8FAFC' },
   cosmic: { label: 'Cosmic Indigo', bg: '#06040F', glow: '#A78BFA', from: '#06040F', to: '#2A1458', accent: '#A78BFA' },
   glass: { label: 'Obsidian Glass', bg: '#151D30', glow: '#22D3EE', from: '#151D30', to: '#24314F', accent: '#38BDF8' },
-  eclipse: { label: 'ECLIPSE Brand', bg: '#09090B', glow: '#8B5CF6', from: '#09090B', to: '#1B1030', accent: '#8B5CF6' },
+  eclipse: { label: 'Eclipse Elite', bg: '#080B14', glow: '#8B5CF6', from: '#080B14', to: '#151D30', accent: '#8B5CF6' },
+  cyberpunk: { label: 'Cyberpunk Red', bg: '#12050A', glow: '#F43F5E', from: '#12050A', to: '#3F0D1B', accent: '#F43F5E' },
+  emerald: { label: 'Emerald Matrix', bg: '#02120B', glow: '#10B981', from: '#02120B', to: '#063B25', accent: '#101B81' },
+  sunset: { label: 'Sunset Amber', bg: '#160904', glow: '#F59E0B', from: '#160904', to: '#431D08', accent: '#F59E0B' },
+  royal: { label: 'Royal Gold', bg: '#0F0818', glow: '#EAB308', from: '#0F0818', to: '#321D4F', accent: '#EAB308' },
+  arctic: { label: 'Arctic Frost', bg: '#04101A', glow: '#67E8F9', from: '#04101A', to: '#0E314D', accent: '#67E8F9' },
+  plasma: { label: 'Plasma Violet', bg: '#13041A', glow: '#C084FC', from: '#13041A', to: '#3B0764', accent: '#C084FC' },
+  matrix: { label: 'Matrix Hacker', bg: '#021008', glow: '#4ADE80', from: '#021008', to: '#064E3B', accent: '#4ADE80' },
+  inferno: { label: 'Inferno Blaze', bg: '#1A0604', glow: '#FB923C', from: '#1A0604', to: '#5C1D06', accent: '#FB923C' },
+  zenith: { label: 'Zenith Crimson', bg: '#1A0404', glow: '#EF4444', from: '#1A0404', to: '#5C0606', accent: '#EF4444' },
+  neptune: { label: 'Neptune Abyss', bg: '#030C1B', glow: '#3B82F6', from: '#030C1B', to: '#1E3A8A', accent: '#3B82F6' },
+  amethyst: { label: 'Amethyst Haze', bg: '#0D0614', glow: '#9333EA', from: '#0D0614', to: '#4C1D95', accent: '#9333EA' },
+  starlight: { label: 'Starlight Silver', bg: '#0B0D13', glow: '#E2E8F0', from: '#0B0D13', to: '#1E293B', accent: '#E2E8F0' },
+  supernova: { label: 'Supernova Gold', bg: '#140E04', glow: '#FACC15', from: '#140E04', to: '#713F12', accent: '#FACC15' },
+  phantom: { label: 'Phantom Shadow', bg: '#050505', glow: '#A1AABD', from: '#050505', to: '#171717', accent: '#A1AABD' },
+  valkyrie: { label: 'Valkyrie Steel', bg: '#080E14', glow: '#38BDF8', from: '#080E14', to: '#1E293B', accent: '#38BDF8' },
 } as const;
-
-const ECLIPSE_ART = resolve(dirname(fileURLToPath(import.meta.url)), '../../../assets/eclipse-banner.png');
 
 export type Template = keyof typeof TEMPLATES;
 export type BannerLayout = 'classic' | 'centered' | 'split' | 'compact';
@@ -192,13 +202,6 @@ export async function renderBanner(o: RenderBannerOptions): Promise<Buffer> {
   bg.addColorStop(1, to);
   x.fillStyle = bg;
   x.fillRect(0, 0, W, H);
-
-  // Brand artwork, centre-cropped to cover the 1024x420 canvas
-  if (o.template === 'eclipse') {
-    const art = await loadImage(readFileSync(ECLIPSE_ART));
-    const k = Math.max(W / art.width, H / art.height);
-    x.drawImage(art, (W - art.width * k) / 2, (H - art.height * k) / 2, art.width * k, art.height * k);
-  }
 
   // Optional custom remote background image (safe http/https only, with dark scrim)
   const bgUrl = safeHttpUrl(o.backgroundUrl);

@@ -188,11 +188,19 @@ async function messageConfirmUI(message: any, actorId: string, text: string): Pr
 /** Send a handler Reply on an interaction (auto-defer after 2s so nothing times out). */
 export async function respond(i: any, r: Reply) {
   if (!r) return;
-  const e = typeof r === 'string' ? problemCard(r) : null, ok = typeof r === 'string' && !e ? doneCard(r) : null; // refusals (private) and confirmations (public) look the same for slash and prefix
+  const e = typeof r === 'string' ? problemCard(r) : null, ok = typeof r === 'string' && !e ? doneCard(r) : null;
   const o: Exclude<Reply, string | void> = e ? { embeds: [e], flags: MessageFlags.Ephemeral } : ok ? { embeds: [ok], allowedMentions: { parse: [] } } : typeof r === 'string' ? { content: r } : r;
-  if (o.modal) return i.showModal(o.modal);
-  if (i.deferred || i.replied) { const { flags, ...rest } = o as any; return i.editReply({ components: [], ...rest, ...((Number(flags) & MessageFlags.IsComponentsV2) ? { flags: MessageFlags.IsComponentsV2 } : {}) }); }
-  return i.reply(o);
+  if (o.modal) return i.showModal(o.modal).catch(() => {});
+  try {
+    if (i.deferred || i.replied) { const { flags, ...rest } = o as any; return await i.editReply({ components: [], ...rest, ...((Number(flags) & MessageFlags.IsComponentsV2) ? { flags: MessageFlags.IsComponentsV2 } : {}) }); }
+    return await i.reply(o);
+  } catch (err: any) {
+    if (err?.code === 10062 || err?.code === 40060 || /already been acknowledged|unknown interaction/i.test(err?.message)) {
+      const { flags, ...rest } = o as any;
+      return await i.followUp({ components: [], ...rest }).catch(() => {});
+    }
+    throw err;
+  }
 }
 export function autoDefer(i: any, ephemeral = false) {
   const t = setTimeout(() => { if (!i.deferred && !i.replied) i.deferReply({ flags: ephemeral ? 64 : undefined }).catch(() => {}); }, 2000);
