@@ -11,6 +11,7 @@ import * as insights from './bot/src/web/insights.ts';
 import * as ctl from './bot/src/web/control.ts';
 import * as setup from './bot/src/web/setup.ts';
 import * as modc from './bot/src/web/modcenter.ts';
+import { community, limit } from './site-api.ts';
 
 interface Session { uid: string; name: string; avatar: string | null; exp: number; csrf: string }
 // Sessions live in the store (survives restarts), keyed by a hash so a leaked snapshot can't be replayed as a cookie.
@@ -55,18 +56,18 @@ export function registerDashboard(app: Express) {
   app.get('/api/dash/callback', async (req, res) => {
     const state = String(req.query.state ?? ''), code = String(req.query.code ?? ''), want = cookies(req).dash_state;
     setCookie(req, res, 'dash_state', '', 0);
-    if (!code || !state || !want || state.length !== want.length || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(want))) return void res.redirect('/#/dashboard?error=state');
+    if (!code || !state || !want || state.length !== want.length || !crypto.timingSafeEqual(Buffer.from(state), Buffer.from(want))) return void res.redirect('/dashboard?error=state');
     try {
       const tok = await fetch(`${API}/oauth2/token`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ client_id: getEnv().clientId ?? '', client_secret: secret(), grant_type: 'authorization_code', code, redirect_uri: `${baseUrl(req)}/api/dash/callback` }) });
-      if (!tok.ok) return void res.redirect('/#/dashboard?error=login');
+      if (!tok.ok) return void res.redirect('/dashboard?error=login');
       const { access_token } = (await tok.json()) as { access_token: string };
-      const me = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${access_token}` } }); if (!me.ok) return void res.redirect('/#/dashboard?error=login');
+      const me = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${access_token}` } }); if (!me.ok) return void res.redirect('/dashboard?error=login');
       const u = (await me.json()) as { id: string; username: string; global_name?: string; avatar?: string };
       const sid = crypto.randomBytes(32).toString('base64url');
       sessions.set(sid, { uid: u.id, name: u.global_name || u.username, avatar: u.avatar ? `https://cdn.discordapp.com/avatars/${u.id}/${u.avatar}.png?size=64` : null, exp: Date.now() + WEEK, csrf: crypto.randomBytes(24).toString('base64url') });
-      setCookie(req, res, 'dash_sid', sid, WEEK / 1000); res.redirect('/#/dashboard');
-    } catch { res.redirect('/#/dashboard?error=login'); }
+      setCookie(req, res, 'dash_sid', sid, WEEK / 1000); res.redirect('/dashboard');
+    } catch { res.redirect('/dashboard?error=login'); }
   });
 
   app.post('/api/dash/logout', (req, res) => { sessions.delete(cookies(req).dash_sid ?? ''); setCookie(req, res, 'dash_sid', '', 0); res.json({ ok: true }); });
@@ -79,6 +80,11 @@ export function registerDashboard(app: Express) {
     if (req.method !== 'GET' && !same(String(req.headers['x-eclipse-csrf'] ?? ''), s.csrf ?? '')) return void res.status(403).json({ error: 'Session check failed. Reload the page.' });
     (res.locals as any).s = s; next();
   });
+
+  // Feature requests: signed-in members only; the session (not the request body) decides who is voting.
+  app.get('/api/dash/community/mine', (_req, res) => res.json({ voted: community.mine((res.locals as any).s.uid) }));
+  app.post('/api/dash/community/requests', limit('req', 10), (req, res) => { const r = community.add((res.locals as any).s.uid, req.body?.title, req.body?.body); res.status(r.ok ? 200 : 400).json(r); });
+  app.post('/api/dash/community/vote', limit('vote', 30), (req, res) => { const r = community.vote((res.locals as any).s.uid, String(req.body?.id ?? '')); res.status(r.ok ? 200 : 404).json(r); });
 
   app.get('/api/dash/guilds', async (_req, res) => {
     const c = eclipseRuntime.getClient(); if (!c?.isReady()) return void res.status(503).json({ error: 'The bot is offline right now.' });
@@ -182,6 +188,10 @@ export function registerDashboard(app: Express) {
   route('post', '/auto/wf/:wid/test', ({ d, g, m }, req) => auto.test(d, g, m, String(req.params.wid), req.body ?? {}));
   route('post', '/auto/wf/:wid/retry', ({ d, g, m }, req) => auto.retry(d, g, m, String(req.params.wid)));
   route('post', '/auto/wf/:wid/:kind', ({ d, g, m }, req) => auto.act(d, g, m, String(req.params.wid), String(req.params.kind)));
+  route('get', '/honeypot', ({ d, g }) => ctl.honeypotView(d, g));
+  route('get', '/invites', ({ d, g }) => ctl.invitesView(d, g));
+  route('get', '/appeals', ({ d, g }) => ctl.appealsList(d, g));
+  route('get', '/suggestions', ({ d, g }) => ctl.suggestionsList(d, g));
   route('get', '/secoverview', ({ d, g }) => ctl.securityOverview(d, g));
   route('get', '/control', ({ d, g }) => ctl.control(d, g));
   route('get', '/aimod', ({ d, g }) => ctl.aimodView(d, g));

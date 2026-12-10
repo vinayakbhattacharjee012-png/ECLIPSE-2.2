@@ -1,76 +1,60 @@
 import { useEffect, useState } from 'react';
 
-type Meta = { roles: { id: string; name: string }[]; channels: { id: string; name: string }[] };
-type Props = { gid: string; api: (url: string, init?: RequestInit) => Promise<any>; meta: Meta | null; onError: (msg: string) => void };
+type Props = { gid: string; api: (url: string, init?: RequestInit) => Promise<any>; meta?: unknown; onError: (msg: string) => void };
+type Honeypot = {
+  on: boolean; channel: string | null; channelName: string | null; action: string; quarantineSet: boolean;
+  total: number; recent: { ts: number; by: string; name: string | null; note: string }[];
+};
+const ACTION: Record<string, string> = { ban: 'Ban and delete messages', kick: 'Kick', strip: 'Remove roles', quarantine: 'Quarantine' };
+const card = 'rounded-2xl border border-white/[0.075] bg-[var(--ecl-panel)] p-5';
 
+/** Real honeypot state and detections. Setup stays in Discord (/honeypot setup, /honeypot action, /honeypot disable) so every change is audited there. */
 export default function HoneypotPanel({ gid, api, onError }: Props) {
-  const [enabled, setEnabled] = useState(true);
-  const [action, setAction] = useState('ban');
-  const [logs, setLogs] = useState<{ ts: string; user: string; channel: string }[]>([
-    { ts: 'Today at 12:45 PM', user: 'BadActor#0000', channel: '#trap-secret' },
-    { ts: 'Yesterday at 4:10 AM', user: 'RaidBot#1111', channel: '#trap-secret' },
-  ]);
+  const [d, setD] = useState<Honeypot | null>(null);
+  useEffect(() => {
+    let live = true;
+    api(`/api/dash/guild/${gid}/honeypot`).then((r) => live && setD(r)).catch((e) => onError(e.message));
+    return () => { live = false; };
+  }, [gid]);
 
-  const cardCls = 'rounded-2xl border border-white/[0.075] /90 p-5';
-  const inputCls = 'w-full rounded-xl border border-white/10  px-3.5 py-2.5 text-sm text-slate-100 outline-none focus:border-violet-400';
-
+  if (!d) return <div className={card}><p className="text-sm text-slate-400">Loading honeypot…</p></div>;
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-amber-500/20 bg-gradient-to-br from-amber-500/[0.12]   p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-[.16em] text-amber-400">Security / Honeypot</div>
-            <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">Honeypot Threat Control Centre</h2>
-            <p className="mt-1 text-sm text-slate-400">Trap automated raiders and bad actors who post in invisible or hidden trap channels.</p>
-          </div>
-          <span className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-300">🛡️ Active Shield</span>
-        </div>
-      </section>
+      <header>
+        <div className="text-xs font-semibold uppercase tracking-[.16em] text-amber-400">Protection / Honeypot</div>
+        <h2 className="mt-2 text-2xl font-semibold tracking-tight text-white">Honeypot trap</h2>
+        <p className="mt-1 text-sm text-slate-400">A hidden channel that punishes anyone who posts in it. Staff and whitelisted members are exempt.</p>
+      </header>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <section className={cardCls}>
-          <h3 className="font-semibold text-white mb-1">Honeypot Configuration</h3>
-          <p className="text-xs text-slate-500 mb-4">Set automated punishment when a user triggers the trap channel.</p>
-          <div className="space-y-4">
-            <div className="flex items-center justify-between py-2 border-b border-white/[0.06]">
-              <div>
-                <div className="text-sm font-medium text-white">Enable Honeypot Trap</div>
-                <div className="text-xs text-slate-400">Instantly flag and punish unauthorized users</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setEnabled(!enabled)}
-                className={`relative h-6 w-11 rounded-full transition-colors ${enabled ? 'bg-amber-600' : 'bg-white/10'}`}
-              >
-                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${enabled ? 'left-[22px]' : 'left-0.5'}`} />
-              </button>
-            </div>
-            <div>
-              <label className="block text-xs text-slate-400 mb-1.5">Punishment Action</label>
-              <select value={action} onChange={(e) => setAction(e.target.value)} className={inputCls}>
-                <option value="ban">Ban User & Delete Messages</option>
-                <option value="kick">Kick User</option>
-                <option value="quarantine">Quarantine Member</option>
-              </select>
-            </div>
-            <button type="button" onClick={() => alert('Honeypot settings saved.')} className="rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-500 transition shadow-lg shadow-amber-950/30">Save Settings</button>
-          </div>
+        <section className={card}>
+          <h3 className="mb-4 font-semibold text-white">Current setup</h3>
+          <dl className="divide-y divide-white/[0.06] text-sm">
+            <div className="flex justify-between py-3"><dt className="text-slate-400">Status</dt><dd className={d.on ? 'text-emerald-400' : 'text-slate-300'}>{d.on ? 'On' : 'Off'}</dd></div>
+            <div className="flex justify-between py-3"><dt className="text-slate-400">Trap channel</dt><dd className="text-white">{d.channelName ? `#${d.channelName}` : d.channel ? 'Channel no longer exists' : 'Not set'}</dd></div>
+            <div className="flex justify-between py-3"><dt className="text-slate-400">Punishment</dt><dd className="text-white">{ACTION[d.action] ?? d.action}</dd></div>
+            <div className="flex justify-between py-3"><dt className="text-slate-400">Detections recorded</dt><dd className="font-mono text-white">{d.total}</dd></div>
+          </dl>
+          {d.action === 'quarantine' && !d.quarantineSet && <p className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">No quarantine role is set, so offenders will only be flagged. Set one in Quarantine.</p>}
+          <p className="mt-4 text-xs text-slate-500">To change the setup, use <code className="text-violet-300">/honeypot setup</code>, <code className="text-violet-300">/honeypot action</code> or <code className="text-violet-300">/honeypot disable</code> in Discord.</p>
         </section>
 
-        <section className={cardCls}>
-          <h3 className="font-semibold text-white mb-1">Recent Trap Detections</h3>
-          <p className="text-xs text-slate-500 mb-4">Logged triggers caught by the honeypot channel.</p>
-          <div className="space-y-2.5">
-            {logs.map((l, i) => (
-              <div key={i} className="rounded-xl border border-white/[0.06]  p-3.5 text-xs">
-                <div className="flex items-center justify-between font-mono mb-1">
-                  <span className="text-amber-400 font-semibold">{l.user}</span>
-                  <span className="text-slate-500">{l.ts}</span>
-                </div>
-                <p className="text-slate-400">Triggered trap in <code className="text-violet-300">{l.channel}</code> — action executed.</p>
-              </div>
-            ))}
-          </div>
+        <section className={card}>
+          <h3 className="mb-1 font-semibold text-white">Recent detections</h3>
+          <p className="mb-4 text-xs text-slate-500">Recorded in the security incident log. The newest 25 are shown.</p>
+          {!d.recent.length ? <p className="text-sm text-slate-400">No one has triggered the trap.</p> : (
+            <ul className="space-y-2.5">
+              {d.recent.map((r, i) => (
+                <li key={i} className="rounded-xl border border-white/[0.06] p-3.5 text-xs">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="font-medium text-white">{r.name ?? r.by}</span>
+                    <time className="text-slate-500">{new Date(r.ts).toLocaleString()}</time>
+                  </div>
+                  <p className="text-slate-400">{r.note}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>

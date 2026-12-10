@@ -6,8 +6,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
 import { reportError } from './bot/src/core/sentinel.ts';
-import { commandsOverview } from './bot/src/modules/help/index.ts';
+import { getEnv } from './bot/src/core/env.ts';
+import { commandsOverview, inviteUrl, supportUrl } from './bot/src/modules/help/index.ts';
 import { registerDashboard } from './dashboard-api.ts';
+import { registerSiteApi, startHealthSampler } from './site-api.ts';
 import { flushPendingWrites, initDb, isDbConnected, recordAction } from './src/lib/db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -108,11 +110,16 @@ function requireAuth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
+const SETTING_KEYS = ['DISCORD_CLIENT_SECRET', 'CLIENT_ID', 'SUPPORT_URL', 'APP_URL', 'AI_API_URL', 'AI_API_KEY', 'AI_MODEL'];
+
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', 1); // one proxy hop (Render, Cloud Run): req.ip is the real client for rate limits
+  app.use((_req, res, next) => { res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'SAMEORIGIN', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()' }); next(); });
   app.use(express.json({ limit: '64kb' }));
   registerDashboard(app);
+  registerSiteApi(app, requireAuth);
 
   const healthPayload = () => {
     eclipseRuntime.ensureOnline();
@@ -220,6 +227,36 @@ async function startServer() {
     const token = extractBearer(req);
     if (token) sessions.delete(token);
     res.json({ ok: true });
+  });
+
+  // Public, non-secret facts for the marketing site. Invite/support links only exist when CLIENT_ID / SUPPORT_URL are configured; nothing is invented.
+  app.get('/api/public/info', (_req, res) => {
+    const s = eclipseRuntime.getStatus();
+    res.json({ inviteUrl: inviteUrl() ?? null, supportUrl: supportUrl() ?? null, dashboardConfigured: Boolean(getEnv().clientId && process.env.DISCORD_CLIENT_SECRET?.trim()), botState: s.state, guilds: s.state === 'ready' ? s.guildCount : null });
+  });
+
+  // Absolute-URL sitemap/robots built from the configured public URL (or the request host), so they are right on any deployment.
+  const siteOrigin = (req: Request) => (process.env.DASHBOARD_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '') || `${String(req.headers['x-forwarded-proto'] ?? req.protocol).split(',')[0]}://${req.headers['x-forwarded-host'] ?? req.headers.host}`;
+  app.get('/robots.txt', (req, res) => { res.type('text/plain').send(`User-agent: *\nAllow: /\nDisallow: /operator\nDisallow: /api/\n\nSitemap: ${siteOrigin(req)}/sitemap.xml\n`); });
+  app.get('/sitemap.xml', (req, res) => {
+    const o = siteOrigin(req);
+    res.type('application/xml').send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${['/', '/features', '/moderation', '/automod', '/leveling', '/tickets', '/antinuke', '/antiraid', '/verification', '/giveaways', '/polls', '/logging', '/invites', '/getting-started', '/faq', '/about', '/search', '/commands', '/protection', '/security', '/docs', '/changelog', '/community', '/assistant', '/status', '/support', '/terms', '/privacy'].map((p) => `  <url><loc>${o}${p}</loc></url>`).join('\n')}\n</urlset>\n`);
+  });
+
+  // Operator-managed site settings (for hosts where editing environment variables is awkward). Values are write-only: the API reports set/unset, never the value.
+  app.get('/api/operator/settings', requireAuth, (_req, res) => {
+    res.json({ keys: SETTING_KEYS.map((key) => ({ key, set: Boolean(process.env[key]) })) });
+  });
+  app.post('/api/operator/settings', requireAuth, (req, res) => {
+    const key = String(req.body?.key ?? ''), value = typeof req.body?.value === 'string' ? req.body.value.trim() : '';
+    if (!SETTING_KEYS.includes(key)) return void res.status(400).json({ error: 'Unknown setting.' });
+    if (value.length > 512 || /[\u0000-\u001f]/.test(value)) return void res.status(400).json({ error: 'Invalid value.' });
+    if (key === 'SUPPORT_URL' && value && !/^https:\/\/\S+$/.test(value)) return void res.status(400).json({ error: 'SUPPORT_URL must be an https link.' });
+    const store = eclipseRuntime.getStore(), saved = { ...(store.get<Record<string, string>>('settings', 'env') ?? {}) };
+    if (value) { saved[key] = value; process.env[key] = value; } else { delete saved[key]; delete process.env[key]; }
+    store.set('settings', 'env', saved); store.flush();
+    recordAction({ guildId: 'global', actorId: 'operator', actionType: 'operator', category: 'server', source: 'operator', phase: 'ok', feature: 'operator.settings', detail: `${value ? 'Set' : 'Cleared'} ${key}` });
+    res.json({ ok: true, key, set: Boolean(value) });
   });
 
   app.get('/api/bot/status', (req, res) => {
@@ -546,6 +583,9 @@ async function startServer() {
 
   initDb();
   await eclipseRuntime.getStore().load(); // pull saved data (Supabase, or the local file) before serving requests
+  // shortcut: settings saved from the operator console fill gaps only; a real environment variable always wins.
+  for (const [k, v] of Object.entries(eclipseRuntime.getStore().get<Record<string, string>>('settings', 'env') ?? {})) if (SETTING_KEYS.includes(k) && !process.env[k]) process.env[k] = v;
+  startHealthSampler();
 
   let keepAliveTimer: NodeJS.Timeout | null = null;
   let initialPingTimer: NodeJS.Timeout | null = null;

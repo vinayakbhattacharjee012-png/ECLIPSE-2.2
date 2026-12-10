@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: #07060b; }
+  .art { position: relative; width: 1024px; height: 1024px; overflow: hidden;
+    background:
+      radial-gradient(640px 640px at 62% 50%, rgba(139,92,246,.45), transparent 65%),
+      radial-gradient(520px 520px at 90% 100%, rgba(217,70,239,.28), transparent 62%),
+      linear-gradient(160deg, #0d0a18 0%, #07060b 100%);
+  }
+  svg { position: absolute; inset: 0; width: 1024px; height: 1024px; }
+</style>
+</head>
+<body>
+<div class="art" id="art">
+<svg viewBox="0 0 1024 1024" aria-hidden="true">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#A78BFA"/><stop offset=".55" stop-color="#8B5CF6"/><stop offset="1" stop-color="#D946EF"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#c4b5fd"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#e879f9"/>
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+      <stop offset=".6" stop-color="#8b5cf6" stop-opacity="0"/>
+      <stop offset=".8" stop-color="#a855f7" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#a855f7" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="14" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <mask id="crescent"><rect width="1024" height="1024" fill="#fff"/><circle cx="650" cy="400" r="330" fill="#000"/></mask>
+  </defs>
+
+  <!-- eclipse halo and ring -->
+  <circle cx="512" cy="512" r="440" fill="url(#halo)"/>
+  <circle cx="512" cy="512" r="330" fill="none" stroke="#6d28d9" stroke-opacity=".35" stroke-width="3"/>
+  <circle cx="512" cy="512" r="262" fill="#07060b"/>
+  <circle cx="512" cy="512" r="262" fill="none" stroke="url(#ring)" stroke-width="16" filter="url(#glow)"/>
+
+</svg>
+</div>
+</body>
+</html>

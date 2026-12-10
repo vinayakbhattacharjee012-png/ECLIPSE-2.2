@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<style>
+  html, body { margin: 0; padding: 0; background: #07060b; }
+  .banner {
+    position: relative; width: 1500px; height: 500px; overflow: hidden;
+    background:
+      radial-gradient(900px 620px at 84% 52%, rgba(139,92,246,.42), transparent 62%),
+      radial-gradient(700px 500px at 96% 100%, rgba(217,70,239,.30), transparent 60%),
+      linear-gradient(180deg, #0b0914 0%, #07060b 100%);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: #fff;
+  }
+  .stars { position: absolute; inset: 0; opacity: .5;
+    background-image:
+      radial-gradient(1px 1px at 120px 80px, #fff, transparent),
+      radial-gradient(1px 1px at 430px 420px, #c4b5fd, transparent),
+      radial-gradient(1.5px 1.5px at 640px 60px, #fff, transparent),
+      radial-gradient(1px 1px at 760px 300px, #e9d5ff, transparent),
+      radial-gradient(1px 1px at 1380px 120px, #fff, transparent),
+      radial-gradient(1px 1px at 1260px 430px, #f0abfc, transparent),
+      radial-gradient(1px 1px at 300px 260px, #fff, transparent),
+      radial-gradient(1.5px 1.5px at 1460px 330px, #fff, transparent);
+  }
+  .lockup { position: absolute; left: 96px; top: 92px; display: flex; align-items: center; gap: 22px; }
+  .lockup svg { width: 64px; height: 64px; }
+  .word { font-size: 30px; font-weight: 700; letter-spacing: .42em; }
+  h1 { position: absolute; left: 92px; top: 150px; margin: 0; font-size: 84px; line-height: 1; font-weight: 800; letter-spacing: -.02em; text-transform: uppercase; }
+  h1 .grad { background: linear-gradient(90deg, #a78bfa 0%, #c084fc 45%, #e879f9 100%); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .sub { position: absolute; left: 96px; top: 430px; font-size: 26px; color: #b8b3c9; letter-spacing: .02em; }
+  .sub b { color: #e9e5f5; font-weight: 600; }
+  .url { position: absolute; left: 96px; top: 466px; font-size: 20px; color: #8b5cf6; letter-spacing: .04em; }
+  .eclipse { position: absolute; left: 1030px; top: 50px; width: 400px; height: 400px; }
+</style>
+</head>
+<body>
+<div class="banner" id="banner">
+  <div class="stars"></div>
+
+  <div class="lockup">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <defs>
+        <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#A78BFA"/><stop offset=".55" stop-color="#8B5CF6"/><stop offset="1" stop-color="#D946EF"/>
+        </linearGradient>
+        <mask id="m"><rect width="100" height="100" fill="#fff"/><circle cx="64" cy="38" r="36" fill="#000"/></mask>
+      </defs>
+      <circle cx="48" cy="52" r="42" fill="url(#g)" mask="url(#m)"/>
+    </svg>
+    <div class="word">ECLIPSE</div>
+  </div>
+
+  <h1>The power behind<br/><span class="grad">your Discord</span><br/><span class="grad">community.</span></h1>
+
+  <div class="sub"><b>Moderation</b> &nbsp;·&nbsp; <b>Security</b> &nbsp;·&nbsp; <b>Community management</b></div>
+  <div class="url">eclipse-website-7ji0.onrender.com</div>
+
+  <svg class="eclipse" viewBox="0 0 420 420" aria-hidden="true">
+    <defs>
+      <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#c4b5fd"/><stop offset=".5" stop-color="#8b5cf6"/><stop offset="1" stop-color="#e879f9"/>
+      </linearGradient>
+      <radialGradient id="halo" cx="50%" cy="50%" r="50%">
+        <stop offset=".62" stop-color="#8b5cf6" stop-opacity="0"/>
+        <stop offset=".78" stop-color="#a855f7" stop-opacity=".35"/>
+        <stop offset="1" stop-color="#a855f7" stop-opacity="0"/>
+      </radialGradient>
+      <filter id="glow" x="-30%" y="-30%" width="160%" height="160%">
+        <feGaussianBlur stdDeviation="9" result="b"/>
+        <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+      </filter>
+    </defs>
+    <circle cx="210" cy="210" r="206" fill="url(#halo)"/>
+    <circle cx="210" cy="210" r="184" fill="none" stroke="#6d28d9" stroke-opacity=".35" stroke-width="1.5"/>
+    <circle cx="210" cy="210" r="150" fill="#07060b"/>
+    <circle cx="210" cy="210" r="150" fill="none" stroke="url(#ring)" stroke-width="7" filter="url(#glow)"/>
+  </svg>
+</div>
+</body>
+</html>

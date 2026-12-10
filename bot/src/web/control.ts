@@ -237,3 +237,34 @@ export function ticketFlowAct(d: D, g: G, actor: string, n: number, kind: string
   if (e) return { ok: false, error: e }; audit(d.store, d.client, { guildId: g.id, userId: actor, feature: `ticket.${kind}`, phase: 'ok', detail: `#${n} (dashboard)` }); return { ok: true };
 }
 export function saveTicketFlow(d: D, g: G, actor: string, b: any) { const e = saveMoves(d.store, g.id, b?.moves); if (e) return { ok: false, error: e }; audit(d.store, d.client, { guildId: g.id, userId: actor, feature: 'tickets.workflow', phase: 'ok', detail: 'moves saved (dashboard)' }); return { ok: true }; }
+
+// ── Read-only views of modules that are configured from Discord (honeypot, invites, appeals, suggestions). ──
+// Straight from the modules' own records; anonymous suggestions never carry their author.
+type Stat = { j: number; l: number; f: number; r: number };
+export function honeypotView(d: D, g: G) {
+  const cfg = { on: false, action: 'ban', ...(d.store.get('cfg:honeypot', g.id) ?? {}) } as { on: boolean; channel?: string; action: string };
+  const chName = cfg.channel ? (g as any).channels?.cache?.get(cfg.channel)?.name ?? null : null;
+  const hits = (secCfg(d.store, g.id).incidents as Inc[]).filter((x) => x.guard === 'honeypot').reverse();
+  return { on: !!cfg.on, channel: cfg.channel ?? null, channelName: chName, action: cfg.action, quarantineSet: !!secCfg(d.store, g.id).quarantine,
+    total: hits.length, recent: hits.slice(0, 25).map((x) => ({ ts: x.ts, by: x.by, name: nameOf(g, x.by), note: x.note })) };
+}
+export function invitesView(d: D, g: G) {
+  const cfg = { on: false, ...(d.store.get('cfg:invites', g.id) ?? {}) } as { on: boolean; log?: string }, st: Record<string, Stat> = d.store.get('invstats', g.id) ?? {};
+  const sum = (f: keyof Stat) => Object.values(st).reduce((n, s) => n + (s[f] ?? 0), 0), active = (s: Stat) => Math.max(0, s.j - s.l);
+  return { on: !!cfg.on, logChannel: cfg.log ?? null,
+    totals: { joins: sum('j'), left: sum('l'), fake: sum('f'), rejoins: sum('r') },
+    vanity: st['~v']?.j ?? 0, unknown: st['~u']?.j ?? 0,
+    top: Object.entries(st).filter(([id]) => !id.startsWith('~')).sort((a, b) => active(b[1]) - active(a[1]) || b[1].j - a[1].j).slice(0, 25)
+      .map(([id, s]) => ({ id, name: nameOf(g, id), joins: s.j, active: active(s), left: s.l, fake: s.f, rejoins: s.r })) };
+}
+export function appealsList(d: D, g: G) {
+  const all = rows<any>(d, 'appeals', g.id).sort((a, b) => b.ts - a.ts), n = (s: string) => all.filter((a) => a.status === s).length;
+  return { configured: !!d.store.get('cfg:appeals', g.id)?.channel, counts: { open: n('open'), approved: n('approved'), denied: n('denied') },
+    items: all.slice(0, 100).map((a) => ({ n: a.n, type: a.type, status: a.status, ts: a.ts, userId: a.userId, user: nameOf(g, a.userId), reason: String(a.reason ?? '').slice(0, 400), by: a.by ? nameOf(g, a.by) ?? a.by : null, note: a.note ?? null })) };
+}
+export function suggestionsList(d: D, g: G) {
+  const all = rows<any>(d, 'suggestion', g.id).sort((a, b) => b.ts - a.ts), n = (s: string) => all.filter((x) => x.status === s).length;
+  return { configured: !!d.store.get('cfg:suggest', g.id)?.channel, counts: { open: n('open'), considering: n('considering'), approved: n('approved'), denied: n('denied') },
+    items: all.slice(0, 100).map((s) => ({ n: s.n, text: String(s.text ?? '').slice(0, 400), status: s.status, ts: s.ts, up: s.up?.length ?? 0, down: s.down?.length ?? 0,
+      author: s.anon ? null : nameOf(g, s.uid) ?? s.uid, reason: s.reason ?? null, by: s.by ? nameOf(g, s.by) ?? s.by : null })) };
+}

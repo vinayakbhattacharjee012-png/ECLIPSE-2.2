@@ -1,15 +1,25 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { createRoot } from 'react-dom/client';
-import App from './App.tsx';
-import { PUBLIC_ROUTES, PublicSite } from './Public';
+import { PublicSite } from './Public';
+import { usePath, useSeo } from './site/router';
 import './index.css';
 
-/** Public pages (#/dashboard, #/commands, #/terms, …) live here so changes to the operator console in App.tsx can't unhook them. */
+// The private operator console (bot token entry, behind the operator secret key) is code-split so public visitors never download it.
+const App = lazy(() => import('./App.tsx'));
+
+/** Old hash links (#/features, #/dashboard?error=login, …) become real paths. */
+const legacy = window.location.hash.match(/^#(\/[a-z]+)(\?.*)?$/);
+if (legacy) window.history.replaceState({}, '', legacy[1] + (legacy[2] ?? ''));
+
+function Operator() {
+  useSeo('Operator console', 'Private operator console.', '/operator', { noindex: true });
+  useEffect(() => { document.documentElement.dataset.console = ''; }, []);
+  return <Suspense fallback={<div className="p-8 text-sm text-slate-400">Loading console…</div>}><App /></Suspense>;
+}
+
 function Root() {
-  const [hash, setHash] = useState(() => window.location.hash);
-  useEffect(() => { const f = () => setHash(window.location.hash); window.addEventListener('hashchange', f); return () => window.removeEventListener('hashchange', f); }, []);
-  const route = hash.split('?')[0];
-  return (PUBLIC_ROUTES as readonly string[]).includes(route) ? <PublicSite route={route} /> : <App />;
+  const path = usePath();
+  return path === '/operator' ? <Operator /> : <PublicSite path={path} />;
 }
 
 createRoot(document.getElementById('root')!).render(<Root />);
