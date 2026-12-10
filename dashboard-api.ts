@@ -188,6 +188,10 @@ export function registerDashboard(app: Express) {
   route('post', '/auto/wf/:wid/test', ({ d, g, m }, req) => auto.test(d, g, m, String(req.params.wid), req.body ?? {}));
   route('post', '/auto/wf/:wid/retry', ({ d, g, m }, req) => auto.retry(d, g, m, String(req.params.wid)));
   route('post', '/auto/wf/:wid/:kind', ({ d, g, m }, req) => auto.act(d, g, m, String(req.params.wid), String(req.params.kind)));
+  route('get', '/honeypot', ({ d, g }) => ctl.honeypotView(d, g));
+  route('get', '/invites', ({ d, g }) => ctl.invitesView(d, g));
+  route('get', '/appeals', ({ d, g }) => ctl.appealsList(d, g));
+  route('get', '/suggestions', ({ d, g }) => ctl.suggestionsList(d, g));
   route('get', '/secoverview', ({ d, g }) => ctl.securityOverview(d, g));
   route('get', '/control', ({ d, g }) => ctl.control(d, g));
   route('get', '/aimod', ({ d, g }) => ctl.aimodView(d, g));
