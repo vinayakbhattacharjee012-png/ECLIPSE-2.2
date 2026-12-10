@@ -3,6 +3,13 @@ import { resolveLogChannelId } from '../core/audit.ts';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { bar } from '../ui/theme.ts';
 import { addCase, card, gcfg, setGcfg, userCases } from './util.ts';
+import {
+  evaluateAutoMod5Message,
+  getAutoMod5Config,
+  recordAutoMod5Case,
+  recordAutoMod5Log,
+  resolveEscalation,
+} from './security5/automod5.ts';
 
 export type Rule = 'links' | 'lines' | 'stretch' | 'spam' | 'duplicates' | 'mentions' | 'invites' | 'caps' | 'zalgo' | 'emoji' | 'profanity';
 export interface AmCfg { rules: Record<string, { on: boolean; limit: number; action: string }>; words: string[]; esc: { timeout: number; kick: number; ban: number }; exemptChannels: string[]; exemptRoles: string[]; allow: string[]; timeoutMin: number; notify: boolean;
@@ -132,13 +139,126 @@ export async function syncNative(guild: Guild, store: Deps['store']): Promise<{ 
   } catch (e) { return { ...r, error: `Discord refused: ${String((e as Error).message).slice(0, 160)}` }; }
 }
 
+const v5Hist = new Map<string, { ts: number; content: string; mentions: number; hasLinks: boolean; isPromo: boolean }[]>();
+const v5Violations = new Map<string, { ts: number; category: any }[]>();
+
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
-    if (!m.inGuild() || m.author.bot || !m.member || m.member.permissions.has(P.ManageMessages)) return; // staff are exempt
+    if (!m.inGuild() || m.author.bot || !m.member) return;
+    const cfg5 = getAutoMod5Config(d.store, m.guildId);
+    if (cfg5.settings.bypassStaffWithManageMessages && m.member.permissions.has(P.ManageMessages)) return;
+    if (d.store.get<any>('cfg:security', m.guildId)?.trusted?.includes(m.author.id)) return;
+
+    const now = Date.now();
+    const key = `${m.guildId}:${m.author.id}`;
+    const roleIds = [...m.member.roles.cache.keys()];
+
+    // Run Auto Moderation 5.0 when a v5 config is persisted or active
+    if (d.store.get('cfg:automod5', m.guildId) && cfg5.settings.masterEnabled) {
+      const h5 = (v5Hist.get(key) ?? []).filter((x) => now - x.ts < 120_000);
+      const rV = (v5Violations.get(key) ?? []).filter((x) => now - x.ts < 3_600_000);
+      const evalRes = evaluateAutoMod5Message(
+        {
+          guildId: m.guildId,
+          userId: m.author.id,
+          username: m.author.username,
+          channelId: m.channelId,
+          messageId: m.id,
+          content: m.content,
+          userMentions: m.mentions.users.size,
+          roleMentions: m.mentions.roles.size,
+          roleIds,
+          now,
+          history: h5,
+          recentViolations: rV,
+        },
+        cfg5,
+      );
+      h5.push({
+        ts: now,
+        content: m.content,
+        mentions: m.mentions.users.size + m.mentions.roles.size,
+        hasLinks: /https?:\/\/|www\./i.test(m.content),
+        isPromo: /discord\.gg|twitch\.tv|youtube\.com\/@/i.test(m.content),
+      });
+      v5Hist.set(key, h5.slice(-25));
+      if (v5Hist.size > 5000) v5Hist.delete(v5Hist.keys().next().value!);
+
+      if (evalRes.matched && evalRes.primary) {
+        const primary = evalRes.primary;
+        const actions = evalRes.plannedActions;
+        const executed: typeof actions = [];
+        if (actions.includes('delete')) {
+          await m.delete().catch(() => {});
+          executed.push('delete');
+        }
+        rV.push({ ts: now, category: primary.category });
+        v5Violations.set(key, rV.slice(-30));
+
+        let caseNumber: number | undefined;
+        let totalStrikes = rV.length;
+        if (cfg5.settings.createCaseOnAction || actions.includes('createCase') || actions.includes('warn') || actions.includes('escalate')) {
+          const rec = recordAutoMod5Case(d.store, m.guildId, m.author.id, d.client.user!.id, primary);
+          caseNumber = rec.caseNumber;
+          totalStrikes = rec.totalAutomodStrikes;
+          executed.push('createCase');
+        }
+
+        const me = m.guild.members.me;
+        const canAct = Boolean(me && me.roles.highest.position > m.member.roles.highest.position && m.author.id !== m.guild.ownerId);
+        const escStep = actions.includes('escalate') ? resolveEscalation(cfg5, totalStrikes) : null;
+
+        if (canAct && me) {
+          if ((actions.includes('ban') || escStep?.action === 'ban') && primary.source !== 'ai' && me.permissions.has(P.BanMembers)) {
+            await m.member.ban({ reason: `NEBULA AutoMod 5.0: ${primary.ruleName}` }).catch(() => {});
+            executed.push('ban');
+          } else if ((actions.includes('kick') || escStep?.action === 'kick') && primary.source !== 'ai' && me.permissions.has(P.KickMembers)) {
+            await m.member.kick(`NEBULA AutoMod 5.0: ${primary.ruleName}`).catch(() => {});
+            executed.push('kick');
+          } else if ((actions.includes('timeout') || escStep?.action === 'timeout') && me.permissions.has(P.ModerateMembers)) {
+            const mins = escStep?.durationMinutes ?? cfg5.settings.defaultTimeoutMin;
+            await m.member.timeout(mins * 60_000, `NEBULA AutoMod 5.0: ${primary.ruleName}`).catch(() => {});
+            executed.push('timeout');
+          }
+        }
+
+        recordAutoMod5Log(d.store, {
+          ts: now,
+          guildId: m.guildId,
+          userId: m.author.id,
+          username: m.author.username,
+          channelId: m.channelId,
+          messageId: m.id,
+          category: primary.category,
+          ruleId: primary.ruleId,
+          ruleName: primary.ruleName,
+          reason: primary.reason,
+          excerpt: m.content.slice(0, 260),
+          actionsTaken: executed.length ? executed : actions,
+          confidence: primary.confidence,
+          source: primary.source,
+          caseNumber,
+          reviewStatus: evalRes.humanReviewRecommended ? 'pending_review' : 'none',
+        });
+
+        if (cfg5.settings.notifyInChannel && evalRes.responseMessage && 'send' in m.channel) {
+          void m.channel
+            .send({ content: `🛡️ ${evalRes.responseMessage}`, allowedMentions: { users: [m.author.id] } })
+            .then((x) => {
+              if (cfg5.responses.deleteAfterSec > 0) setTimeout(() => x.delete().catch(() => {}), cfg5.responses.deleteAfterSec * 1000);
+            })
+            .catch(() => {});
+        }
+        return;
+      }
+      return;
+    }
+
+    // Legacy fallback when v5 config has not been customized yet
+    if (m.member.permissions.has(P.ManageMessages)) return;
     const cfg = cfgOf(d.store, m.guildId); if (cfg.off || !Object.values(cfg.rules).some((r) => r.on)) return;
     if (cfg.exemptChannels.includes(m.channelId) || m.member.roles.cache.some((r) => cfg.exemptRoles.includes(r.id))) return;
-    if (d.store.get<any>('cfg:security', m.guildId)?.trusted?.includes(m.author.id)) return;
-    const key = `${m.guildId}:${m.author.id}`, h = (hist.get(key) ?? []).filter((x) => Date.now() - x.t < 30_000);
+    const h = (hist.get(key) ?? []).filter((x) => Date.now() - x.t < 30_000);
     const rule = evaluate(m.content, m.mentions.users.size, h, cfg);
     h.push({ t: Date.now(), c: m.content }); hist.set(key, h);
     if (hist.size > 5000) hist.delete(hist.keys().next().value!);
@@ -149,7 +269,6 @@ export const hook: Module['hook'] = (d) => {
     addCase(d.store, m.guildId, 'automod', m.author.id, d.client.user!.id, `rule:${rule}`);
     const n = userCases(d.store, m.guildId, m.author.id).filter((x) => x.type === 'automod').length;
     const t = tier(n, cfg.esc), me = m.guild.members.me!;
-    // Never act above the bot's own hierarchy.
     const ok = me.roles.highest.position > m.member.roles.highest.position && m.author.id !== m.guild.ownerId;
     if (ok) {
       if (t === 'ban' && me.permissions.has(P.BanMembers)) await m.member.ban({ reason: `automod: ${rule} (${n} strikes)` }).catch(() => {});

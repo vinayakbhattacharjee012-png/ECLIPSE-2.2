@@ -1,14 +1,32 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, type Message } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, type Message } from 'discord.js';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { audit } from '../core/audit.ts';
 import { card, eph, levelOf, pick, rnd, saveWallet, wallet, type Wallet } from './util.ts';
 import { randomUUID } from 'node:crypto';
 import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
-import { board as xpBoard, progress, rankOf, recordXp, renderRankCard, type Source } from './xpboard.ts';
-import { AttachmentBuilder } from 'discord.js';
+import { board as xpBoard, progress, rankOf, renderRankCard, type Source } from './xpboard.ts';
+import {
+  CURRENCY_SYMBOL,
+  adminAdjustBalance,
+  awardXp2,
+  checkMessageXpEligibility,
+  checkVoiceXpEligibility,
+  claimPeriodicReward,
+  getEconomyCfg2,
+  getLevelCfg2,
+  getMemberProg2,
+  listLedger2,
+  listSeasons2,
+  performPrestige2,
+  progressForXp,
+  refundPurchase2,
+  saveLevelCfg2,
+  saveMemberProg2,
+  transferCoins,
+} from './progression2/index.ts';
 
-const coin = (n: number) => `🪙 ${n.toLocaleString()}`;
+const coin = (n: number, sym = CURRENCY_SYMBOL) => `🪙 ${n.toLocaleString()} ${sym}`;
 const need = (w: Wallet, n: number) => (!Number.isInteger(n) || n < 1 ? 'Amount must be a positive whole number.' : w.coins < n ? `You only have ${coin(w.coins)}.` : null);
 const HOUR = 3600_000;
 
@@ -21,11 +39,20 @@ export const slotPayout = (bet: number, reels: string[], mode: string) => {
 };
 
 export const H: Record<string, Handler> = {
-  async balance(c) { const u = c.a.user ?? c.actor.user; return { content: `${u.username}: ${coin(wallet(c.store, c.guild.id, u.id).coins)}`, allowedMentions: { parse: [] } }; },
+  async balance(c) {
+    const u = c.a.user ?? c.actor.user;
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const prog = getMemberProg2(c.store, c.guild.id, u.id);
+    if (u.id !== c.actor.id && prog.hideBalance) {
+      return eph(`🔒 **${u.username}** keeps their ${econ.currencyName} balance private.`);
+    }
+    return { content: `${u.username}: ${coin(wallet(c.store, c.guild.id, u.id).coins, econ.currencySymbol)}`, allowedMentions: { parse: [] } };
+  },
   async daily(c) {
-    const w = wallet(c.store, c.guild.id, c.actor.id), left = w.lastDaily + 24 * HOUR - Date.now();
-    if (left > 0) return `⏳ Come back in ${Math.ceil(left / HOUR)}h.`;
-    w.coins += 250; w.lastDaily = Date.now(); saveWallet(c.store, c.guild.id, c.actor.id, w); return `✅ +${coin(250)} (balance ${coin(w.coins)}).`;
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const res = claimPeriodicReward(c.store, c.guild.id, c.actor.id, 'daily');
+    if (!res.ok) return `⏳ ${res.error}`;
+    return `✅ +${coin(res.amount, econ.currencySymbol)} (streak ${res.streak ?? 1} · balance ${coin(res.balance, econ.currencySymbol)}).`;
   },
   async work(c) {
     const w = wallet(c.store, c.guild.id, c.actor.id), left = w.lastWork + HOUR / 2 - Date.now();
@@ -33,10 +60,15 @@ export const H: Record<string, Handler> = {
     const pay = 50 + rnd(101); w.coins += pay; w.lastWork = Date.now(); saveWallet(c.store, c.guild.id, c.actor.id, w); return `🛠️ You worked and earned ${coin(pay)}.`;
   },
   async give(c) {
-    const to = c.a.user, n = Number(c.a.amount); if (to.bot || to.id === c.actor.id) return 'Pick another human.';
-    const a = wallet(c.store, c.guild.id, c.actor.id), e = need(a, n); if (e) return e;
-    const b = wallet(c.store, c.guild.id, to.id); a.coins -= n; b.coins += n; saveWallet(c.store, c.guild.id, c.actor.id, a); saveWallet(c.store, c.guild.id, to.id, b);
-    return { content: `💸 Sent ${coin(n)} to ${to}.`, allowedMentions: { parse: [] } };
+    const to = c.a.user, n = Number(c.a.amount);
+    if (to.bot || to.id === c.actor.id) return 'Pick another human.';
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const res = transferCoins(c.store, c.guild.id, c.actor.id, to.id, n);
+    if (!res.ok) return res.error;
+    return {
+      content: `💸 Sent ${coin(res.net, econ.currencySymbol)} to ${to}${res.tax > 0 ? ` (tax: ${coin(res.tax, econ.currencySymbol)})` : ''}.`,
+      allowedMentions: { parse: [] },
+    };
   },
   async rob(c) {
     const v = c.a.user; if (v.bot || v.id === c.actor.id) return 'Pick another human.';
@@ -62,10 +94,69 @@ export const H: Record<string, Handler> = {
     const it = String(c.a.item), price = Number(c.a.price), to = c.a.user; if (to.bot || to.id === c.actor.id) return 'Pick another human.';
     const w = wallet(c.store, c.guild.id, c.actor.id); if (!(w.items[it] > 0)) return `You do not own **${it}**.`; if (!(price >= 0)) return 'Bad price.';
     const id = randomUUID().slice(0, 8); c.store.set('trade', id, { gid: c.guild.id, from: c.actor.id, to: to.id, it, price, exp: Date.now() + 300_000 });
-    return { content: `${to}, **${c.actor.user.username}** offers **${it}** for ${coin(price)}.`, allowedMentions: { users: [to.id] },
-      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(`economy:trade:${id}`).setLabel('Accept').setStyle(ButtonStyle.Success))] };
+    return {
+      content: `${to}, **${c.actor.user.username}** offers **${it}** for ${coin(price)}.`,
+      allowedMentions: { users: [to.id] },
+      components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(`economy:trade:${id}`).setLabel('Accept').setStyle(ButtonStyle.Success))],
+    };
   },
   async top(c) { return board(c, 'coins'); },
+
+  // NEBULA Coins 2.0 subcommands
+  async 'economy.weekly'(c) {
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const res = claimPeriodicReward(c.store, c.guild.id, c.actor.id, 'weekly');
+    if (!res.ok) return eph(`⏳ ${res.error}`);
+    return `✅ Weekly claim: +${coin(res.amount, econ.currencySymbol)} (balance ${coin(res.balance, econ.currencySymbol)}).`;
+  },
+  async 'economy.monthly'(c) {
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const res = claimPeriodicReward(c.store, c.guild.id, c.actor.id, 'monthly');
+    if (!res.ok) return eph(`⏳ ${res.error}`);
+    return `✅ Monthly claim: +${coin(res.amount, econ.currencySymbol)} (balance ${coin(res.balance, econ.currencySymbol)}).`;
+  },
+  async 'economy.transfer'(c) {
+    const to = c.a.user;
+    if (!to || to.bot || to.id === c.actor.id) return eph('Pick another human member.');
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const res = transferCoins(c.store, c.guild.id, c.actor.id, to.id, Number(c.a.amount), c.a.note);
+    if (!res.ok) return eph(`⛔ ${res.error}`);
+    return {
+      content: `💸 Transferred ${coin(res.net, econ.currencySymbol)} to ${to}${res.tax > 0 ? ` (tax ${coin(res.tax, econ.currencySymbol)})` : ''} · Ref \`${res.txId}\``,
+      allowedMentions: { parse: [] },
+    };
+  },
+  async 'economy.wallet'(c) {
+    const u = c.a.user ?? c.actor.user;
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const cfg = getLevelCfg2(c.store, c.guild.id);
+    const w = wallet(c.store, c.guild.id, u.id);
+    const prog = getMemberProg2(c.store, c.guild.id, u.id);
+    if (u.id !== c.actor.id && prog.hideBalance) return eph(`🔒 **${u.username}** keeps their wallet private.`);
+    const p = progressForXp(cfg, w.xp);
+    return {
+      embeds: [
+        card(
+          `💳 ${u.username} — ${econ.currencyName} Wallet`,
+          `**Balance:** ${coin(w.coins, econ.currencySymbol)}\n**Level:** ${p.level} (${w.xp.toLocaleString()} XP) · **Prestige:** ${prog.prestige}\n**Daily Streak:** ${prog.dailyStreak} days\n**Badges:** ${prog.badges.join(', ') || 'None'}`,
+        ),
+      ],
+    };
+  },
+  async 'economy.transactions'(c) {
+    const u = c.a.user ?? c.actor.user;
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const rows = listLedger2(c.store, c.guild.id, { userId: u.id, limit: 12 });
+    const lines = rows.map((r) => `\`${r.txId}\` **${r.type}** · ${r.amount >= 0 ? `+${r.amount}` : r.amount} ${econ.currencySymbol} · ${r.note}`);
+    return { embeds: [card(`📒 ${u.username}'s Ledger`, lines.join('\n') || 'No recorded transactions yet.')] };
+  },
+  async 'economy.adjust'(c) {
+    const u = c.a.user;
+    const res = adminAdjustBalance(c.store, c.guild.id, c.actor.id, u.id, Number(c.a.amount), String(c.a.reason ?? ''));
+    if (!res.ok) return eph(`⛔ ${res.error}`);
+    return eph(`✅ Adjusted <@${u.id}> balance. New balance: ${coin(res.balance)} · Ref \`${res.txId}\``);
+  },
+
   // shop
   async list(c) { const s = c.store.get<any>('shop', c.guild.id) ?? {}; return { embeds: [card('🛒 Shop', Object.entries(s).map(([k, v]: any) => `**${k}** — ${coin(v.price)} (${v.kind})`).join('\n') || 'Empty.')] }; },
   async add(c) {
@@ -81,6 +172,11 @@ export const H: Record<string, Handler> = {
     if (it.kind === 'role') { const r = c.guild.roles.cache.get(it.roleId); if (!r || isDangerous(r) || c.me.roles.highest.position <= r.position) return 'That role can no longer be granted.'; await c.actor.roles.add(r, 'shop'); }
     w.coins -= cost; w.items[String(c.a.name)] = (w.items[String(c.a.name)] ?? 0) + qty; saveWallet(c.store, c.guild.id, c.actor.id, w); return `✅ Bought ${qty}× **${c.a.name}** for ${coin(cost)}.`;
   },
+  async 'shop.refund'(c) {
+    const res = refundPurchase2(c.store, c.guild.id, c.actor.id, String(c.a.purchase_id ?? ''), c.a.reason);
+    if (!res.ok) return eph(`⛔ ${res.error}`);
+    return eph(`✅ Refunded purchase \`${res.purchase.purchaseId}\` (+${coin(res.purchase.price)}).`);
+  },
   async inventory(c) { const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id); return { embeds: [card(`${u.username}'s inventory`, Object.entries(w.items).filter(([, n]) => n > 0).map(([k, n]) => `${k} ×${n}${w.equipped === k ? ' ✅' : ''}`).join('\n') || 'Empty.')] }; },
   async use(c) {
     const w = wallet(c.store, c.guild.id, c.actor.id), name = String(c.a.name), it = (c.store.get<any>('shop', c.guild.id) ?? {})[name];
@@ -88,22 +184,145 @@ export const H: Record<string, Handler> = {
     w.items[name]--; const xp = Math.floor(it.price / 2); w.xp += xp; saveWallet(c.store, c.guild.id, c.actor.id, w); return `🧪 Used **${name}**: +${xp} XP.`;
   },
   async equip(c) { const w = wallet(c.store, c.guild.id, c.actor.id), name = String(c.a.name); if (!(w.items[name] > 0)) return 'You do not own that.'; w.equipped = name; saveWallet(c.store, c.guild.id, c.actor.id, w); return `✅ Equipped **${name}**.`; },
+
   // levels
   async rank(c) {
-    const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id), buf = await renderRankCard({ user: u, xp: w.xp, rank: rankOf(c.store, c.guild.id, u.id), color: w.color });
-    return { content: `🏆 ${u.username} · level ${progress(w.xp).level}`, files: [new AttachmentBuilder(buf, { name: 'rank.png' })] };
+    const u = c.a.user ?? c.actor.user;
+    const cfg = getLevelCfg2(c.store, c.guild.id);
+    const econ = getEconomyCfg2(c.store, c.guild.id);
+    const w = wallet(c.store, c.guild.id, u.id);
+    const prog = getMemberProg2(c.store, c.guild.id, u.id);
+    const p = progressForXp(cfg, w.xp);
+    const buf = await renderRankCard({
+      user: u,
+      xp: w.xp,
+      rank: rankOf(c.store, c.guild.id, u.id),
+      color: prog.rankCard.accent || w.color || cfg.brandColor,
+      theme: prog.rankCard.theme,
+      progressStyle: prog.rankCard.progressStyle,
+      frame: prog.rankCard.frame,
+      prestige: prog.prestige,
+      coins: prog.hideBalance && u.id !== c.actor.id ? undefined : w.coins,
+      currencySymbol: econ.currencySymbol,
+      bio: w.bio,
+      customProgress: p,
+      showCoins: prog.rankCard.showCoins,
+      showPrestige: prog.rankCard.showPrestige,
+      showBio: prog.rankCard.showBio,
+    });
+    return { content: `🏆 ${u.username} · level ${p.level}${prog.prestige > 0 ? ` · Prestige ${prog.prestige}` : ''}`, files: [new AttachmentBuilder(buf, { name: 'rank.png' })] };
   },
   async rewardadd(c) {
     const r = c.a.role, e = checkRole(c.guild, c.actor, r) ?? (isDangerous(r) ? 'Role has dangerous permissions.' : null); if (e) return `⛔ ${e}`;
     const m = c.store.get<any>('rewards', c.guild.id) ?? {}; m[c.a.level] = r.id; c.store.set('rewards', c.guild.id, m); return `✅ Level ${c.a.level} → ${r}.`;
   },
   async rewardremove(c) { const m = c.store.get<any>('rewards', c.guild.id) ?? {}; delete m[c.a.level]; c.store.set('rewards', c.guild.id, m); return '✅ Removed.'; },
+
+  // Leveling 2.0 subcommands
+  async 'level.prestige'(c) {
+    const res = performPrestige2(c.store, c.guild.id, c.actor.id, c.actor.id);
+    if (!res.ok) return eph(`⛔ ${res.error}`);
+    return `✨ **${c.actor.user.username}** ascended to **Prestige ${res.prestige}** (+${coin(res.bonusCoins)})!`;
+  },
+  async 'level.compare'(c) {
+    const other = c.a.user;
+    if (!other) return eph('Pick a member to compare with.');
+    const cfg = getLevelCfg2(c.store, c.guild.id);
+    const w1 = wallet(c.store, c.guild.id, c.actor.id), w2 = wallet(c.store, c.guild.id, other.id);
+    const p1 = progressForXp(cfg, w1.xp), p2 = progressForXp(cfg, w2.xp);
+    const diff = w1.xp - w2.xp;
+    return {
+      embeds: [
+        card(
+          `⚔️ Level Comparison`,
+          `**${c.actor.user.username}:** Lv ${p1.level} · ${w1.xp.toLocaleString()} XP (Rank #${rankOf(c.store, c.guild.id, c.actor.id)})\n**${other.username}:** Lv ${p2.level} · ${w2.xp.toLocaleString()} XP (Rank #${rankOf(c.store, c.guild.id, other.id)})\n\nDifference: **${diff >= 0 ? `+${diff.toLocaleString()}` : diff.toLocaleString()} XP**`,
+        ),
+      ],
+    };
+  },
+  async 'level.activity'(c) {
+    const u = c.a.user ?? c.actor.user;
+    const cfg = getLevelCfg2(c.store, c.guild.id);
+    const prog = getMemberProg2(c.store, c.guild.id, u.id);
+    return {
+      embeds: [
+        card(
+          `📈 ${u.username}'s XP Activity`,
+          `**Daily XP:** ${prog.dailyXp.toLocaleString()}${cfg.dailyXpCap > 0 ? ` / ${cfg.dailyXpCap.toLocaleString()}` : ' (no cap)'}\n**Weekly XP:** ${prog.weeklyXp.toLocaleString()}${cfg.weeklyXpCap > 0 ? ` / ${cfg.weeklyXpCap.toLocaleString()}` : ' (no cap)'}\n**Lifetime XP:** ${prog.totalLifetimeXp.toLocaleString()}`,
+        ),
+      ],
+    };
+  },
+  async 'level.seasons'(c) {
+    const active = listSeasons2(c.store, c.guild.id).find((s) => s.status === 'active');
+    if (!active) return eph('No active XP season is running right now.');
+    const top = Object.entries(active.scores)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 10)
+      .map(([uid, xp], i) => `${i + 1}. <@${uid}> — **${xp.toLocaleString()} XP**`);
+    return {
+      embeds: [card(`🏆 Active Season: ${active.name} (${active.xpMultiplier}× XP)`, top.join('\n') || 'No season XP recorded yet.')],
+      allowedMentions: { parse: [] },
+    };
+  },
+  async 'level.xp'(c) {
+    const u = c.a.user;
+    const delta = Number(c.a.amount);
+    const reason = String(c.a.reason ?? 'Admin XP adjustment').trim();
+    if (!Number.isInteger(delta) || delta === 0) return eph('Amount must be a non-zero integer.');
+    const res = awardXp2(c.store, {
+      guildId: c.guild.id,
+      userId: u.id,
+      amount: delta,
+      source: 'admin',
+      actorId: c.actor.id,
+      reason,
+      bypassCaps: true,
+    });
+    return eph(`✅ Adjusted <@${u.id}> by ${res.awarded >= 0 ? `+${res.awarded}` : res.awarded} XP → Level **${res.newLevel}** (${res.newXp.toLocaleString()} XP).`);
+  },
+
   // profile / embeds
-  async view(c) { const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id); return { embeds: [card(u.username, `${w.bio ?? '*No bio*'}\n\n🪙 ${w.coins} · Lv ${levelOf(w.xp)} · XP ${w.xp}\nEquipped: ${w.equipped ?? 'nothing'}`, parseInt((w.color ?? '5865f2'), 16)).setThumbnail(u.displayAvatarURL())] }; },
+  async view(c) {
+    const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id);
+    const prog = getMemberProg2(c.store, c.guild.id, u.id);
+    const balText = prog.hideBalance && u.id !== c.actor.id ? 'Private' : `${w.coins.toLocaleString()} ${CURRENCY_SYMBOL}`;
+    return {
+      embeds: [
+        card(
+          u.username,
+          `${w.bio ?? '*No bio*'}\n\n🪙 ${balText} · Lv ${levelOf(w.xp)} · XP ${w.xp}${prog.prestige > 0 ? ` · ★ Prestige ${prog.prestige}` : ''}\nEquipped: ${w.equipped ?? 'nothing'}`,
+          parseInt((w.color ?? '5865f2').replace('#', ''), 16)
+        ).setThumbnail(u.displayAvatarURL()),
+      ],
+    };
+  },
   async set(c) {
     const w = wallet(c.store, c.guild.id, c.actor.id); if (c.a.bio) w.bio = String(c.a.bio).slice(0, 150);
     if (c.a.color) { const h = String(c.a.color).replace('#', ''); if (!/^[0-9a-f]{6}$/i.test(h)) return 'Color must be hex like `#ff8800`.'; w.color = h; }
     saveWallet(c.store, c.guild.id, c.actor.id, w); return eph('✅ Profile updated.');
+  },
+  async 'profile.privacy'(c) {
+    const prog = getMemberProg2(c.store, c.guild.id, c.actor.id);
+    if (c.a.hide_leaderboard !== undefined) prog.hideLeaderboard = !!c.a.hide_leaderboard;
+    if (c.a.hide_balance !== undefined) prog.hideBalance = !!c.a.hide_balance;
+    saveMemberProg2(c.store, c.guild.id, c.actor.id, prog);
+    return eph(`✅ Privacy updated: Leaderboard ${prog.hideLeaderboard ? 'hidden' : 'visible'}, Balance ${prog.hideBalance ? 'private' : 'visible'}.`);
+  },
+  async 'profile.customize'(c) {
+    const prog = getMemberProg2(c.store, c.guild.id, c.actor.id);
+    const themes = ['nebula', 'midnight', 'aurora', 'cyber', 'obsidian', 'minimal'];
+    const styles = ['gradient', 'solid', 'segmented'];
+    const frames = ['none', 'violet', 'cyan', 'gold', 'emerald'];
+    if (c.a.theme && themes.includes(String(c.a.theme))) prog.rankCard.theme = c.a.theme;
+    if (c.a.progress_style && styles.includes(String(c.a.progress_style))) prog.rankCard.progressStyle = c.a.progress_style;
+    if (c.a.frame && frames.includes(String(c.a.frame))) prog.rankCard.frame = c.a.frame;
+    if (c.a.accent && /^#?[0-9a-f]{6}$/i.test(String(c.a.accent))) {
+      const clean = String(c.a.accent).replace('#', '').toUpperCase();
+      prog.rankCard.accent = `#${clean}`;
+    }
+    saveMemberProg2(c.store, c.guild.id, c.actor.id, prog);
+    return eph(`🎨 Rank Card updated: theme **${prog.rankCard.theme}**, bar **${prog.rankCard.progressStyle}**, frame **${prog.rankCard.frame}**.`);
   },
   async save(c) {
     const h = String(c.a.color ?? '5865f2').replace('#', ''); if (!/^[0-9a-f]{6}$/i.test(h)) return 'Bad color.';
@@ -114,11 +333,12 @@ export const H: Record<string, Handler> = {
     const ch: any = c.a.channel ?? c.channel; await ch.send({ embeds: [card(t.t, t.d, parseInt(t.h, 16))], allowedMentions: { parse: [] } }); return eph('✅ Sent.');
   },
 };
+
 const board = (c: Parameters<Handler>[0], f: 'coins' | 'xp') => {
   const rows = c.store.entries<Wallet>('wallet', `${c.guild.id}:`).map(([k, w]) => [k.split(':')[1], w[f]] as const).sort((a, b) => b[1] - a[1]).slice(0, 10);
   return { embeds: [card(f === 'coins' ? '🏆 Richest' : '🏆 XP leaders', rows.map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString()}`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
 };
-// Current week/month use the split totals kept since this update; 'all' is the lifetime total on each wallet.
+
 H['level.top'] = async (c) => {
   const p = String(c.a.period ?? 'all'), src = String(c.a.source ?? 'all') as Source | 'all';
   if (p === 'all' && src !== 'all') return 'Text and voice splits are kept per week and per month. Use `period:week` or `period:month`.';
@@ -128,6 +348,7 @@ H['level.top'] = async (c) => {
   const title = `🏆 XP leaders · ${p === 'all' ? 'all time' : `this ${p}`}${src === 'all' ? '' : ` · ${src} XP`}`;
   return { embeds: [card(title, rows.slice(0, 10).map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString('en-US')} XP`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
 };
+
 H['level.config'] = async (c) => {
   const old = levelCfg(c.store, c.guild.id), next: Partial<LevelCfg> = {};
   if (c.a.min !== undefined) next.min = Number(c.a.min);
@@ -140,8 +361,10 @@ H['level.config'] = async (c) => {
   const merged = { ...old, ...next };
   if (merged.min > merged.max) return '⛔ The minimum XP cannot be more than the maximum.';
   c.store.set('cfg:levels', c.guild.id, merged);
+  saveLevelCfg2(c.store, c.guild.id, merged);
   return eph(`✅ Level-up settings saved: ${merged.min}–${merged.max} XP per message, ${merged.cooldownSec}s cooldown, ${merged.voice} XP per voice minute, announcements ${merged.announce ? `${merged.channel ? `in <#${merged.channel}>` : 'in the chat where the level-up happened'}` : 'off'}.`);
 };
+
 H['level.rewards'] = async (c) => {
   const m = c.store.get<Record<string, string>>('rewards', c.guild.id) ?? {};
   const rows = Object.entries(m).map(([lv, r]) => [Number(lv), r] as const).sort((a, b) => a[0] - b[0]);
@@ -164,39 +387,104 @@ export interface LevelCfg { min: number; max: number; voice: number; cooldownSec
 export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: `${EM.community.giveaway} {user} reached **level {level}**!`, announce: true };
 export const levelCfg = (s: Deps['store'], gid: string): LevelCfg => ({ ...LEVEL_DEFAULTS, ...(s.get<Partial<LevelCfg>>('cfg:levels', gid) ?? {}) });
 
-/** Add XP; on level-up give every reward role passed on the way and announce it (if a channel is given). */
-export async function grantXp(d: Pick<Deps, 'store'>, guild: Message['guild'] & {}, member: any, amount: number, channel?: any, src: Source = 'text') {
-  const gain = Math.max(0, Math.round(amount)), w = wallet(d.store, guild.id, member.id), before = levelOf(w.xp); w.xp += gain; saveWallet(d.store, guild.id, member.id, w);
-  recordXp(d.store, guild.id, member.id, gain, src);
-  const L = levelOf(w.xp); if (L <= before) return L;
-  audit(d.store, (guild as any).client ?? null, { guildId: guild.id, userId: member.id, feature: 'xp.levelup', phase: 'ok', detail: `level ${before} → ${L} (${w.xp} XP)` });
-  const rewards = d.store.get<Record<string, string>>('rewards', guild.id) ?? {}, me = guild.members.me!, got: string[] = [];
-  for (let lv = before + 1; lv <= L; lv++) {
-    const role = rewards[lv] && guild.roles.cache.get(rewards[lv]);
-    if (role && !isDangerous(role) && me.roles.highest.position > role.position && !member.roles.cache.has(role.id)) { await member.roles.add(role, `level ${lv} reward`).catch(() => {}); got.push(role.name); }
+/** Add XP via Progression 2.0; on level-up give reward roles + Nebula Coins and announce cleanly. */
+export async function grantXp(
+  d: Pick<Deps, 'store'>,
+  guild: Message['guild'] & {},
+  member: any,
+  amount: number,
+  channel?: any,
+  src: Source = 'text',
+  eventId?: string
+) {
+  const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
+  const res = awardXp2(d.store, {
+    guildId: guild.id,
+    userId: member.id,
+    amount: Math.max(0, Math.round(amount)),
+    source: src,
+    channelId: channel?.id,
+    roleIds,
+    eventId,
+  });
+  if (!res.leveledUp) return res.newLevel;
+
+  audit(d.store, (guild as any).client ?? null, {
+    guildId: guild.id,
+    userId: member.id,
+    feature: 'xp.levelup',
+    phase: 'ok',
+    detail: `level ${res.oldLevel} → ${res.newLevel} (${res.newXp} XP)`,
+  });
+
+  const rewards = d.store.get<Record<string, string>>('rewards', guild.id) ?? {};
+  const me = guild.members.me!;
+  const got: string[] = [];
+  for (let lv = res.oldLevel + 1; lv <= res.newLevel; lv++) {
+    const roleId = rewards[lv];
+    const role = roleId && guild.roles.cache.get(roleId);
+    if (role && !isDangerous(role) && me.roles.highest.position > role.position && !member.roles.cache.has(role.id)) {
+      await member.roles.add(role, `level ${lv} reward`).catch(() => {});
+      got.push(role.name);
+    }
   }
-  const cfg = levelCfg(d.store, guild.id), target: any = cfg.channel ? guild.channels.cache.get(cfg.channel) : channel;
+  if (res.coinsAwarded > 0) got.push(`+${res.coinsAwarded.toLocaleString()} ${CURRENCY_SYMBOL}`);
+
+  const cfg = levelCfg(d.store, guild.id);
+  const target: any = cfg.channel ? guild.channels.cache.get(cfg.channel) : channel;
   if (cfg.announce && target?.isSendable?.()) {
-    const t = cfg.msg.replace(/\{user\}/gi, `<@${member.id}>`).replace(/\{level\}/gi, String(L)).replace(/\{server\}/gi, guild.name).slice(0, 1800);
-    void target.send({ content: `${t}${got.length ? ` Reward: ${got.join(', ')}` : ''}`, allowedMentions: { users: [member.id] } }).catch(() => {});
+    const t = cfg.msg
+      .replace(/\{user\}/gi, `<@${member.id}>`)
+      .replace(/\{level\}/gi, String(res.newLevel))
+      .replace(/\{server\}/gi, guild.name)
+      .slice(0, 1800);
+    void target
+      .send({ content: `${t}${got.length ? ` Reward: ${got.join(', ')}` : ''}`, allowedMentions: { users: [member.id] } })
+      .catch(() => {});
   }
-  return L;
+  return res.newLevel;
 }
 
-// shortcut: a voice session is only paid out when the member leaves or changes state, so a restart mid-session loses that session's XP.
 const voice = new Map<string, { t: number; ch: string }>();
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
     if (!m.inGuild() || m.author.bot || !m.member) return;
-    const cfg = levelCfg(d.store, m.guildId), w = wallet(d.store, m.guildId, m.author.id); if (Date.now() - w.msgTs < cfg.cooldownSec * 1000) return;
-    w.msgTs = Date.now(); saveWallet(d.store, m.guildId, m.author.id, w);
-    await grantXp(d, m.guild, m.member, cfg.min + rnd(Math.max(0, cfg.max - cfg.min) + 1), m.channel);
+    const roleIds = [...m.member.roles.cache.keys()];
+    const check = checkMessageXpEligibility(d.store, m.guildId, m.author.id, {
+      content: m.content,
+      channelId: m.channelId,
+      roleIds,
+    });
+    if (!check.eligible) return;
+    const cfg = getLevelCfg2(d.store, m.guildId);
+    const w = wallet(d.store, m.guildId, m.author.id);
+    w.msgTs = Date.now();
+    saveWallet(d.store, m.guildId, m.author.id, w);
+    await grantXp(d, m.guild, m.member, cfg.min + rnd(Math.max(0, cfg.max - cfg.min) + 1), m.channel, 'text', `msg:${m.id}`);
   });
+
   d.client.on('voiceStateUpdate', async (o, n) => {
-    const mem = n.member ?? o.member; if (!mem || mem.user.bot) return;
-    const k = `${n.guild.id}:${mem.id}`, prev = voice.get(k), now = Date.now(), cfg = levelCfg(d.store, n.guild.id);
-    if (prev && prev.ch !== n.guild.afkChannelId && cfg.voice > 0) { const mins = Math.min(600, Math.floor((now - prev.t) / 60_000)); if (mins > 0) await grantXp(d, n.guild, mem, mins * cfg.voice, undefined, 'voice'); }
-    if (n.channelId && !n.selfDeaf && !n.serverDeaf) voice.set(k, { t: now, ch: n.channelId }); else voice.delete(k);
+    const mem = n.member ?? o.member;
+    if (!mem || mem.user.bot) return;
+    const k = `${n.guild.id}:${mem.id}`, prev = voice.get(k), now = Date.now(), cfg = getLevelCfg2(d.store, n.guild.id);
+    if (prev && prev.ch !== n.guild.afkChannelId && cfg.voice > 0) {
+      const mins = Math.min(600, Math.floor((now - prev.t) / 60_000));
+      if (mins > 0) await grantXp(d, n.guild, mem, mins * cfg.voice, undefined, 'voice');
+    }
+    const chMembers = n.channel ? [...n.channel.members.values()].filter((m) => !m.user.bot).length : 0;
+    const elig = n.channelId
+      ? checkVoiceXpEligibility(d.store, n.guild.id, {
+          channelId: n.channelId,
+          memberCount: chMembers,
+          selfMute: !!(n.selfMute || n.serverMute),
+          selfDeaf: !!(n.selfDeaf || n.serverDeaf),
+          isAfk: n.channelId === n.guild.afkChannelId,
+          roleIds: [...mem.roles.cache.keys()],
+        })
+      : { eligible: false };
+
+    if (elig.eligible && n.channelId) voice.set(k, { t: now, ch: n.channelId });
+    else voice.delete(k);
     if (voice.size > 20_000) voice.delete(voice.keys().next().value!);
   });
 };

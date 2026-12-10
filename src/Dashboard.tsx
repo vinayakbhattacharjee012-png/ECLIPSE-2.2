@@ -1,6 +1,5 @@
 import { TicketOps } from './components/TicketOps';
 import { AutomationStudio } from './components/AutomationStudio';
-import { SecurityOverview } from './components/SecurityOverview';
 import { DoomsdayPanel } from './components/DoomsdayPanel';
 import { Palette } from './components/Palette';
 import { ToastHost, toast } from './components/Toast';
@@ -11,10 +10,6 @@ import { EIcon } from './components/EIcon';
 import GiveawaysPolished from './components/GiveawaysPolished';
 import SetupWizard from './components/SetupWizard';
 import ModerationCenter from './components/ModerationCenter';
-import SettingsHistory from './components/SettingsHistory';
-import StaffTasks from './components/StaffTasks';
-import CommandOS from './components/CommandOS';
-import MemberDirectory from './components/MemberDirectory';
 import InvitesPanel from './components/InvitesPanel';
 import CommunityPanel from './components/CommunityPanel';
 import { CaseManagement, EventCenter } from './components/EventsCases';
@@ -23,6 +18,9 @@ import MessageTrackerPanel from './components/MessageTrackerPanel';
 import HoneypotPanel from './components/HoneypotPanel';
 import { TicketBuilderPanel } from './components/TicketBuilderPanel';
 import { TicketManagerPanel } from './components/TicketManagerPanel';
+import { SecurityCommandCenter } from './components/security5/SecurityCommandCenter';
+import { Progression2Suite } from './components/nebula2/Progression2Suite';
+import { Moderation2Suite } from './components/nebula2/Moderation2Suite';
 
 interface Me {
   configured: boolean;
@@ -97,21 +95,24 @@ type NavTab =
   | 'automation'
   | 'setup'
   | 'modcenter'
-  | 'confighist'
-  | 'stafftasks'
-  | 'commandos'
-  | 'directory';
+  | 'automod5'
+  | 'antinuke5'
+  | 'prog2'
+  | 'economy2'
+  | 'welcome2'
+  | 'mod2';
 
 const CATEGORIES = [
-  { name: 'Overview', icon: 'settings', items: [{ label: 'Command OS', id: 'commandos' }, { label: 'Control Center', id: 'control' }, { label: 'Auto Setup', id: 'setup' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
-  { name: 'Community', icon: 'star', items: [{ label: 'Onboarding', id: 'onboarding' }, { label: 'Verification Gate', id: 'verification' }, { label: 'XP & Leaderboards', id: 'leveling' }, { label: 'Quests & Achievements', id: 'engage' }, { label: 'Invites Tracker', id: 'invites' }] },
-  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation Center', id: 'modcenter' }, { label: 'Member Directory', id: 'directory' }, { label: 'Moderation Tools', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }, { label: 'Moderation Reports', id: 'reports' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
+  { name: 'Overview', icon: 'settings', items: [{ label: 'Control Center', id: 'control' }, { label: 'Auto Setup', id: 'setup' }, { label: 'Server Analytics', id: 'analytics' }, { label: 'Message Activity', id: 'messagetracker' }] },
+  { name: 'Security 5.0', icon: 'shield', items: [{ label: 'Security Command Center', id: 'secoverview' }, { label: 'Auto Moderation 5.0', id: 'automod5' }, { label: 'Anti-Nuke 5.0', id: 'antinuke5' }] },
+  { name: 'Community', icon: 'star', items: [{ label: 'Leveling & Economy 2.0', id: 'prog2' }, { label: 'Nebula Coins & Shop', id: 'economy2' }, { label: 'Welcome & Rank Studio', id: 'welcome2' }, { label: 'Onboarding', id: 'onboarding' }, { label: 'Verification Gate', id: 'verification' }, { label: 'XP & Leaderboards (Legacy)', id: 'leveling' }, { label: 'Quests & Achievements', id: 'engage' }, { label: 'Invites Tracker', id: 'invites' }] },
+  { name: 'Moderation', icon: 'gavel', items: [{ label: 'Moderation 2.0', id: 'mod2' }, { label: 'Moderation Center', id: 'modcenter' }, { label: 'Moderation Filters', id: 'moderation' }, { label: 'Case Management', id: 'cases' }, { label: 'AI Moderation Center', id: 'aimod' }, { label: 'Suspicious Activity', id: 'suspicious' }, { label: 'Moderation Reports', id: 'reports' }, { label: 'Jail System', id: 'jail' }, { label: 'Quarantine', id: 'quarantine' }, { label: 'Mod & Audit Logs', id: 'logs' }] },
   { name: 'Tickets & Support', icon: 'archive', items: [{ label: 'Ticket Operations', id: 'ticketops' }, { label: 'Manage Tickets', id: 'tickets-manager' }, { label: 'Ticket Panel Builder', id: 'tickets-builder' }] },
   { name: 'Automation', icon: 'settings', items: [{ label: 'Automation Studio', id: 'automation' }] },
-  { name: 'Staff', icon: 'lock', items: [{ label: 'Staff Tasks', id: 'stafftasks' }, { label: 'Recruitment', id: 'recruitment' }, { label: 'Anti-Nuke & Command Access', id: 'shield' }] },
+  { name: 'Staff', icon: 'lock', items: [{ label: 'Recruitment', id: 'recruitment' }, { label: 'Legacy Shield & Access', id: 'shield' }] },
   { name: 'Events & Engagement', icon: 'gift', items: [{ label: 'Events', id: 'events' }, { label: 'Polls', id: 'polls' }, { label: 'Giveaways', id: 'giveaways' }] },
-  { name: 'Protection', icon: 'shield', items: [{ label: 'Security Overview', id: 'secoverview' }, { label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }, { label: 'Doomsday Control Center', id: 'doomsday' }] },
-  { name: 'Server Tools', icon: 'settings', items: [{ label: 'Server Settings & Prefix', id: 'overview' }, { label: 'Settings History', id: 'confighist' }] },
+  { name: 'Protection', icon: 'shield', items: [{ label: 'Anti-Raid', id: 'antiraid' }, { label: 'Honeypot Shield', id: 'honeypot' }, { label: 'Doomsday Control Center', id: 'doomsday' }] },
+  { name: 'Server Tools', icon: 'settings', items: [{ label: 'Server Settings & Prefix', id: 'overview' }] },
 ];
 
 const ServerIcon = ({ g, size = 'w-9 h-9' }: { g: G; size?: string }) =>
@@ -168,7 +169,7 @@ export function Dashboard() {
   useEffect(() => { try { localStorage.setItem('eclipse.rail', railed ? '1' : '0'); } catch { /* optional */ } }, [railed]);
   useEffect(() => { const k = (e: KeyboardEvent) => { if (e.key === 'Escape') { setSidebarOpen(false); setNotificationsOpen(false); } }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   useEffect(() => { if (notificationsOpen && sel) { setAttn(null); api(`/api/dash/guild/${sel}/control`).then(setAttn).catch(() => setAttn({ error: true })); } }, [notificationsOpen, sel]);
-  const [openCats, setOpenCats] = useState<Record<string, boolean>>({ Overview: true });
+  const [openCats, setOpenCats] = useState<Record<string, boolean>>({ Overview: true, 'Security 5.0': true });
 
   const loginError = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('error');
 
@@ -251,10 +252,10 @@ export function Dashboard() {
 
   if (!me) {
     return (
-      <div className="min-h-screen bg-[var(--ecl-bg)] text-white flex items-center justify-center">
-        <div className="flex items-center gap-3  font-mono text-sm">
-          <div className="h-4 w-4 rounded-full border-2 border-[var(--ecl-accent)] border-t-transparent animate-spin" />
-          Loading ECLIPSE 3.0 Enterprise Dashboard...
+      <div className="min-h-screen bg-[var(--nebula-bg)] text-[var(--nebula-text)] flex items-center justify-center">
+        <div className="flex items-center gap-3 font-mono text-sm text-[var(--nebula-text-muted)]">
+          <div className="h-4 w-4 rounded-full border-2 border-[var(--nebula-primary)] border-t-transparent animate-spin" />
+          Loading NEBULA Guild Control Plane…
         </div>
       </div>
     );
@@ -262,22 +263,29 @@ export function Dashboard() {
 
   if (!me.user) {
     return (
-      <div className="min-h-screen bg-[var(--ecl-bg)] text-white flex flex-col justify-center items-center p-6">
-        <div className="w-full max-w-lg rounded-3xl border border-white/[0.08] bg-[var(--ecl-panel)] p-10 text-center shadow-2xl relative overflow-hidden">
-          <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 h-64 w-64 rounded-full bg-[var(--ecl-accent)]/10 blur-3xl pointer-events-none" />
-          <div className="mx-auto mb-6 grid h-16 w-16 place-items-center rounded-2xl bg-[var(--ecl-accent)]/20 border border-[var(--ecl-accent)]/30  shadow-xl">
-            <EIcon n="shield" size={32} />
+      <div className="min-h-screen bg-[var(--nebula-bg)] text-[var(--nebula-text)] flex flex-col justify-center items-center p-6">
+        <div className="w-full max-w-lg rounded-2xl border border-[var(--nebula-border)] bg-[var(--nebula-surface)] p-9 text-center relative overflow-hidden">
+          <div className="mx-auto mb-6 grid h-14 w-14 place-items-center rounded-xl bg-[var(--nebula-primary)]/15 border border-[var(--nebula-primary)]/30">
+            <EIcon n="shield" size={28} />
           </div>
-          <h1 className="text-2xl font-bold text-white mb-3">ECLIPSE 3.0 Control Centre</h1>
-          <p className="text-sm  mb-8 leading-relaxed">
-            Enterprise Discord bot management ecosystem. Log in with your Discord account to secure your servers with Anti-Nuke, automated moderation, and real-time security analytics.
+          <h1 className="text-2xl font-bold text-white mb-2.5 tracking-tight">NEBULA Guild Dashboard</h1>
+          <p className="text-sm text-[var(--nebula-text-muted)] mb-7 leading-relaxed">
+            Sign in with your Discord account to manage Anti-Nuke protection, moderation, ticketing, giveaways, and server audit logs.
           </p>
-          <a
-            href="/api/dash/login"
-            className="inline-flex items-center justify-center gap-2.5 rounded-xl bg-[var(--ecl-accent)] px-6 py-3 text-sm font-medium text-white hover:bg-violet-500 transition-all shadow-xl shadow-violet-600/30"
-          >
-            <span>Authenticate with Discord</span>
-          </a>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <a
+              href="/api/dash/login"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--nebula-primary)] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#7C3AED] transition-colors"
+            >
+              <span>Authenticate with Discord</span>
+            </a>
+            <a
+              href="#/"
+              className="inline-flex items-center justify-center gap-2 rounded-lg border border-[var(--nebula-border)] bg-[var(--nebula-surface-2)] px-4 py-2.5 text-sm font-medium text-[var(--nebula-text-muted)] hover:text-white transition-colors"
+            >
+              Operator Console
+            </a>
+          </div>
         </div>
       </div>
     );
@@ -285,32 +293,36 @@ export function Dashboard() {
 
   if (!sel) {
     return (
-      <div className="min-h-screen bg-[var(--ecl-bg)] text-white flex flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/[0.08] bg-[var(--ecl-bg)]/90 px-6 backdrop-blur-md">
+      <div className="min-h-screen bg-[var(--nebula-bg)] text-[var(--nebula-text)] flex flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[var(--nebula-border)] bg-[var(--nebula-bg)]/95 px-6 backdrop-blur-md">
           <div className="flex items-center gap-3">
-            <div className="grid h-9 w-9 place-items-center rounded-xl bg-[var(--ecl-accent)]/20 border border-[var(--ecl-accent)]/30 ">
-              <EIcon n="shield" size={20} />
+            <div className="grid h-9 w-9 place-items-center rounded-lg bg-[var(--nebula-primary)]/15 border border-[var(--nebula-primary)]/30">
+              <EIcon n="shield" size={18} />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-white tracking-tight">ECLIPSE</span>
-                <span className="rounded-md bg-[var(--ecl-accent)]/10 border border-[var(--ecl-accent)]/20 px-1.5 py-0.5 font-mono text-[10px] ">3.0</span>
-              </div>
+            <div className="flex items-center gap-2">
+              <span className="font-bold text-white tracking-tight">NEBULA</span>
+              <span className="rounded bg-[var(--nebula-surface-2)] border border-[var(--nebula-border)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--nebula-text-muted)]">GUILD</span>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-[var(--ecl-panel)] py-1.5 pl-2 pr-3">
+            <a
+              href="#/"
+              className="rounded-lg border border-[var(--nebula-border)] bg-[var(--nebula-surface)] px-3 py-1.5 text-xs font-medium text-[var(--nebula-text-muted)] hover:text-white transition-colors"
+            >
+              Operator Console
+            </a>
+            <div className="flex items-center gap-2.5 rounded-lg border border-[var(--nebula-border)] bg-[var(--nebula-surface)] py-1.5 pl-2 pr-3">
               {me.user.avatar ? (
                 <img src={me.user.avatar} alt="" className="h-6 w-6 rounded-full object-cover" />
               ) : (
-                <div className="h-6 w-6 rounded-full bg-[var(--ecl-accent)]/30  grid place-items-center text-xs font-bold">
+                <div className="h-6 w-6 rounded-full bg-[var(--nebula-primary)]/25 grid place-items-center text-xs font-bold">
                   {me.user.name.slice(0, 1)}
                 </div>
               )}
               <span className="text-sm font-medium text-slate-200">{me.user.name}</span>
               <button
                 onClick={() => api('/api/dash/logout', { method: 'POST' }).then(() => window.location.reload())}
-                className="ml-2 text-xs  hover:text-red-400 transition-colors"
+                className="ml-2 text-xs text-[var(--nebula-text-muted)] hover:text-red-400 transition-colors"
               >
                 Sign out
               </button>
@@ -557,13 +569,29 @@ export function Dashboard() {
           {tab === 'giveaways' && <GiveawaysPolished gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'modcenter' && <ModerationCenter gid={sel} api={api} onError={setErr} />}
           {tab === 'setup' && <SetupWizard gid={sel} api={api} onError={setErr} />}
-          {tab === 'confighist' && <SettingsHistory gid={sel} api={api} onError={setErr} />}
-          {tab === 'stafftasks' && <StaffTasks gid={sel} api={api} onError={setErr} />}
-          {tab === 'directory' && <MemberDirectory gid={sel} api={api} onError={setErr} />}
-          {tab === 'commandos' && <CommandOS gid={sel} api={api} onError={setErr} onOpen={(t) => setTab(t as NavTab)} />}
           {tab === 'automation' && <AutomationStudio gid={sel} api={api} onError={setErr} />}
           {tab === 'ticketops' && <TicketOps gid={sel} api={api} onError={setErr} />}
-          {tab === 'secoverview' && <SecurityOverview gid={sel} api={api} onError={setErr} go={(t) => setTab(t as NavTab)} />}
+          {tab === 'secoverview' && (
+            <SecurityCommandCenter
+              secApi={(sub, init) => api(`/api/dash/guild/${sel}/sec5${sub}`, init)}
+              initialSection="center"
+              onOpenLegacyShield={() => setTab('shield')}
+            />
+          )}
+          {tab === 'automod5' && (
+            <SecurityCommandCenter
+              secApi={(sub, init) => api(`/api/dash/guild/${sel}/sec5${sub}`, init)}
+              initialSection="automod"
+              onOpenLegacyShield={() => setTab('shield')}
+            />
+          )}
+          {tab === 'antinuke5' && (
+            <SecurityCommandCenter
+              secApi={(sub, init) => api(`/api/dash/guild/${sel}/sec5${sub}`, init)}
+              initialSection="antinuke"
+              onOpenLegacyShield={() => setTab('shield')}
+            />
+          )}
           {tab === 'doomsday' && <DoomsdayPanel gid={sel} api={api} onError={setErr} />}
           {tab === 'control' && <ControlCenter gid={sel} api={api} onError={setErr} go={(t) => setTab(t as NavTab)} />}
           {tab === 'aimod' && <AiModCenter gid={sel} api={api} onError={setErr} />}
@@ -577,17 +605,30 @@ export function Dashboard() {
           {tab === 'honeypot' && <HoneypotPanel gid={sel} api={api} meta={meta} onError={setErr} />}
           {tab === 'tickets-builder' && <TicketBuilderPanel botStatus={null} sessionToken={null} />}
           {tab === 'tickets-manager' && <TicketManagerPanel sessionToken={null} />}
+          {(tab === 'prog2' || tab === 'economy2' || tab === 'welcome2') && (
+            <Progression2Suite
+              api={(sub, init) => api(`/api/dash/guild/${sel}/prog2${sub}`, init)}
+              guildLabel={s.guild.name}
+              initialTab={tab === 'economy2' ? 'economy' : tab === 'welcome2' ? 'welcome' : 'overview'}
+            />
+          )}
+          {tab === 'mod2' && (
+            <Moderation2Suite
+              api={(sub, init) => api(`/api/dash/guild/${sel}/mod2${sub}`, init)}
+              guildLabel={s.guild.name}
+            />
+          )}
           {tab === 'leveling' && <Leveling gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'jail' && <Jail gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} />}
           {tab === 'quarantine' && <Quarantine gid={sel} api={api} meta={meta} onError={setErr} me={me.user.name} server={s.guild.name} />}
 
           {tab === 'antiraid' && (
             <div className="space-y-6">
-              <div className="rounded-3xl border border-white/[0.08] bg-[var(--ecl-panel)] p-6 shadow-xl">
-                <h2 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+              <div className="rounded-xl border border-[#252D40] bg-[#101421] p-6">
+                <h2 className="text-lg font-semibold text-[#F8FAFC] mb-2 flex items-center gap-2">
                   <EIcon n="lock" size={18} /> Anti-Raid Protection
                 </h2>
-                <p className="text-sm  mb-6">Configure automated join surge detection and account age restrictions to protect your community.</p>
+                <p className="text-sm text-[#A1AABD] mb-6">Configure automated join surge detection and account age restrictions to protect your community.</p>
                 <Toggle label="Anti-Raid Shield" hint="Detect and mitigate join floods and automated raid bots" on={s.antiraid.on} disabled={!s.rank.security} lock={secLock} onChange={(v) => save({ antiraid: { on: v } })} />
               </div>
             </div>
@@ -595,11 +636,11 @@ export function Dashboard() {
 
           {tab === 'moderation' && (
             <div className="space-y-6">
-              <div className="rounded-3xl border border-white/[0.08] bg-[var(--ecl-panel)] p-6 shadow-xl">
-                <h2 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+              <div className="rounded-xl border border-[#252D40] bg-[#101421] p-6">
+                <h2 className="text-lg font-semibold text-[#F8FAFC] mb-2 flex items-center gap-2">
                   <EIcon n="gavel" size={18} /> Moderation Center
                 </h2>
-                <p className="text-sm  mb-6">Manage automated moderation filters, warnings, and infraction thresholds.</p>
+                <p className="text-sm text-[#A1AABD] mb-6">Manage automated moderation filters, warnings, and infraction thresholds.</p>
                 <div className="space-y-3">
                   {Object.entries(s.automod).map(([k, v]) => (
                     <Toggle key={k} label={k[0].toUpperCase() + k.slice(1)} hint={`Filter rule for ${k}`} on={v} onChange={(x) => save({ automod: { [k]: x } })} />
@@ -611,16 +652,16 @@ export function Dashboard() {
 
           {tab === 'verification' && (
             <div className="space-y-6">
-              <div className="rounded-3xl border border-white/[0.08] bg-[var(--ecl-panel)] p-6 shadow-xl">
-                <h2 className="text-lg font-bold text-white mb-2 flex items-center gap-2">
+              <div className="rounded-xl border border-[#252D40] bg-[#101421] p-6">
+                <h2 className="text-lg font-semibold text-[#F8FAFC] mb-2 flex items-center gap-2">
                   <EIcon n="approved" size={18} /> Verification Gate
                 </h2>
-                <p className="text-sm  mb-6">Configure member verification challenges before access is granted to server channels.</p>
-                <div className="rounded-2xl border border-white/[0.08] bg-[var(--ecl-elevated)] p-6">
-                  <div className="text-xs font-mono  mb-1">Discord Message Preview</div>
-                  <div className="rounded-xl bg-[var(--ecl-bg)] border border-white/[0.08] p-4 text-sm text-slate-200">
-                    <div className="font-bold text-white mb-1">🛡️ Server Verification Required</div>
-                    <p className="text-xs ">Click the button below to verify your account and unlock server channels.</p>
+                <p className="text-sm text-[#A1AABD] mb-6">Configure member verification challenges before access is granted to server channels.</p>
+                <div className="rounded-xl border border-[#252D40] bg-[#151B2B] p-5">
+                  <div className="text-xs font-mono text-[#A1AABD] mb-2">Discord Message Preview</div>
+                  <div className="rounded-lg bg-[#080A12] border border-[#252D40] p-4 text-sm text-[#F8FAFC]">
+                    <div className="font-semibold text-[#F8FAFC] mb-1">Server Verification Required</div>
+                    <p className="text-xs text-[#A1AABD]">Click the button below to verify your account and unlock server channels.</p>
                   </div>
                 </div>
               </div>
@@ -629,25 +670,29 @@ export function Dashboard() {
 
           {tab === 'overview' && (
             <div className="space-y-6">
-              <div className="rounded-3xl border border-white/[0.08] bg-[var(--ecl-panel)] p-8 shadow-xl relative overflow-hidden">
-                <div className="absolute right-0 top-0 translate-x-12 -translate-y-12 h-64 w-64 rounded-full bg-[var(--ecl-accent)]/10 blur-3xl pointer-events-none" />
-                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
+              <div className="rounded-xl border border-[#252D40] bg-[#101421] p-6">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
                   <div>
-                    <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400 mb-3">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                      Server Connected &amp; Protected
+                    <div className="text-xs font-mono font-medium text-[#22C55E] mb-2">
+                      CONNECTED · {s.guild.name.toUpperCase()}
                     </div>
-                    <h1 className="text-3xl font-extrabold text-white tracking-tight">
-                      Welcome to ECLIPSE 3.0
+                    <h1 className="text-2xl font-bold text-[#F8FAFC] tracking-tight">
+                      NEBULA Server Settings &amp; Security
                     </h1>
-                    <p className="mt-2 text-sm  max-w-xl">
-                      Managing <span className="text-white font-semibold">{s.guild.name}</span> with enterprise-grade anti-nuke shielding, automated moderation, tickets, and real-time security analytics.
+                    <p className="mt-1.5 text-sm text-[#A1AABD] max-w-xl">
+                      Managing <span className="text-[#F8FAFC] font-medium">{s.guild.name}</span> with anti-nuke shielding, automated moderation, tickets, and real-time audit logs.
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <a
+                      href="#/"
+                      className="px-3.5 py-2 text-xs font-medium text-[#F8FAFC] border border-[#252D40] bg-[#151B2B] hover:border-[#8B5CF6] rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      SQLite Backups &amp; Console
+                    </a>
                     <button
                       onClick={() => setTab('shield')}
-                      className="px-5 py-2.5 text-xs font-semibold text-white bg-[var(--ecl-accent)] hover:bg-violet-500 rounded-xl transition-all shadow-lg shadow-violet-600/30"
+                      className="px-4 py-2 text-xs font-semibold text-white bg-[#8B5CF6] hover:bg-[#7C3AED] rounded-lg transition-colors whitespace-nowrap"
                     >
                       Configure Anti-Nuke
                     </button>
