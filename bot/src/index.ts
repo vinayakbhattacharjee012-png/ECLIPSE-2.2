@@ -13,6 +13,7 @@ import { moduleOff, scopedClient } from './core/scope.ts';
 import { initPresenceManager } from './core/presence.ts';
 import { flushPendingWrites, initDb, isDbConnected } from '../../src/lib/db.js';
 import { DAILY_RESET_MS, getLastDailyRamReset, resetDailyRam } from './modules/cleanup/index.ts';
+import { InstanceLeaseManager } from './core/lease.ts';
 
 process.on('unhandledRejection', (reason) => console.error('[eclipse] unhandledRejection:', reason));
 process.on('uncaughtException', (err) => console.error('[eclipse] uncaughtException:', err));
@@ -58,6 +59,8 @@ const deps: Deps = { client, store: new Store(`${env.dataDir}/eclipse.json`), li
 
 let shuttingDown = false;
 let reconnecting = false;
+// Only the instance holding the lease logs in; a standby copy stays idle so no event is answered twice.
+let leased = false;
 let unhealthyChecks = 0;
 
 // Built-in lightweight HTTP health server for uptime monitors & container probes.
@@ -94,6 +97,7 @@ const shutdown = async (signal: string, exitCode = 0) => {
   clearInterval(heartbeat);
   clearInterval(dailyRamResetTimer);
   stopScheduler();
+  try { await lease.stop(); } catch { /* lease not created yet: startup was interrupted */ }
   try { await deps.store.flushAsync(); } catch (e) { console.error('[eclipse] Final store flush failed:', e); }
   try { await flushPendingWrites(); } catch (e) { console.error('[eclipse] Final Supabase flush failed:', e); }
   try { await client.destroy(); } catch { /* ignore */ }
@@ -102,7 +106,7 @@ const shutdown = async (signal: string, exitCode = 0) => {
 };
 
 const reconnectGateway = async (reason: string) => {
-  if (shuttingDown || reconnecting) return;
+  if (shuttingDown || reconnecting || !leased) return;
   reconnecting = true;
   console.warn(`[gateway] Attempting clean reconnect (${reason})...`);
   try {
@@ -135,6 +139,7 @@ client.on('shardDisconnect', (event, id) => {
 
 // 5-minute .ref() heartbeat keeps the event loop alive 24/7 when idle and watches gateway health.
 const heartbeat = setInterval(() => {
+  if (!leased) return; // standby copy: nothing to watch
   const ready = client.isReady();
   const wsStatus = client.ws.status;
   const rssMb = (process.memoryUsage().rss / 1_048_576).toFixed(1);
@@ -211,4 +216,16 @@ client.on('interactionCreate', async (i) => {
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => void shutdown(sig, 0));
 initDb();
 await deps.store.load(); // saved data must be in memory before the bot handles anything
-void client.login(env.token).catch((err) => { console.error('[eclipse] Initial login failed:', (err as Error).message); void shutdown('login-failed', 1); });
+const lease = new InstanceLeaseManager(
+  deps.store,
+  async () => {
+    leased = true;
+    await client.login(env.token).catch((err) => { console.error('[eclipse] Initial login failed:', (err as Error).message); void shutdown('login-failed', 1); });
+  },
+  async () => {
+    leased = false;
+    await client.destroy().catch(() => {});
+    console.warn('[eclipse] Another ECLIPSE copy took over the bot; this copy is on standby.');
+  },
+);
+void lease.start();
