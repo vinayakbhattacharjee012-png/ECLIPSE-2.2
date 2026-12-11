@@ -549,7 +549,8 @@ for (const a of ALIASES) {
 
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m) => {
-    if (!m.inGuild() || m.author.bot || !d.client.user || !m.mentions.has(d.client.user)) return;
+    // Only a real @ECLIPSE: by default discord.js also counts @everyone, a role the bot has, and replies to its messages.
+    if (!m.inGuild() || m.author.bot || !d.client.user || !m.mentions.has(d.client.user, { ignoreEveryone: true, ignoreRoles: true, ignoreRepliedUser: true })) return;
     if (d.limiter.cooldown(`mention:${m.channelId}`, 10_000)) return;
     await m.reply({ ...introCard(d.client), allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
   });

@@ -33,9 +33,10 @@ export async function registerCommands(ctx?: RegisterContext) {
   const route = e.devGuildId
     ? Routes.applicationGuildCommands(clientId, e.devGuildId)
     : Routes.applicationCommands(clientId);
+  const rest = new REST().setToken(e.token);
 
   try {
-    await new REST().setToken(e.token).put(route, { body: cmds });
+    await rest.put(route, { body: cmds });
   } catch (err: any) {
     const msg = String(err?.message ?? err ?? '');
     if (/401|unauthorized/i.test(msg)) {
@@ -56,5 +57,23 @@ export async function registerCommands(ctx?: RegisterContext) {
     throw err;
   }
 
-  return `Registered ${cmds.length} commands (${e.devGuildId ? 'guild ' + e.devGuildId : 'global'}).`;
+  const cleared = e.devGuildId ? 0 : await clearGuildCopies(rest, clientId, ctx?.guildIds);
+  return `Registered ${cmds.length} commands (${e.devGuildId ? 'guild ' + e.devGuildId : 'global'}).${cleared ? ` Removed old server-only copies in ${cleared} server(s), so each command shows once.` : ''}`;
+}
+
+/**
+ * A server that still has this bot's server-only commands (left from an earlier DEV_GUILD_ID deploy) shows every
+ * command twice once the global set exists. Only this application's commands are touched; other bots keep theirs.
+ */
+export async function clearGuildCopies(rest: Pick<REST, 'get' | 'put'>, clientId: string, guildIds?: ReadonlySet<string>): Promise<number> {
+  let cleared = 0;
+  for (const gid of guildIds ?? []) {
+    try {
+      const existing = (await rest.get(Routes.applicationGuildCommands(clientId, gid))) as unknown[];
+      if (!existing?.length) continue;
+      await rest.put(Routes.applicationGuildCommands(clientId, gid), { body: [] });
+      cleared++;
+    } catch { /* no access to that server's commands: nothing of ours to clear */ }
+  }
+  return cleared;
 }

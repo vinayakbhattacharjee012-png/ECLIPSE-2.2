@@ -129,6 +129,7 @@ async function startServer() {
       rssMb: Number((process.memoryUsage().rss / 1_048_576).toFixed(1)),
       storage: eclipseRuntime.getStore().backend,
       dbConnected: isDbConnected(),
+      lease: eclipseRuntime.getLeaseInfo(),
       lastDailyRamReset: eclipseRuntime.getLastDailyRamReset(),
     };
   };

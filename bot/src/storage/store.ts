@@ -314,6 +314,10 @@ export class Store {
   names(): string[] { return [...this.d.keys()]; }
   approxBytes(): number { return Buffer.byteLength(JSON.stringify(this.snapshot())); }
   get backend(): 'supabase' | 'sqlite' | 'memory' { return !this.dbFile ? 'memory' : this.remote ? 'supabase' : 'sqlite'; }
+  /** The Supabase client, set only after load() reached the `eclipse_store` table; null otherwise. */
+  get remoteClient(): any { return this.remote; }
+  /** Local SQLite file, or null for an in-memory store. */
+  get filePath(): string | null { return this.dbFile; }
   private dirty() {
     if (!this.dbFile || this.timer || this.writeLocked) return;
     this.timer = setTimeout(() => this.flush(), DEBOUNCE_MS); this.timer.unref();

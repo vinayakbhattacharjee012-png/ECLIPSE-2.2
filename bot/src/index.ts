@@ -5,7 +5,7 @@ import { Store } from './storage/store.ts';
 import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, loadModule } from './core/modules.ts';
-import { autoDefer, direct, exec, findEntry, respond, resolveRun } from './core/dispatch.ts';
+import { autoDefer, direct, exec, findEntry, guardAnswer, respond, resolveRun } from './core/dispatch.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import type { Deps } from './core/types.ts';
 import { registerCommands } from './core/register.ts';
@@ -120,20 +120,23 @@ const reconnectGateway = async (reason: string) => {
   }
 };
 
-client.once('clientReady', async () => {
+// Runs on every login (a copy can lose the lease and take it back). Hooks attach once per client, or every event fires twice.
+let hooked = false;
+let registered = false;
+client.on('clientReady', async () => {
   unhealthyChecks = 0;
-  try {
-    console.log(await registerCommands({ applicationId: client.user!.id }));
-  } catch (e: any) {
-    console.warn(`[commands] Initial registration notice: ${e.message}`);
+  if (!registered) { // once per process: re-sending every command on a timer only hits Discord's rate limits
+    registered = true;
+    try {
+      console.log(await registerCommands({ applicationId: client.user!.id, guildIds: new Set(client.guilds.cache.keys()) }));
+    } catch (e: any) {
+      console.warn(`[commands] Initial registration notice: ${e.message}`);
+    }
   }
-  const cmdRegInterval = setInterval(() => {
-    if (!client.isReady()) return;
-    void registerCommands({ applicationId: client.user!.id }).catch(() => {});
-  }, 10_000);
-  cmdRegInterval.unref();
-
-  for (const m of HOOK_MODULES) (await loadModule(m)).hook?.({ ...deps, client: scopedClient(client, m, deps.store) });
+  if (!hooked) {
+    hooked = true;
+    for (const m of HOOK_MODULES) (await loadModule(m)).hook?.({ ...deps, client: scopedClient(client, m, deps.store) });
+  }
   startScheduler(deps);
   console.log(`Eclipse ready as ${client.user!.tag} · ${catalog.size.toLocaleString()} indexed entries · ${catalog.bases.length} handlers`);
 });
@@ -210,11 +213,13 @@ client.on('interactionCreate', async (i) => {
       stop(); return void (await respond(i, r));
     }
     if (i.isMessageComponent() || i.isModalSubmit()) {
+      const guard = guardAnswer(i); // before any await, so the confirm prompt's own answer is seen too
       const m = i.customId.split(':')[0];
-      if (m === 'cf') return; // confirmation buttons are awaited inline
+      if (m === 'cf') return; // the confirm prompt's collector answers this click; the guard acknowledges a late one
       const mod = await loadModule(m).catch(() => null);
       if (i.guildId && moduleOff(deps.store, i.guildId, m)) return void i.reply({ content: `⛔ Module \`${m}\` is disabled on this server.`, flags: MessageFlags.Ephemeral });
-      return void (await mod?.component?.(i, deps));
+      await mod?.component?.(i, deps);
+      return void guard.settle();
     }
   } catch (e: any) {
     if (e?.code === 10062 || /unknown interaction/i.test(e?.message)) return;
@@ -234,6 +239,7 @@ const lease = new InstanceLeaseManager(
   },
   async () => {
     leased = false;
+    stopScheduler(); // a standby copy must not run (and so consume) scheduled jobs
     await client.destroy().catch(() => {});
     console.warn('[eclipse] Another ECLIPSE copy took over the bot; this copy is on standby.');
   },

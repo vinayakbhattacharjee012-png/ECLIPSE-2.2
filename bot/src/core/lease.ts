@@ -1,121 +1,164 @@
-import { Client, GatewayIntentBits as G } from 'discord.js';
-import { Store } from '../storage/store.ts';
-import { getEnv } from './env.ts';
-import { upsertBotState, getBotState } from '../../../src/lib/db.js';
+import { randomBytes } from 'node:crypto';
+import { readFileSync, renameSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { dirname, join } from 'node:path';
+import type { Store } from '../storage/store.ts';
 
-const LEASE_KEY = 'instance_lease';
-const LEASE_DURATION_MS = 60_000;
-const RENEW_INTERVAL_MS = 20_000;
-const CHECK_INTERVAL_MS = 30_000;
+// Only the copy holding the lease connects to Discord. Two connected copies answer every message, click and command twice.
+const TTL_MS = 60_000; // a holder that stops renewing loses the lease after this long
+const RENEW_MS = 20_000; // holders renew, and standby copies try to take over, this often
+const TABLE = 'eclipse_store'; // the table the Store already uses, so a working Supabase store means a working lease
+const KEY = 'instance_lease';
+
+export interface LeaseBackend {
+  readonly kind: 'supabase' | 'file' | 'memory';
+  /** Take or renew the lease for `owner` until now + ttl, atomically. True only if `owner` holds it afterwards. */
+  claim(owner: string, now: number, ttlMs: number): Promise<boolean>;
+  release(owner: string): Promise<void>;
+}
+
+/** Shared across hosts. Each statement is atomic in Postgres, so two copies can never both win. */
+export function supabaseLease(client: any): LeaseBackend {
+  return {
+    kind: 'supabase',
+    async claim(owner, now, ttlMs) {
+      const payload = { owner, expiresAt: now + ttlMs, host: hostname(), pid: process.pid };
+      const updated_at = new Date(now).toISOString();
+      const ins = await client.from(TABLE).upsert({ store_key: KEY, payload, updated_at }, { onConflict: 'store_key', ignoreDuplicates: true }).select('store_key');
+      if (ins.error) throw ins.error;
+      if (ins.data?.length) return true; // no lease row existed: created it as ours
+      // Renew our own lease, or take one that has expired. expiresAt is a 13-digit ms timestamp (or 0), so text order is number order.
+      const up = await client.from(TABLE).update({ payload, updated_at }).eq('store_key', KEY)
+        .or(`payload->>owner.eq.${owner},payload->>expiresAt.lt.${now}`).select('store_key');
+      if (up.error) throw up.error;
+      return (up.data?.length ?? 0) > 0;
+    },
+    async release(owner) {
+      await client.from(TABLE).update({ payload: { owner, expiresAt: 0 }, updated_at: new Date().toISOString() })
+        .eq('store_key', KEY).filter('payload->>owner', 'eq', owner);
+    },
+  };
+}
+
+/** Without Supabase: a lock file in the data folder. It only stops a second copy on the same machine. */
+export function fileLease(path: string): LeaseBackend {
+  const read = (): { owner?: string; expiresAt?: number } | null => {
+    try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; }
+  };
+  return {
+    kind: 'file',
+    async claim(owner, now, ttlMs) {
+      const mine = JSON.stringify({ owner, expiresAt: now + ttlMs, host: hostname(), pid: process.pid });
+      try { writeFileSync(path, mine, { flag: 'wx' }); return true; } catch (e: any) { if (e?.code !== 'EEXIST') throw e; }
+      const cur = read();
+      // An unreadable file may be another copy's lock half-written: respect it unless it is older than a full lease.
+      const stale = cur ? Number(cur.expiresAt) <= now : (() => { try { return statSync(path).mtimeMs < now - ttlMs; } catch { return true; } })();
+      if (cur?.owner !== owner && !stale) return false;
+      const tmp = `${path}.${owner}`;
+      writeFileSync(tmp, mine);
+      renameSync(tmp, path);
+      return read()?.owner === owner; // two copies taking over an expired lock at once: the last rename wins
+    },
+    async release(owner) {
+      if (read()?.owner === owner) { try { unlinkSync(path); } catch { /* already gone */ } }
+    },
+  };
+}
+
+/** No data folder (tests, memory store): coordinates the copies that share this Store object. */
+export function memoryLease(store: Store): LeaseBackend {
+  return {
+    kind: 'memory',
+    async claim(owner, now, ttlMs) {
+      const cur = store.get<{ owner: string; expiresAt: number }>('bot_state', KEY);
+      if (cur && cur.owner !== owner && cur.expiresAt > now) return false;
+      store.set('bot_state', KEY, { owner, expiresAt: now + ttlMs });
+      return true;
+    },
+    async release(owner) {
+      if (store.get<{ owner: string }>('bot_state', KEY)?.owner === owner) store.del('bot_state', KEY);
+    },
+  };
+}
+
+export function leaseBackendFor(store: Store): LeaseBackend {
+  if (store.remoteClient) return supabaseLease(store.remoteClient);
+  if (store.filePath) return fileLease(join(dirname(store.filePath), 'eclipse.lock'));
+  return memoryLease(store);
+}
 
 export class InstanceLeaseManager {
-  private ownerId = Math.random().toString(36).slice(2);
-  private renewTimer: NodeJS.Timeout | null = null;
-  private checkTimer: NodeJS.Timeout | null = null;
-  private isOwner = false;
+  readonly owner = randomBytes(9).toString('hex'); // hex only: safe inside a PostgREST filter
+  readonly backend: LeaseBackend;
+  private held = false;
+  private heldUntil = 0;
+  private timer: NodeJS.Timeout | null = null;
+  private busy: Promise<void> | null = null;
+  private warned = false;
   private onTakeOver: () => Promise<void>;
   private onRelinquish: () => Promise<void>;
-  private store: Store;
 
-  constructor(store: Store, onTakeOver: () => Promise<void>, onRelinquish: () => Promise<void>) {
-    this.store = store;
+  constructor(store: Store, onTakeOver: () => Promise<void>, onRelinquish: () => Promise<void>, backend?: LeaseBackend) {
     this.onTakeOver = onTakeOver;
     this.onRelinquish = onRelinquish;
+    this.backend = backend ?? leaseBackendFor(store);
   }
+
+  get holding() { return this.held; }
 
   async start() {
-    await this.tryAcquire();
-    this.checkTimer = setInterval(() => {
-      void this.tryAcquire();
-    }, CHECK_INTERVAL_MS);
-    this.checkTimer.unref();
+    if (this.timer) return;
+    console.log(`[lease] ${this.backend.kind === 'supabase'
+      ? 'Shared lease in Supabase: only one ECLIPSE copy connects, on any host.'
+      : this.backend.kind === 'file'
+        ? 'Supabase is not connected: the lock file only stops a second copy on this machine. Copies on other hosts can still answer twice.'
+        : 'In-memory lease.'}`);
+    this.timer = setInterval(() => void this.tick(), RENEW_MS);
+    this.timer.unref();
+    await this.tick();
   }
 
-  private async tryAcquire() {
+  /** Claim or renew once. The takeover/standby callbacks run outside the claim, so a slow login never delays renewal. */
+  async tick(): Promise<void> {
+    if (this.busy) return this.busy;
+    let change: 'took' | 'lost' | null = null;
+    this.busy = this.claimOnce().then((c) => { change = c; }).finally(() => { this.busy = null; });
+    await this.busy;
+    if (change === 'took') await this.onTakeOver();
+    else if (change === 'lost') await this.onRelinquish();
+  }
+
+  private async claimOnce(): Promise<'took' | 'lost' | null> {
     const now = Date.now();
-    // The shared record wins over this copy's local one: a local copy can be stale or belong to another host.
-    let current = this.store.get<{ owner: string; expiresAt: number }>('bot_state', LEASE_KEY);
+    let ok: boolean;
+    let renewed = false;
     try {
-      const fetched = await getBotState(LEASE_KEY);
-      if (fetched && typeof fetched === 'object') {
-        current = fetched as { owner: string; expiresAt: number };
-        this.store.set('bot_state', LEASE_KEY, current);
-      }
-    } catch {}
-
-    const hasValidActiveLease = current && current.owner !== this.ownerId && current.expiresAt > now;
-
-    if (hasValidActiveLease) {
-      if (this.isOwner) {
-        console.warn('[lease] Another instance took over lease. Relinquishing...');
-        this.isOwner = false;
-        this.stopRenewal();
-        await this.onRelinquish();
-      } else {
-        console.warn(`[lease] Another instance is active (${current?.owner}); this copy stays idle.`);
-      }
-      return;
+      ok = renewed = await this.backend.claim(this.owner, now, TTL_MS);
+      this.warned = false;
+    } catch (e) {
+      // The lease record is unreachable. No other copy can take over before our lease expires, so a holder keeps running until then.
+      ok = this.held && now < this.heldUntil;
+      if (!this.warned) { this.warned = true; console.warn(`[lease] Could not reach the lease record: ${(e as Error).message}`); }
     }
-
-    if (!this.isOwner) {
-      this.isOwner = true;
-      // Take lease
-      const nextLease = { owner: this.ownerId, expiresAt: now + LEASE_DURATION_MS };
-      this.store.set('bot_state', LEASE_KEY, nextLease);
-      this.store.flush();
-      try {
-        await upsertBotState(LEASE_KEY, nextLease, { immediate: true });
-      } catch {}
-
-      console.log(`[lease] Lease acquired by owner ${this.ownerId}. Starting bot service...`);
-      this.startRenewal();
-      await this.onTakeOver();
+    if (ok) {
+      if (renewed) this.heldUntil = now + TTL_MS; // only a successful claim extends the lease
+      if (this.held) return null;
+      this.held = true;
+      console.log(`[lease] This copy now runs the bot (${this.owner}).`);
+      return 'took';
     }
+    if (!this.held) return null;
+    this.held = false;
+    console.warn('[lease] Another ECLIPSE copy runs the bot now; this copy is on standby.');
+    return 'lost';
   }
 
-  private startRenewal() {
-    this.stopRenewal();
-    this.renewTimer = setInterval(async () => {
-      if (!this.isOwner) return;
-      const now = Date.now();
-      const nextLease = { owner: this.ownerId, expiresAt: now + LEASE_DURATION_MS };
-      this.store.set('bot_state', LEASE_KEY, nextLease);
-      this.store.flush();
-      try {
-        await upsertBotState(LEASE_KEY, nextLease, { immediate: true });
-      } catch {
-        this.isOwner = false;
-        this.stopRenewal();
-        await this.onRelinquish();
-      }
-    }, RENEW_INTERVAL_MS);
-    this.renewTimer.unref();
-  }
-
-  private stopRenewal() {
-    if (this.renewTimer) {
-      clearInterval(this.renewTimer);
-      this.renewTimer = null;
-    }
-  }
-
+  /** Stop renewing and hand the lease back so a standby copy can take over at once. The caller does its own teardown. */
   async stop() {
-    this.stopRenewal();
-    if (this.checkTimer) {
-      clearInterval(this.checkTimer);
-      this.checkTimer = null;
-    }
-    if (this.isOwner) {
-      this.isOwner = false;
-      const current = this.store.get<{ owner: string; expiresAt: number }>('bot_state', LEASE_KEY);
-      if (current?.owner === this.ownerId) {
-        this.store.set('bot_state', LEASE_KEY, { owner: this.ownerId, expiresAt: 0 });
-        this.store.flush();
-        try {
-          await upsertBotState(LEASE_KEY, { owner: this.ownerId, expiresAt: 0 }, { immediate: true });
-        } catch {}
-      }
-      await this.onRelinquish();
-    }
+    if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    await this.busy;
+    if (!this.held) return;
+    this.held = false;
+    await this.backend.release(this.owner).catch(() => {});
   }
 }

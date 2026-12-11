@@ -14,7 +14,7 @@ import { SqliteBackupManager } from './storage/sqlite-backup.ts';
 import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
-import { STALE, autoDefer, direct, exec, findEntry, friendlyError, respond, resolveRun, unanswerable } from './core/dispatch.ts';
+import { STALE, autoDefer, direct, exec, findEntry, friendlyError, guardAnswer, respond, resolveRun, unanswerable } from './core/dispatch.ts';
 import { problemCard } from './ui/theme.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import { InstanceLeaseManager } from './core/lease.ts';
@@ -307,7 +307,7 @@ class EclipseRuntime {
     this.stopWatchdog();
     if (!this.getAutoRecover()) return;
     this.watchdogTimer = setInterval(() => {
-      if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer || this.state === 'connecting') return;
+      if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer || this.state === 'connecting' || this.state === 'standby') return;
       if (!getEnv().token) return;
       if (this.client && this.client.isReady()) {
         this.lastDisconnectedAt = null;
@@ -515,7 +515,7 @@ class EclipseRuntime {
   }
 
   ensureOnline() {
-    if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer || this.state === 'connecting') return;
+    if (!this.getAutoRecover() || this.manualStop || this.lastFatalAuthError || this.reconnectTimer || this.state === 'connecting' || this.state === 'standby') return;
     if (!getEnv().token) return;
     if (this.client && this.client.isReady()) return;
     this.log('info', 'Health ping triggered bot wake-up reconnect...');
@@ -650,7 +650,8 @@ class EclipseRuntime {
 
   private wireClientEvents(client: Client, deps: Deps) {
     client.once('clientReady', async () => {
-      if (this.client !== client) return;
+      // A client replaced while it was logging in must not stay connected: it would answer every event a second time.
+      if (this.client !== client) { void client.destroy().catch(() => {}); return; }
       const now = Date.now();
       this.state = 'ready';
       this.startedAt = now;
@@ -770,6 +771,7 @@ class EclipseRuntime {
     });
 
     client.on('interactionCreate', async (i) => {
+      if (this.client !== client) return;
       try {
         if (i.isAutocomplete()) {
           const q = i.options.getFocused();
@@ -856,8 +858,9 @@ class EclipseRuntime {
           return void (await respond(i, r));
         }
         if (i.isMessageComponent() || i.isModalSubmit()) {
+          const guard = guardAnswer(i); // before any await, so the confirm prompt's own answer is seen too
           const m = i.customId.split(':')[0];
-          if (m === 'cf') return void (await i.deferUpdate().catch(() => {})); // late confirm click: ack quietly, the collector already answered
+          if (m === 'cf') return; // the confirm prompt's collector answers this click; the guard acknowledges a late one
           const mod = await loadModule(m).catch(() => null);
           if (i.guildId && moduleOff(deps.store, i.guildId, m)) {
             return void i.reply({
@@ -867,8 +870,7 @@ class EclipseRuntime {
           }
           if (!mod?.component) return void (await i.reply({ embeds: [problemCard(STALE)!], flags: MessageFlags.Ephemeral }).catch(() => {}));
           await mod.component(i, deps);
-          // a handler that finished without answering is not an expired control: acknowledge silently so Discord shows no error
-          if (!i.replied && !i.deferred) await i.deferUpdate().catch(() => {});
+          guard.settle();
           return;
         }
       } catch (e) {
@@ -881,7 +883,7 @@ class EclipseRuntime {
     });
   }
 
-  private async tryLogin(token: string, usePrivileged: boolean): Promise<{ ok: true } | { ok: false; message: string }> {
+  private async tryLogin(token: string, usePrivileged: boolean): Promise<{ ok: true } | { ok: false; message: string; replaced?: boolean }> {
     const client = this.createClient(usePrivileged);
     const store = this.getStore();
     const deps: Deps = { client, store, limiter: new Limiter() };
@@ -892,6 +894,10 @@ class EclipseRuntime {
 
     try {
       await client.login(token);
+      if (this.client !== client) {
+        await client.destroy().catch(() => {});
+        return { ok: false, message: 'This connection was replaced by a newer one.', replaced: true };
+      }
       return { ok: true };
     } catch (err) {
       const message = (err as Error).message || 'Failed to log in to Discord.';
@@ -935,6 +941,11 @@ class EclipseRuntime {
   private leaseRunning = false;
   private leaseOwned = false;
 
+  /** Which lease guards this copy ('supabase' covers every host; 'file' only this machine) and whether this copy holds it. */
+  getLeaseInfo(): { kind: string | null; holding: boolean } {
+    return { kind: this.lease?.backend.kind ?? null, holding: this.lease?.holding ?? false };
+  }
+
   /** Only the instance holding the lease connects to Discord, so two copies never answer the same event twice. */
   private async claimLease(): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
     if (!this.lease) {
@@ -956,7 +967,14 @@ class EclipseRuntime {
     return { ok: this.state === 'ready', status: this.getStatus() };
   }
 
-  private async connectNow(): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
+  private connecting: Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> | null = null;
+
+  /** One connection attempt at a time: overlapping attempts each created a client, and the loser stayed online answering everything twice. */
+  private connectNow(): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
+    return (this.connecting ??= this.connectFresh().finally(() => { this.connecting = null; }));
+  }
+
+  private async connectFresh(): Promise<{ ok: boolean; status: ReturnType<EclipseRuntime['getStatus']> }> {
     const env = getEnv();
     await this.stopBot(false, 'Reconnecting', true);
     this.manualStop = false;
@@ -971,6 +989,8 @@ class EclipseRuntime {
     if (firstAttempt.ok) {
       return { ok: true, status: this.getStatus() };
     }
+    // Stopped or replaced while logging in: not a failure, so no error state and no reconnect that would tear down the live client.
+    if (firstAttempt.replaced) { const status = this.getStatus(); return { ok: status.state === 'ready', status }; }
 
     if (/disallowed intents/i.test(firstAttempt.message)) {
       this.log(
@@ -981,6 +1001,7 @@ class EclipseRuntime {
       if (fallbackAttempt.ok) {
         return { ok: true, status: this.getStatus() };
       }
+      if (fallbackAttempt.replaced) { const status = this.getStatus(); return { ok: status.state === 'ready', status }; }
       this.state = 'error';
       this.lastError = this.formatLoginError(fallbackAttempt.message);
       this.lastFatalAuthError = this.isFatalAuthError(fallbackAttempt.message);
@@ -1007,6 +1028,7 @@ class EclipseRuntime {
   async stopBot(clearToken = false, reason = 'Manual disconnect', internal = false) {
     if (!internal) {
       this.leaseRunning = false;
+      this.leaseOwned = false;
       await this.lease?.stop();
       this.manualStop = true;
       this.cancelReconnect();

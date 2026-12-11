@@ -154,11 +154,13 @@ export async function confirmUI(i: any, text: string): Promise<boolean> {
     new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));
   const payload = { embeds: [confirmCard(text)], components: [row] };
   const msg = i.deferred || i.replied ? await i.editReply(payload) : (await i.reply({ ...payload, withResponse: true })).resource.message;
+  let b: any;
   try {
-    const b = await msg.awaitMessageComponent({ filter: (x: any) => x.user.id === i.user.id && x.customId.startsWith('cf:'), time: 300_000 });
-    await b.update({ content: '', embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] });
-    return b.customId === 'cf:ok';
+    b = await msg.awaitMessageComponent({ filter: (x: any) => x.user.id === i.user.id && x.customId.startsWith('cf:'), time: 300_000 });
   } catch { await i.editReply({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 5 minutes, so nothing was done.')], components: [] }).catch(() => {}); return false; }
+  // The click is the decision; failing to redraw the prompt must not cancel what the user confirmed.
+  await b.update({ content: '', embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] }).catch(() => {});
+  return b.customId === 'cf:ok';
 }
 
 async function messageConfirmUI(message: any, actorId: string, text: string): Promise<boolean> {
@@ -172,17 +174,18 @@ async function messageConfirmUI(message: any, actorId: string, text: string): Pr
     allowedMentions: { repliedUser: false },
   }).catch(() => null);
   if (!prompt) return false;
+  let b: any;
   try {
-    const b = await prompt.awaitMessageComponent({
+    b = await prompt.awaitMessageComponent({
       filter: (x: any) => x.user.id === actorId && x.customId.startsWith('cf:'),
       time: 300_000,
     });
-    await b.update({ embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] });
-    return b.customId === 'cf:ok';
   } catch {
     await prompt.edit({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 5 minutes, so nothing was done.')], components: [] }).catch(() => {});
     return false;
   }
+  await b.update({ embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] }).catch(() => {});
+  return b.customId === 'cf:ok';
 }
 
 /** Send a handler Reply on an interaction (auto-defer after 2s so nothing times out). */
@@ -203,8 +206,59 @@ export async function respond(i: any, r: Reply) {
   }
 }
 export function autoDefer(i: any, ephemeral = false) {
-  const t = setTimeout(() => { if (!i.deferred && !i.replied) i.deferReply({ flags: ephemeral ? 64 : undefined }).catch(() => {}); }, 2000);
-  return () => clearTimeout(t);
+  return guardAnswer(i, ephemeral).stop;
+}
+
+const FIRST_ANSWERS = ['reply', 'update', 'deferReply', 'deferUpdate', 'showModal'] as const;
+const editable = (p: any) => {
+  const { flags, withResponse, fetchReply, ...rest } = typeof p === 'string' ? { content: p } : (p ?? {});
+  return { ...rest, ...((Number(flags) & MessageFlags.IsComponentsV2) ? { flags: MessageFlags.IsComponentsV2 } : {}) };
+};
+
+/**
+ * Discord accepts exactly one first answer per interaction, but discord.js only sets `replied`/`deferred` once the
+ * HTTP response is back. A check of those flags therefore races an answer still in flight, and the loser fails with
+ * 40060, so the panel never updates. This guard counts an answer the moment it starts, acknowledges the interaction
+ * itself if nothing started within 2s, and routes a later answer to the deferred message instead of failing.
+ * Install it synchronously when the interaction arrives, before any await, so every listener's answer passes through it.
+ */
+export function guardAnswer(i: any, ephemeral = false): { stop: () => void; settle: () => void } {
+  if (i.__answerGuard) return i.__answerGuard;
+  const orig: Record<string, (...a: any[]) => any> = {};
+  const fromMessage = Boolean(i.isMessageComponent?.() || (i.isModalSubmit?.() && i.isFromMessage?.()));
+  let started = false;
+  let held: Promise<unknown> | null = null;
+  const late = (k: string, p: any) => {
+    if (k === 'deferReply' || k === 'deferUpdate') return undefined;
+    if (k === 'showModal') return orig.showModal.call(i, p); // too late for a modal: discord.js reports it to the caller
+    const withResponse = typeof p === 'object' && p?.withResponse;
+    const sent = k === 'reply' && fromMessage
+      ? i.followUp(typeof p === 'string' ? { content: p } : (({ withResponse: _w, fetchReply: _f, ...rest }) => rest)(p ?? {}))
+      : i.editReply(editable(p));
+    return withResponse ? sent.then((message: any) => ({ resource: { message } })) : sent;
+  };
+  for (const k of FIRST_ANSWERS) {
+    const f = i[k];
+    if (typeof f !== 'function') continue;
+    orig[k] = f;
+    i[k] = (...a: any[]) => {
+      if (held) return held.then(() => late(k, a[0]));
+      started = true;
+      return f.apply(i, a);
+    };
+  }
+  const ack = () => {
+    if (started) return;
+    started = true;
+    held = (fromMessage ? orig.deferUpdate.call(i) : orig.deferReply.call(i, { flags: ephemeral ? MessageFlags.Ephemeral : undefined })).catch(() => {});
+  };
+  const t = setTimeout(ack, 2000);
+  t.unref?.();
+  return (i.__answerGuard = {
+    stop: () => clearTimeout(t),
+    // The handler returned: a click it never answered is acknowledged now, so Discord shows no "This interaction failed".
+    settle: () => { clearTimeout(t); if (fromMessage) ack(); },
+  });
 }
 
 /** Entry-lookup for `eclipse run`/workflows: numeric id or free-text search. */
