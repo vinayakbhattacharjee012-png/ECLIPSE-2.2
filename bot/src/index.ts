@@ -122,7 +122,17 @@ const reconnectGateway = async (reason: string) => {
 
 client.once('clientReady', async () => {
   unhealthyChecks = 0;
-  if (process.env.AUTO_REGISTER_COMMANDS === '1') console.log(await registerCommands().catch((e) => `command registration failed: ${e.message}`));
+  try {
+    console.log(await registerCommands({ applicationId: client.user!.id }));
+  } catch (e: any) {
+    console.warn(`[commands] Initial registration notice: ${e.message}`);
+  }
+  const cmdRegInterval = setInterval(() => {
+    if (!client.isReady()) return;
+    void registerCommands({ applicationId: client.user!.id }).catch(() => {});
+  }, 10_000);
+  cmdRegInterval.unref();
+
   for (const m of HOOK_MODULES) (await loadModule(m)).hook?.({ ...deps, client: scopedClient(client, m, deps.store) });
   startScheduler(deps);
   console.log(`Eclipse ready as ${client.user!.tag} · ${catalog.size.toLocaleString()} indexed entries · ${catalog.bases.length} handlers`);
