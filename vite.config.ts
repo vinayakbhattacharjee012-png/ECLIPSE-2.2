@@ -32,6 +32,8 @@ export default defineConfig(() => {
       alias: {
         '@': path.resolve(import.meta.dirname, '.'),
       },
+      // Without this, rolldown bundles React twice and every page crashes on load with "null (reading 'useState')".
+      dedupe: ['react', 'react-dom'],
     },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
