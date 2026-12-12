@@ -209,6 +209,7 @@ d('economy', 'shop', 'refund', 'Refund a recorded shop purchase by ID', { p: 'Ma
 d('economy', 'level', 'rank', 'XP rank card', { o: 'user:u' });
 d('economy', 'level', 'top', 'XP leaderboard: all time, this week or this month, text or voice', { o: 'period:s,source:s', ax: axis({ period: ['all', 'week', 'month'], source: ['all', 'text', 'voice'] }) });
 d('economy', 'level', 'config', 'Level-up settings: XP range, cooldown, voice XP, announcement channel and message', { p: 'ManageGuild', o: 'min:i,max:i,cooldown:i,voice:i,channel:c,message:s,announce:b', ax: axis({ min: range(1, 100), max: range(1, 200), cooldown: [0, 10, 30, 60, 120, 300], voice: [0, 1, 2, 5, 10, 20], announce: [true, false] }) });
+d('economy', 'level', 'stop', 'Enable or disable the leveling and XP system', { p: 'ManageGuild', risk: true, o: 'enabled:b!', ax: axis({ enabled: [true, false] }) });
 d('economy', 'level', 'rewards', 'List the level reward roles', { e: true });
 d('economy', 'level', 'rewardadd', 'Role reward at a level', { p: 'ManageRoles', risk: true, o: 'level:i!,role:r!', ax: axis({ level: range(1, 100) }) });
 d('economy', 'level', 'rewardremove', 'Remove a level reward', { p: 'ManageRoles', o: 'level:i!' });

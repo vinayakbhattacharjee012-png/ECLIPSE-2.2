@@ -109,6 +109,27 @@ class EclipseRuntime {
   private lastDisconnectedAt: number | null = null;
   private lastFatalAuthError = false;
   private unhealthyHeartbeats = 0;
+  private ramWatchdogTimer: NodeJS.Timeout | null = null;
+
+  private startRamWatchdog() {
+    if (this.ramWatchdogTimer) return;
+    this.ramWatchdogTimer = setInterval(() => {
+      const mem = process.memoryUsage();
+      const rssMb = mem.rss / 1_048_576;
+      if (rssMb >= 3850) {
+        this.log('warn', `[ram-watchdog] RSS memory reached ${rssMb.toFixed(1)} MB (approaching 3900 MB limit). Triggering automatic RAM reset to reclaim memory...`);
+        void this.runDailyRamReset();
+      }
+    }, 20_000);
+    this.ramWatchdogTimer.unref();
+  }
+
+  private stopRamWatchdog() {
+    if (this.ramWatchdogTimer) {
+      clearInterval(this.ramWatchdogTimer);
+      this.ramWatchdogTimer = null;
+    }
+  }
 
   private readUptimeState(): PersistedUptimeState {
     const raw = this.getStore().get<Partial<PersistedUptimeState>>('uptime', 'bot');
@@ -574,6 +595,7 @@ class EclipseRuntime {
   async initAutoStart() {
     initDb();
     this.startDailyRamResetSchedule();
+    this.startRamWatchdog();
     const env = getEnv();
     const prev = this.readUptimeState();
     if (prev.activeSessionStart) {
@@ -1034,6 +1056,7 @@ class EclipseRuntime {
       this.manualStop = true;
       this.cancelReconnect();
       this.stopWatchdog();
+      this.stopRamWatchdog();
       this.reconnectAttempts = 0;
     }
     stopScheduler();
