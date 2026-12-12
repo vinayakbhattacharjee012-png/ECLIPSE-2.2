@@ -24,11 +24,11 @@ const ts = (ms: number, f = 'R') => `<t:${Math.floor(ms / 1000)}:${f}>`;
 export const jump = (g: Giveaway) => (g.msg ? `https://discord.com/channels/${g.gid}/${g.ch}/${g.msg}` : '');
 
 /** The public giveaway message. One premium card that reads the same live, paused or finished. */
-export function card(g: Giveaway): V2Payload {
+export function card(g: Giveaway, o: { preview?: boolean } = {}): V2Payload {
   const c = new ContainerBuilder().setAccentColor(accentOf(g)), open = g.status === 'active', finished = ['completed', 'pending_verification', 'cancelled'].includes(g.status);
   const full = !!(g.maxEntries && g.count >= g.maxEntries);
   const head = `-# ${STATUS_LABEL[g.status]}${full && open ? ' · FULL' : ''} · ${kindOf(g.kind)}\n## ${EM.community.giveaway} ${g.prize}${g.prizeValue ? ` · ${g.prizeValue}` : ''}${g.description ? `\n> ${g.description.slice(0, 300)}` : ''}`;
-  const enter = btn('giveaways:enter', `${g.style.button ?? '🎉 Enter Giveaway'} · ${g.count}`, ButtonStyle.Success).setDisabled(!open || full);
+  const enter = btn(o.preview ? 'giveaways:noop' : 'giveaways:enter', `${g.style.button ?? '🎉 Enter Giveaway'} · ${g.count}`, ButtonStyle.Success).setDisabled(!!o.preview || !open || full);
   if (!finished) c.addSectionComponents(new SectionBuilder().addTextDisplayComponents(txt(head)).setButtonAccessory(enter)); else c.addTextDisplayComponents(txt(head));
 
   const d: string[] = [];
@@ -52,8 +52,9 @@ export function card(g: Giveaway): V2Payload {
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     ...(open || g.status === 'paused' ? [btn(`giveaways:leave:${g.id}`, 'Leave')] : []),
     btn('giveaways:req', 'Requirements', ButtonStyle.Primary), btn('giveaways:pp:0', `Participants (${g.count})`), btn('giveaways:info', 'Details'));
-  c.addSeparatorComponents(sep()).addActionRowComponents(row);
-  c.addTextDisplayComponents(txt(`-# ${EM.system.eclipse} ECLIPSE Giveaway Engine · \`${g.id}\`${g.style.footer ? ` · ${g.style.footer}` : ''}`));
+  // The builder previews the real card; its buttons would point at a giveaway that does not exist yet, so the preview leaves them out.
+  if (!o.preview) c.addSeparatorComponents(sep()).addActionRowComponents(row);
+  c.addTextDisplayComponents(txt(o.preview ? `-# ${EM.system.eclipse} Preview · this is how members will see it` : `-# ${EM.system.eclipse} ECLIPSE Giveaway Engine · \`${g.id}\`${g.style.footer ? ` · ${g.style.footer}` : ''}`));
   return v2(c);
 }
 

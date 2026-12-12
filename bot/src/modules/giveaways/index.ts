@@ -19,6 +19,7 @@ import { leaderboard } from './stats.ts';
 import { DURATION_HELP, applyRules, parseWhen, type EditInput, type GwInput } from './validate.ts';
 import { HFILTERS, STATUS_LABEL, btn, card, detailsView, historyView, infoView, jump, participantsView, requirementsView, type HistFilter } from './view.ts';
 import { getGuildPrefix } from '../prefix/index.ts';
+import * as wizard from './wizard.ts';
 
 export { parseAccentColor, validateImageUrl } from './validate.ts';
 export { drawWinners } from './winners.ts';
@@ -176,15 +177,17 @@ const modalRow = (idn: string, label: string, o: { style?: TextInputStyle; value
 export const component: Module['component'] = async (i, d) => {
   const [, rawKind, a, b, c2] = i.customId.split(':');
   const kind = ({ odds: 'req', rules: 'info', pf: 'hist', openmodal: 'new' } as Record<string, string>)[rawKind] ?? rawKind;
-  const why = gate(d, i, { feature: `giveaway.${kind}`, module: 'giveaways', ms: kind === 'enter' ? 1500 : 600 });
+  const why = gate(d, i, { feature: `giveaway.${kind}`, module: 'giveaways', ms: kind === 'enter' ? 1500 : kind === 'wz' ? 250 : 600 });
   if (why) return void refuse(i, why);
   const staff = isStaff(d, i), gid = i.guildId as string;
   const here = () => (['pg', 'leave', 'claim'].includes(kind) ? gOf(d, gid, a) : byMsg(d.store, i.message?.id ?? ''));
 
   // ── staff-only surfaces ──
-  if (['act', 'hist', 'inspect', 'rv', 'new', 'newmodal', 'editmodal'].includes(kind)) {
+  if (['act', 'hist', 'inspect', 'rv', 'new', 'newmodal', 'editmodal', 'wz'].includes(kind)) {
     if (!staff) return void refuse(i, '⛔ Only staff can manage giveaways.');
-    if (kind === 'new') return void (await i.showModal(new ModalBuilder().setCustomId('giveaways:newmodal').setTitle('New giveaway').addComponents(modalRow('prize', 'Prize', { required: true, max: 150 }), modalRow('duration', 'Duration (30m, 2h, 1d 12h)', { required: true, max: 20, value: '1h' }), modalRow('winners', 'Winners (1-20)', { max: 4, value: '1' }), modalRow('sponsor', 'Sponsor (optional)', { max: 80 }), modalRow('description', 'Description (optional)', { style: TextInputStyle.Paragraph, max: 300 }))));
+    if (kind === 'wz') return void (await wizard.handle(i, d, a, b, c2));
+    // The old five-field modal could not set a channel or entry rules, the builder can. `newmodal` below still answers modals that were already open.
+    if (kind === 'new') return void (await i.reply(wizard.open(i.guild, i.user.id, i.channel)));
     if (kind === 'newmodal' && i.isModalSubmit()) {
       const dur = parseDurationStrict(i.fields.getTextInputValue('duration').trim()); if (!dur) return void refuse(i, `⚠️ Invalid duration. ${DURATION_HELP}`);
       const r = await eng.create(d, i.guild, i.user.id, { prize: i.fields.getTextInputValue('prize'), durationMs: dur, winners: num(i.fields.getTextInputValue('winners')) ?? 1, sponsor: i.fields.getTextInputValue('sponsor'), description: i.fields.getTextInputValue('description'), channelId: i.channelId, host: i.user.id, kind: i.fields.getTextInputValue('sponsor').trim() ? 'sponsored' : 'standard' }, 'publish');

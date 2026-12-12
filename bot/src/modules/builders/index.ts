@@ -10,6 +10,7 @@ import { COLOR, sig } from '../../ui/theme.ts';
 import { cfgOf as ticketCfg } from '../tickets/config.ts';
 import { cfgOf as verifyCfg } from '../verification/index.ts';
 import { roleProblem } from '../rolebuilder.ts';
+import * as wizard from '../giveaways/wizard.ts';
 import { eph, gcfg, setGcfg } from '../util.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
@@ -193,4 +194,6 @@ export const H: Record<string, Handler> = Object.fromEntries(SPECS.map((s) => [`
   const d = { store: c.store, client: c.client } as Deps, saved = c.store.get<Draft>('bdraft', key(c.guild.id, s.kind));
   return card(s, draftOf(d, c.guild.id, s), !!saved);
 }) as Handler]));
+// /giveaway builder opens the four-step wizard with a live preview (giveaways/wizard.ts). The one-page spec above stays so builder messages that were already open keep working.
+H['giveaway.builder'] = async (c) => (c.actor.permissions.has(P.ManageGuild) ? wizard.open(c.guild, c.actor.id, c.channel) : '⛔ You need Manage Server to use this builder.');
 export const component: Module['component'] = (i, d) => handle(i, d);

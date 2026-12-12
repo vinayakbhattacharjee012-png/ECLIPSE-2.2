@@ -106,7 +106,7 @@ export async function tick(d: D, id: string, now = Date.now()): Promise<void> {
 }
 
 // ── create / publish ──────────────────────────────────────────────────────────
-async function sendable(d: D, guild: Guild, chId: string): Promise<string | null> {
+export async function sendable(d: D, guild: Guild, chId: string): Promise<string | null> {
   const ch: any = await chanOf(d, chId);
   if (!ch?.isSendable?.() || ch.guildId !== guild.id) return 'I cannot post in that channel.';
   const me = guild.members.me, p = ch.permissionsFor?.(me);
