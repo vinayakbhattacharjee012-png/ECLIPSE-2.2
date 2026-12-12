@@ -349,6 +349,13 @@ H['level.top'] = async (c) => {
   return { embeds: [card(title, rows.slice(0, 10).map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString('en-US')} XP`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
 };
 
+H['level.stop'] = async (c) => {
+  const merged = { ...levelCfg(c.store, c.guild.id), enabled: !!c.a.enabled };
+  c.store.set('cfg:levels', c.guild.id, merged);
+  saveLevelCfg2(c.store, c.guild.id, merged);
+  return eph(merged.enabled ? '✅ Leveling is on: members earn XP again.' : '✅ Leveling is off: no XP is granted until you turn it back on.');
+};
+
 H['level.config'] = async (c) => {
   const old = levelCfg(c.store, c.guild.id), next: Partial<LevelCfg> = {};
   if (c.a.min !== undefined) next.min = Number(c.a.min);
@@ -383,7 +390,7 @@ export const component: Module['component'] = async (i, deps) => {
   await i.update({ content: `✅ Trade complete: **${t.it}** for ${coin(t.price)}.`, components: [] });
 };
 
-export interface LevelCfg { min: number; max: number; voice: number; cooldownSec: number; msg: string; announce: boolean; channel?: string }
+export interface LevelCfg { min: number; max: number; voice: number; cooldownSec: number; msg: string; announce: boolean; channel?: string; enabled?: boolean }
 export const LEVEL_DEFAULTS: LevelCfg = { min: 15, max: 25, voice: 5, cooldownSec: 60, msg: `${EM.community.giveaway} {user} reached **level {level}**!`, announce: true };
 export const levelCfg = (s: Deps['store'], gid: string): LevelCfg => ({ ...LEVEL_DEFAULTS, ...(s.get<Partial<LevelCfg>>('cfg:levels', gid) ?? {}) });
 
@@ -397,6 +404,7 @@ export async function grantXp(
   src: Source = 'text',
   eventId?: string
 ) {
+  if (levelCfg(d.store, guild.id).enabled === false) return;
   const roleIds = member?.roles?.cache ? [...member.roles.cache.keys()] : [];
   const res = awardXp2(d.store, {
     guildId: guild.id,
