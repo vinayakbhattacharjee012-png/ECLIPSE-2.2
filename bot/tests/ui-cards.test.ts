@@ -12,12 +12,14 @@ import { COLOR } from '../src/ui/theme.ts';
 const text = (p: any) => JSON.stringify((p.components ?? []).map((c: any) => c.toJSON()));
 const user = (id = '111111111111111111') => ({ id, tag: 'user#0001', username: 'user', createdAt: new Date('2024-01-01'), displayAvatarURL: () => 'https://cdn.example/a.png' });
 
-test('/case: colour follows the action, three inline fields, shared footer', async () => {
+test('/case: colour follows the action, three facts, shared footer, valid card', async () => {
   const s = new Store(null), c: any = (id: number) => ({ store: s, guild: { id: 'g1' }, a: { id } });
   s.set('cases', 'g1:1', { n: 1, type: 'ban', userId: '1', modId: '2', reason: 'raid', ts: 1e12 }); s.set('cases', 'g1:2', { n: 2, type: 'unban', userId: '1', modId: '2', reason: 'appeal', ts: 1e12 }); s.set('cases', 'g1:3', { n: 3, type: 'warn(s2)', userId: '1', modId: '2', reason: 'spam', ts: 1e12 });
-  const e = async (n: number) => ((await moderationH.case(c(n))) as any).embeds[0].toJSON();
-  assert.equal((await e(1)).color, COLOR.danger); assert.equal((await e(2)).color, COLOR.success); assert.equal((await e(3)).color, COLOR.warn);
-  const j = await e(1); assert.equal(j.title, 'Case #1 · BAN'); assert.deepEqual(j.fields.map((f: any) => f.name), ['User', 'Moderator', 'When']); assert.ok(j.fields.every((f: any) => f.inline)); assert.equal(j.footer.text, 'Eclipse Security • v2.0');
+  const r = async (n: number): Promise<any> => moderationH.case(c(n));
+  const color = async (n: number) => (await r(n)).components[0].toJSON().accent_color;
+  assert.equal(await color(1), COLOR.danger); assert.equal(await color(2), COLOR.success); assert.equal(await color(3), COLOR.warn);
+  const p = await r(1), t = text(p); assert.equal(p.embeds, undefined); assert.deepEqual(auditV2(p.components).problems, []);
+  assert.match(t, /Case #1 · BAN/); assert.match(t, /raid/); for (const k of ['User', 'Moderator', 'When']) assert.match(t, new RegExp(`\\*\\*${k}\\*\\*`)); assert.match(t, /Eclipse · Moderation/);
   assert.equal(await moderationH.case(c(99)), '⚠️ No such case.');
 });
 test('warnings card shows the points bar against the escalation limit', () => {

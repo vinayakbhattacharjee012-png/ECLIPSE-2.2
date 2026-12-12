@@ -23,6 +23,18 @@ import {
 import { H as MOD_H } from '../src/modules/moderation.ts';
 import { mod2UpdateWarnConfig } from '../src/web/nebula2.ts';
 import { COLOR } from '../src/ui/theme.ts';
+import { auditV2 } from '../src/ui/componentsV2.ts';
+
+/** Colour bar and all text of a Components V2 reply; also checks it is a valid V2 payload with nothing legacy mixed in. */
+const view = (p: any) => {
+  assert.equal(p.embeds, undefined, 'no legacy embeds');
+  assert.equal(p.content, undefined, 'no legacy content');
+  assert.deepEqual(auditV2(p.components).problems, []);
+  const j = p.components[0].toJSON(), texts: string[] = [];
+  const walk = (n: any) => { if (n.type === 10) texts.push(n.content); (n.components ?? []).forEach(walk); if (n.accessory) walk(n.accessory); };
+  walk(j);
+  return { color: j.accent_color as number, text: texts.join('\n'), ephemeral: !!(p.flags & 64) };
+};
 
 function fakeCtx(store: Store, guildOverrides: any = {}, extra: any = {}) {
   const guild: any = {
@@ -160,18 +172,16 @@ test('Moderation 2.0 command policies enforce disabled command, requireReason, a
 
   // Disabled command blocked
   const kickRes: any = await MOD_H.kick(fakeCtx(s, { members: { me: { permissions: { has: () => true }, roles: { highest: { position: 99 } } }, fetch: async () => targetMember } }, { a: { user: { id: 'u10', tag: 'Target#0001' }, reason: 'spam' } }));
-  assert.ok(kickRes?.embeds?.length, 'returns failure embed');
-  assert.match(kickRes.embeds[0].toJSON().description ?? '', /disabled/i);
+  assert.match(view(kickRes).text, /disabled/i);
+  assert.equal(view(kickRes).ephemeral, true);
 
   // Require reason enforced
   const banNoReason: any = await MOD_H.ban(fakeCtx(s, {}, { a: { user: { id: 'u10', tag: 'Target#0001' } } }));
-  assert.ok(banNoReason?.embeds?.length);
-  assert.match(banNoReason.embeds[0].toJSON().description ?? '', /reason/i);
+  assert.match(view(banNoReason).text, /reason/i);
 
   // Exempt role protected
   const timeoutExempt: any = await MOD_H.timeout(fakeCtx(s, { members: { me: { permissions: { has: () => true }, roles: { highest: { position: 99 } } }, fetch: async () => targetMember } }, { a: { user: { id: 'u10', tag: 'Target#0001' }, duration: '10m', reason: 'test' } }));
-  assert.ok(timeoutExempt?.embeds?.length);
-  assert.match(timeoutExempt.embeds[0].toJSON().description ?? '', /exempt/i);
+  assert.match(view(timeoutExempt).text, /exempt/i);
 });
 
 test('softban reports honest partial failure if ban succeeds and unban throws', async () => {
@@ -201,10 +211,9 @@ test('softban reports honest partial failure if ban succeeds and unban throws', 
 
   const res: any = await MOD_H.softban(ctx);
   assert.equal(banned, true);
-  assert.ok(res?.embeds?.length);
-  const json = res.embeds[0].toJSON();
-  assert.equal(json.color, COLOR.warn, 'uses warning/partial color, never false green success');
-  assert.match(json.title ?? '', /Partial Completion/i);
+  const v = view(res);
+  assert.equal(v.color, COLOR.warn, 'uses warning/partial color, never false green success');
+  assert.match(v.text, /Partial Completion/i);
 });
 
 test('mod.untimeout removes timeout and records case; mod.purge enforces purgeMaxLimit', async () => {
@@ -227,11 +236,11 @@ test('mod.untimeout removes timeout and records case; mod.purge enforces purgeMa
     fakeCtx(s, { members: { me: { permissions: { has: () => true }, roles: { highest: { position: 99 } } }, fetch: async () => timedOutMember } }, { a: { user: { id: 'u30', tag: 'Quiet#0001' }, reason: 'Resolved' } })
   );
   assert.equal(cleared, true);
-  assert.equal(utRes.embeds[0].toJSON().color, COLOR.success);
+  assert.equal(view(utRes).color, COLOR.success);
 
   const purgeBlocked: any = await MOD_H.purge(fakeCtx(s, {}, { a: { amount: 50 } }));
-  assert.equal(purgeBlocked.embeds[0].toJSON().color, COLOR.danger);
-  assert.match(purgeBlocked.embeds[0].toJSON().description ?? '', /25/);
+  assert.equal(view(purgeBlocked).color, COLOR.danger);
+  assert.match(view(purgeBlocked).text, /25/);
 });
 
 test('case reason revisions, private staff notes, member history, staff stats, scheduled jobs, and warnConfig validation', () => {

@@ -1,11 +1,11 @@
-import { embedFor, inlineFields, stackedEmbed } from '../ui/theme.ts';
+import { factCard } from '../ui/cards.ts';
 import { checkRole } from '../core/hierarchy.ts';
-import { ChannelType, MessageFlags, PermissionFlagsBits as P, type GuildTextBasedChannel } from 'discord.js';
+import { ChannelType, PermissionFlagsBits as P, type GuildTextBasedChannel } from 'discord.js';
 import type { Handler, Module, Reply } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
-import { addCase, auditReason, botNeeds, card, fmtDur, reasonOf, target, userCases } from './util.ts';
+import { addCase, auditReason, botNeeds, fmtDur, reasonOf, target, userCases } from './util.ts';
 import { issueWarning } from './warnings.ts';
-import { editCaseReason2, getModConfig2, modFailureEmbed, modPartialEmbed, type ModCommandKey } from './moderation2.ts';
+import { editCaseReason2, getModConfig2, modFailureCard, modPartialCard, type ModCommandKey } from './moderation2.ts';
 
 import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
 const TITLES: Record<string, [string, 'danger' | 'warn' | 'success']> = { ban: [`${EM.moderation.ban} Member Banned`, 'danger'], kick: [`${EM.moderation.kick} Member Kicked`, 'danger'], softban: [`${EM.moderation.purge} Member Softbanned`, 'warn'], tempban: [`${EM.moderation.timeout} Member Temp-Banned`, 'danger'], timeout: [`${EM.moderation.timeout} Member Timed Out`, 'warn'], unmute: [`${EM.system.check} Timeout Removed`, 'success'], untimeout: [`${EM.system.check} Timeout Removed`, 'success'], unban: [`${EM.system.check} Member Unbanned`, 'success'] };
@@ -13,7 +13,7 @@ const TITLES: Record<string, [string, 'danger' | 'warn' | 'success']> = { ban: [
 export function actionCard(c: Parameters<Handler>[0], kind: string, who: { id: string; tag?: string; displayAvatarURL?: (o?: any) => string }, k: { n: number; reason: string }, extra: [string, string][] = []): Reply {
   const [title, tone] = TITLES[kind] ?? [`Case · ${kind}`, 'warn' as const];
   const modLabel = c.actor.user?.tag ?? c.actor.id;
-  return { embeds: [stackedEmbed(tone, title, `**${who.tag ?? who.id}** was handled by **${modLabel}**.`, [['Member', who.tag ?? who.id], ['Moderator', modLabel], ['Reason', k.reason], ...extra, ['Case', `#${k.n}`], ['When', `<t:${Math.floor(Date.now() / 1000)}:F>`]], who.displayAvatarURL?.({ size: 256 }))], allowedMentions: { parse: [] as never[] } };
+  return factCard({ tone, title, desc: `**${who.tag ?? who.id}** was handled by **${modLabel}**.`, fields: [['Member', who.tag ?? who.id], ['Moderator', modLabel], ['Reason', k.reason], ...extra, ['Case', `#${k.n}`], ['When', `<t:${Math.floor(Date.now() / 1000)}:F>`]], thumb: who.displayAvatarURL?.({ size: 256 }) });
 }
 const days = (a: any) => Math.min(7, Math.max(0, Number(a.days ?? 0)));
 
@@ -21,11 +21,11 @@ function checkCmdPolicy(c: Parameters<Handler>[0], cmd: ModCommandKey): { err: R
   const cfg = getModConfig2(c.store, c.guild.id);
   const policy = cfg.commands[cmd];
   if (!policy.enabled) {
-    return { err: { embeds: [modFailureEmbed({ action: cmd.toUpperCase(), error: `The \`${cmd}\` moderation command is currently disabled in Moderation 2.0 settings.`, guidance: 'Enable it in the NEBULA Moderation 2.0 dashboard.', footer: cfg.footerText })], flags: MessageFlags.Ephemeral as const }, cfg, policy };
+    return { err: modFailureCard({ action: cmd.toUpperCase(), error: `The \`${cmd}\` moderation command is currently disabled in Moderation 2.0 settings.`, guidance: 'Enable it in the NEBULA Moderation 2.0 dashboard.', footer: cfg.footerText }), cfg, policy };
   }
   const rawReason = String(c.a.reason ?? '').trim();
   if (policy.requireReason && rawReason.length < 2) {
-    return { err: { embeds: [modFailureEmbed({ action: cmd.toUpperCase(), error: 'A moderation reason is required by server policy for this command.', guidance: 'Re-run the command with a clear `reason` option.', footer: cfg.footerText })], flags: MessageFlags.Ephemeral as const }, cfg, policy };
+    return { err: modFailureCard({ action: cmd.toUpperCase(), error: 'A moderation reason is required by server policy for this command.', guidance: 'Re-run the command with a clear `reason` option.', footer: cfg.footerText }), cfg, policy };
   }
   return { err: null, cfg, policy };
 }
@@ -48,7 +48,7 @@ async function removal(c: Parameters<Handler>[0], kind: 'ban' | 'kick' | 'softba
   const u = c.a.user, t = await target(c, u); if (t.err) return `⛔ ${t.err}`;
   if (kind === 'kick' && !t.member) return 'That user is not in the server.';
   if (t.member && cfg.exemptRoles.some((r) => t.member!.roles.cache.has(r))) {
-    return { embeds: [modFailureEmbed({ action: kind.toUpperCase(), targetLabel: u.tag ?? u.id, error: 'Target holds an exempt role configured in Moderation 2.0.', guidance: 'Remove the exempt role or adjust moderation exemptions before acting.', footer: cfg.footerText })], flags: MessageFlags.Ephemeral as const };
+    return modFailureCard({ action: kind.toUpperCase(), targetLabel: u.tag ?? u.id, error: 'Target holds an exempt role configured in Moderation 2.0.', guidance: 'Remove the exempt role or adjust moderation exemptions before acting.', footer: cfg.footerText });
   }
   const q = (await import('./modcenter/index.ts')).gate(c, kind, reasonOf(c), { hours: kind === 'tempban' ? Number(c.a.hours ?? 24) : undefined, days: days(c.a) }); if (q) return q;
 
@@ -81,18 +81,14 @@ async function removal(c: Parameters<Handler>[0], kind: 'ban' | 'kick' | 'softba
     if (raw) c.store.set('cases', `${c.guild.id}:${k.n}`, { ...raw, dmDelivered });
   }
   if (softbanUnbanFailed) {
-    return {
-      embeds: [
-        modPartialEmbed({
-          action: 'SOFTBAN',
-          caseId: k.n,
-          summary: `**${u.tag ?? u.id}** was banned and messages were cleared, but the automatic unban failed.`,
-          completed: `Banned <@${u.id}> (Case #${k.n})`,
-          incomplete: 'Automatic unban failed — run `/mod unban` manually to complete softban.',
-          footer: cfg.footerText,
-        }),
-      ],
-    };
+    return modPartialCard({
+      action: 'SOFTBAN',
+      caseId: k.n,
+      summary: `**${u.tag ?? u.id}** was banned and messages were cleared, but the automatic unban failed.`,
+      completed: `Banned <@${u.id}> (Case #${k.n})`,
+      incomplete: 'Automatic unban failed — run `/mod unban` manually to complete softban.',
+      footer: cfg.footerText,
+    });
   }
   const extra: [string, string][] = [];
   if (kind === 'tempban') extra.push(['Duration', `${Math.min(720, Math.max(1, Number(c.a.hours ?? 24)))}h`]);
@@ -125,7 +121,7 @@ export const H: Record<string, Handler> = {
     const need = botNeeds(c, P.ModerateMembers); if (need) return need;
     const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
     if (cfg.exemptRoles.some((r) => t.member!.roles.cache.has(r))) {
-      return { embeds: [modFailureEmbed({ action: 'TIMEOUT', targetLabel: t.member.user.tag, error: 'Target holds an exempt role configured in Moderation 2.0.', footer: cfg.footerText })], flags: MessageFlags.Ephemeral as const };
+      return modFailureCard({ action: 'TIMEOUT', targetLabel: t.member.user.tag, error: 'Target holds an exempt role configured in Moderation 2.0.', footer: cfg.footerText });
     }
     const min = Math.min(40320, Math.max(1, Number(c.a.minutes ?? 10)));
     await t.member.timeout(min * 60_000, auditReason(c));
@@ -144,15 +140,14 @@ export const H: Record<string, Handler> = {
   },
   async cases(c) {
     const l = userCases(c.store, c.guild.id, c.a.user.id).slice(-15).reverse();
-    return { embeds: [card(`Cases for ${c.a.user.tag}`, l.map((k) => `**#${k.n}** ${k.type} — ${k.reason} (<t:${Math.floor(k.ts / 1000)}:R>)`).join('\n') || 'No cases.')], flags: MessageFlags.Ephemeral };
+    return factCard({ tone: 'brand', title: `Cases for ${c.a.user.tag}`, desc: l.map((k) => `**#${k.n}** ${k.type} — ${String(k.reason).slice(0, 200)} (<t:${Math.floor(k.ts / 1000)}:R>)`).join('\n') || 'No cases.', ephemeral: true });
   },
   async case(c) {
     const k = c.store.get<any>('cases', `${c.guild.id}:${c.a.id}`);
     if (!k) return '⚠️ No such case.';
     const tone = /^(ban|kick|softban|tempban|jail)/.test(k.type) ? 'danger' : /^(unban|unmute|untimeout|release)/.test(k.type) ? 'success' : 'warn';
     const edits = Array.isArray(k.reasonHistory) && k.reasonHistory.length ? `\n\n*Reason edited ${k.reasonHistory.length}×*` : '';
-    const e = inlineFields(embedFor(tone, `Case #${k.n} · ${String(k.type).toUpperCase()}`, `**Reason**\n${String(k.reason).slice(0, 900)}${edits}`), [['User', `<@${k.userId}>`], ['Moderator', `<@${k.modId}>`], ['When', `<t:${Math.floor(k.ts / 1000)}:R>`]]);
-    return { embeds: [e], allowedMentions: { parse: [] } };
+    return factCard({ tone, title: `Case #${k.n} · ${String(k.type).toUpperCase()}`, desc: `**Reason**\n${String(k.reason).slice(0, 900)}${edits}`, fields: [['User', `<@${k.userId}>`], ['Moderator', `<@${k.modId}>`], ['When', `<t:${Math.floor(k.ts / 1000)}:R>`]] });
   },
   async purge(c) {
     const { err: policyErr, cfg } = checkCmdPolicy(c, 'purge'); if (policyErr) return policyErr;
@@ -160,7 +155,7 @@ export const H: Record<string, Handler> = {
     const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return 'Use this in a text channel.';
     const rawAmt = Math.floor(Number(c.a.amount));
     if (!Number.isInteger(rawAmt) || rawAmt < 1 || rawAmt > cfg.purgeMaxLimit) {
-      return { embeds: [modFailureEmbed({ action: 'PURGE', error: `Purge amount must be between 1 and ${cfg.purgeMaxLimit} messages per server policy.`, guidance: 'Lower the requested count or raise Purge Max Limit in Moderation 2.0 settings.', footer: cfg.footerText })], flags: MessageFlags.Ephemeral as const };
+      return modFailureCard({ action: 'PURGE', error: `Purge amount must be between 1 and ${cfg.purgeMaxLimit} messages per server policy.`, guidance: 'Lower the requested count or raise Purge Max Limit in Moderation 2.0 settings.', footer: cfg.footerText });
     }
     const requested = rawAmt;
     const f = String(c.a.filter ?? 'all'), uid = c.a.user?.id;
@@ -170,7 +165,7 @@ export const H: Record<string, Handler> = {
     const del = await ch.bulkDelete(selected, true);
     const skipped = Math.max(0, selected.length - del.size);
     addCase(c.store, c.guild.id, 'purge', uid ?? '-', c.actor.id, `${del.size} msgs (${f})${skipped ? `, ${skipped} skipped >14d` : ''}`);
-    return { content: `🧹 Deleted **${del.size}** messages${skipped ? ` (**${skipped}** older than 14 days could not be bulk-deleted by Discord)` : ''}.`, flags: MessageFlags.Ephemeral as const };
+    return factCard({ tone: 'success', title: `${EM.moderation.purge} Messages Purged`, desc: `Deleted **${del.size}** messages${skipped ? ` (**${skipped}** older than 14 days could not be bulk-deleted by Discord)` : ''}.`, ephemeral: true });
   },
   async slowmode(c) {
     const { err: policyErr } = checkCmdPolicy(c, 'slowmode'); if (policyErr) return policyErr;
@@ -182,34 +177,36 @@ export const H: Record<string, Handler> = {
   async note(c) {
     const key = `${c.guild.id}:${c.a.user.id}`, text = String(c.a.text).slice(0, 500);
     const n = c.store.upd<any[]>('mnotes', key, () => [], (a) => { a.push({ by: c.actor.id, ts: Date.now(), text }); if (a.length > 25) a.shift(); }).length;
-    return { embeds: [stackedEmbed('brand', '📝 Staff Note Saved', `Private note added for **${c.a.user.tag}**. Members cannot see it.`, [['Member', c.a.user.tag], ['Note', text], ['Notes on file', n]], c.a.user.displayAvatarURL({ size: 256 }))], flags: MessageFlags.Ephemeral };
+    return factCard({ tone: 'brand', title: '📝 Staff Note Saved', desc: `Private note added for **${c.a.user.tag}**. Members cannot see it.`, fields: [['Member', c.a.user.tag], ['Note', text], ['Notes on file', n]], thumb: c.a.user.displayAvatarURL({ size: 256 }), ephemeral: true });
   },
   async notes(c) {
     const a = c.store.get<any[]>('mnotes', `${c.guild.id}:${c.a.user.id}`) ?? [];
-    return { embeds: [stackedEmbed('brand', `📝 Notes · ${c.a.user.tag}`, a.length ? '' : 'No notes yet.', a.slice(-10).reverse().map((x, i): [string, string] => [`#${a.length - i} · ${new Date(x.ts).toISOString().slice(0, 10)}`, `${x.text}\n— <@${x.by}>`]), c.a.user.displayAvatarURL({ size: 256 }))], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
+    const list = a.slice(-10).reverse().map((x, i) => `**#${a.length - i} · ${new Date(x.ts).toISOString().slice(0, 10)}**\n${String(x.text).slice(0, 300)}\n— <@${x.by}>`).join('\n\n');
+    return factCard({ tone: 'brand', title: `📝 Notes · ${c.a.user.tag}`, desc: list || 'No notes yet.', thumb: c.a.user.displayAvatarURL({ size: 256 }), ephemeral: true });
   },
   async history(c) {
     const u = c.a.user, l = userCases(c.store, c.guild.id, u.id), by: Record<string, number> = {}; for (const k of l) by[k.type] = (by[k.type] ?? 0) + 1;
     const m = await c.member(u.id), notes = (c.store.get<any[]>('mnotes', `${c.guild.id}:${u.id}`) ?? []).length;
-    return { embeds: [stackedEmbed(l.length > 5 ? 'danger' : l.length ? 'warn' : 'success', `📚 Moderation History`, `Record for **${u.tag}**.`, [['Account created', `<t:${Math.floor(u.createdTimestamp / 1000)}:R>`], ['Joined server', m?.joinedTimestamp ? `<t:${Math.floor(m.joinedTimestamp / 1000)}:R>` : 'not in server'], ['Total cases', l.length], ['Breakdown', Object.entries(by).map(([t, n]) => `${t} ×${n}`).join(' · ') || 'clean record'], ['Staff notes', notes],
-      ['Latest', l.slice(-3).reverse().map((k) => `#${k.n} ${k.type} — ${k.reason.slice(0, 60)}`).join('\n') || 'none']], u.displayAvatarURL({ size: 256 }))], flags: MessageFlags.Ephemeral };
+    return factCard({ tone: l.length > 5 ? 'danger' : l.length ? 'warn' : 'success', title: `📚 Moderation History`, desc: `Record for **${u.tag}**.`, fields: [['Account created', `<t:${Math.floor(u.createdTimestamp / 1000)}:R>`], ['Joined server', m?.joinedTimestamp ? `<t:${Math.floor(m.joinedTimestamp / 1000)}:R>` : 'not in server'], ['Total cases', l.length], ['Breakdown', Object.entries(by).map(([t, n]) => `${t} ×${n}`).join(' · ') || 'clean record'], ['Staff notes', notes],
+      ['Latest', l.slice(-3).reverse().map((k) => `#${k.n} ${k.type} — ${k.reason.slice(0, 60)}`).join('\n') || 'none']], thumb: u.displayAvatarURL({ size: 256 }), ephemeral: true });
   },
   async reason(c) {
     const id = Number(c.a.id);
     const old = c.store.get<any>('cases', `${c.guild.id}:${id}`)?.reason ?? '';
     const res = editCaseReason2(c.store, c.guild.id, id, c.actor.id, String(c.a.reason ?? ''));
     if (!res.ok) return res.error;
-    return { embeds: [stackedEmbed('brand', `✏️ Case #${res.caseData.n} Updated`, 'Reason edited and logged to case history.', [['Before', old || 'None'], ['After', res.caseData.reason], ['Edited by', c.actor.user.tag]])], flags: MessageFlags.Ephemeral };
+    return factCard({ tone: 'brand', title: `✏️ Case #${res.caseData.n} Updated`, desc: 'Reason edited and logged to case history.', fields: [['Before', old || 'None'], ['After', res.caseData.reason], ['Edited by', c.actor.user.tag]], ephemeral: true });
   },
   async modlog(c) {
     const mod = c.a.moderator?.id, l = c.store.entries<any>('cases', `${c.guild.id}:`).map(([, v]) => v).filter((k) => !mod || k.modId === mod).sort((a, b) => b.n - a.n).slice(0, 10);
-    return { embeds: [stackedEmbed('neutral', '📜 Recent Moderation', mod ? `Actions by <@${mod}>` : 'Last 10 actions in this server.', l.map((k): [string, string] => [`#${k.n} · ${k.type}`, `<@${k.userId}> by <@${k.modId}> <t:${Math.floor(k.ts / 1000)}:R>\n${String(k.reason).slice(0, 80)}`]))], flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } };
+    const list = l.map((k) => `**#${k.n} · ${k.type}**\n<@${k.userId}> by <@${k.modId}> <t:${Math.floor(k.ts / 1000)}:R>\n${String(k.reason).slice(0, 80)}`).join('\n\n');
+    return factCard({ tone: 'neutral', title: '📜 Recent Moderation', desc: `${mod ? `Actions by <@${mod}>` : 'Last 10 actions in this server.'}\n\n${list || 'Nothing yet.'}`, ephemeral: true });
   },
   async nick(c) {
     const need = botNeeds(c, P.ManageNicknames); if (need) return need;
     const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
     const before = t.member.displayName, nn = c.a.nickname ? String(c.a.nickname).slice(0, 32) : null; await t.member.setNickname(nn, auditReason(c));
-    return { embeds: [stackedEmbed('brand', '🏷️ Nickname Changed', `Updated **${t.member.user.tag}**.`, [['Before', before], ['After', nn ?? '(reset)'], ['Moderator', c.actor.user.tag]], t.member.user.displayAvatarURL({ size: 256 }))] };
+    return factCard({ tone: 'brand', title: '🏷️ Nickname Changed', desc: `Updated **${t.member.user.tag}**.`, fields: [['Before', before], ['After', nn ?? '(reset)'], ['Moderator', c.actor.user.tag]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });
   },
   async role(c) {
     const need = botNeeds(c, P.ManageRoles); if (need) return need;
@@ -217,7 +214,7 @@ export const H: Record<string, Handler> = {
     const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
     const rm = !!c.a.remove; await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
     const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
-    return { embeds: [stackedEmbed(rm ? 'warn' : 'success', rm ? '➖ Role Removed' : '➕ Role Added', `Updated **${t.member.user.tag}**.`, [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))], allowedMentions: { parse: [] } };
+    return factCard({ tone: rm ? 'warn' : 'success', title: rm ? '➖ Role Removed' : '➕ Role Added', desc: `Updated **${t.member.user.tag}**.`, fields: [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });
   },
   async 'role.add'(c) { return roleSet(c, 'add'); }, async 'role.remove'(c) { return roleSet(c, 'remove'); }, async 'role.toggle'(c) { return roleSet(c, 'toggle'); },
   async 'clear.user'(c) { return purgeBy(c, 'user', (m) => m.author.id === c.a.user.id); },
@@ -234,7 +231,7 @@ export const H: Record<string, Handler> = {
     const need = botNeeds(c, P.MoveMembers); if (need) return need;
     const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member?.voice.channel) return 'That member is not in a voice channel.';
     const ch = t.member.voice.channel.name; await t.member.voice.disconnect(auditReason(c)); const k = addCase(c.store, c.guild.id, 'vckick', t.member.id, c.actor.id, reasonOf(c));
-    return { embeds: [stackedEmbed('warn', '🔌 Disconnected From Voice', `Removed **${t.member.user.tag}** from **${ch}**.`, [['Member', t.member.user.tag], ['Reason', reasonOf(c)], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))] };
+    return factCard({ tone: 'warn', title: '🔌 Disconnected From Voice', desc: `Removed **${t.member.user.tag}** from **${ch}**.`, fields: [['Member', t.member.user.tag], ['Reason', reasonOf(c)], ['Case', `#${k.n}`]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });
   },
   async massban(c) {
     const need = botNeeds(c, P.BanMembers); if (need) return need;
@@ -244,7 +241,7 @@ export const H: Record<string, Handler> = {
       const t = await target(c, { id } as any); if (t.err) { skipped++; continue; }
       if (await c.guild.members.ban(id, { reason: auditReason(c) }).then(() => true).catch(() => false)) { ok++; addCase(c.store, c.guild.id, 'ban', id, c.actor.id, `massban: ${reasonOf(c)}`); } else skipped++;
     }
-    return { embeds: [stackedEmbed(ok ? 'danger' : 'warn', `${EM.moderation.ban} Mass Ban Complete`, `Processed **${ids.length}** ID(s).`, [['Banned', ok], ['Skipped', skipped], ['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]])] };
+    return factCard({ tone: ok ? 'danger' : 'warn', title: `${EM.moderation.ban} Mass Ban Complete`, desc: `Processed **${ids.length}** ID(s).`, fields: [['Banned', ok], ['Skipped', skipped], ['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]] });
   },
   async nuke(c) {
     const need = botNeeds(c, P.ManageChannels); if (need) return need;
@@ -252,7 +249,7 @@ export const H: Record<string, Handler> = {
     if (!(await c.confirm(`Wipe ALL messages in ${ch} by recreating it? Webhooks and pins are lost; permissions are kept.`))) return;
     const fresh = await ch.clone({ reason: auditReason(c) }); await fresh.setPosition(ch.position).catch(() => {}); await ch.delete(auditReason(c));
     addCase(c.store, c.guild.id, 'nuke', '-', c.actor.id, `#${fresh.name} recreated`);
-    await fresh.send({ embeds: [stackedEmbed('warn', '💥 Channel Nuked', 'This channel was wiped clean.', [['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]])] }).catch(() => {});
+    await fresh.send(factCard({ tone: 'warn', title: '💥 Channel Nuked', desc: 'This channel was wiped clean.', fields: [['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)]] })).catch(() => {});
   },
 };
 async function roleSet(c: Parameters<Handler>[0], mode: 'add' | 'remove' | 'toggle'): Promise<Reply> {
@@ -263,14 +260,14 @@ async function roleSet(c: Parameters<Handler>[0], mode: 'add' | 'remove' | 'togg
   if (mode === 'add' && has) return `${t.member} already has that role.`; if (mode === 'remove' && !has) return `${t.member} does not have that role.`;
   await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
   const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
-  return { embeds: [stackedEmbed(rm ? 'warn' : 'success', rm ? '➖ Role Removed' : '➕ Role Added', `Updated **${t.member.user.tag}**.`, [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], t.member.user.displayAvatarURL({ size: 256 }))], allowedMentions: { parse: [] as never[] } };
+  return factCard({ tone: rm ? 'warn' : 'success', title: rm ? '➖ Role Removed' : '➕ Role Added', desc: `Updated **${t.member.user.tag}**.`, fields: [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });
 }
 async function purgeBy(c: Parameters<Handler>[0], label: string, pred: (m: any) => boolean, cap = 100): Promise<Reply> {
   const need = botNeeds(c, P.ManageMessages); if (need) return need;
   const ch = c.channel as GuildTextBasedChannel | null; if (!ch || !('bulkDelete' in ch)) return 'Use this in a text channel.';
   const n = Math.min(cap, Math.max(1, Number(c.a.amount ?? 100))), msgs = (await ch.messages.fetch({ limit: 100 })).filter((m) => !m.pinned && pred(m));
   const del = await ch.bulkDelete([...msgs.values()].slice(0, n), true), k = addCase(c.store, c.guild.id, 'purge', c.a.user?.id ?? '-', c.actor.id, `${del.size} msgs (${label})`);
-  return { embeds: [stackedEmbed('success', `${EM.moderation.purge} Messages Purged`, 'Messages older than 14 days and pinned messages are skipped.', [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]])], flags: MessageFlags.Ephemeral };
+  return factCard({ tone: 'success', title: `${EM.moderation.purge} Messages Purged`, desc: 'Messages older than 14 days and pinned messages are skipped.', fields: [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], ephemeral: true });
 }
 async function setLock(c: Parameters<Handler>[0], open: boolean) {
   const need = botNeeds(c, P.ManageChannels); if (need) return need;

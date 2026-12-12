@@ -80,3 +80,14 @@ test('feature flags default on, can be switched per server, and the modcenter fl
   saveCfg(store, 'g', { on: true, actions: ['ban'] }); assert.equal(needsApproval(store, { id: 'g', ownerId: 'owner' }, 'mod', 'ban'), false, 'kill switch bypasses approval');
   setFlag(store, 'g', 'modcenter', true); assert.equal(needsApproval(store, { id: 'g', ownerId: 'owner' }, 'mod', 'ban'), true);
 });
+
+test('Mod Center screens are private cards inside Components V2 limits, with the queue and risk facts shown', async () => {
+  const { H } = await import('../src/modules/modcenter/index.ts'), { auditV2 } = await import('../src/ui/componentsV2.ts');
+  const { store, guild } = world(); saveCfg(store, 'g', { on: true, actions: ['ban', 'kick'] });
+  for (let i = 0; i < 12; i++) submit(store, 'g', { kind: 'ban', userId: `t${i}`, reason: 'x'.repeat(300), by: 'mod' });
+  const u: any = { id: 't', tag: 'target#1', createdTimestamp: Date.now(), displayAvatarURL: () => 'https://cdn.example/a.png' };
+  const c: any = { store, guild, a: { user: u, moderator: undefined }, actor: mod, member: async () => null };
+  const seen = async (k: string) => { const p: any = await H[k](c); assert.equal(p.embeds, undefined); assert.ok(p.flags & 64, `${k} is private`); assert.deepEqual(auditV2(p.components).problems, []); return JSON.stringify(p.components.map((x: any) => x.toJSON())); };
+  assert.match(await seen('modcenter.queue'), /Approval queue[\s\S]*Waiting \(12\)/); assert.match(await seen('modcenter.member'), /Risk · target#1[\s\S]*Record/);
+  for (const k of ['modcenter.stats', 'modcenter.settings', 'modcenter.logs']) await seen(k);
+});

@@ -2,6 +2,7 @@ import { EmbedBuilder } from 'discord.js';
 import type { Store } from '../storage/store.ts';
 import { audit } from '../core/audit.ts';
 import { COLOR } from '../ui/theme.ts';
+import { factCard } from '../ui/cards.ts';
 import { safeHttpUrl } from './progression2/index.ts';
 
 function recordAudit(store: Store, guildId: string, opts: { actorId: string; feature: string; detail: string }) {
@@ -469,4 +470,13 @@ export function getModerationOverview2(store: Store, guildId: string, now = Date
     recentAudit: audit.slice(0, 20),
     config: getModConfig2(store, guildId),
   };
+}
+
+/** Card versions of the two notices above, used by the moderation replies. Same wording; the embed versions stay for existing callers. */
+export function modFailureCard(opts: { action: string; error: string; guidance?: string; targetLabel?: string; footer?: string }) {
+  return factCard({ tone: 'danger', title: `Action Blocked — ${opts.action}`, desc: `${opts.error}${opts.guidance ? `\n\n**How to fix** · ${opts.guidance}` : ''}`, fields: opts.targetLabel ? [['Target', opts.targetLabel]] : [], ephemeral: true, footer: opts.footer ?? 'NEBULA Moderation 2.0' });
+}
+
+export function modPartialCard(opts: { action: string; summary: string; completed: string; incomplete: string; caseId?: number; footer?: string }) {
+  return factCard({ tone: 'warn', title: `Partial Completion — ${opts.action}${opts.caseId ? ` · Case #${opts.caseId}` : ''}`, desc: opts.summary, fields: [['Completed', opts.completed], ['Incomplete / Skipped', opts.incomplete]], footer: opts.footer ?? 'NEBULA Moderation 2.0' });
 }
