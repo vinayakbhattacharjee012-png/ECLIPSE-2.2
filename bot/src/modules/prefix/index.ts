@@ -5,6 +5,7 @@ import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
 import { parseDurationMs, parseDurationStrict } from '../util.ts';
+import { firstTime } from '../../core/dedupe.ts';
 
 export const DEFAULT_PREFIX = 'e.';
 /** Split on spaces; "quoted text" stays one argument. */
@@ -202,7 +203,7 @@ export const H: Record<string, Handler> = {
 
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m) => {
-    if (!m.inGuild() || m.author.bot) return;
+    if (!m.inGuild() || m.author.bot || !firstTime(`msg:${m.id}`)) return;
     const p = getGuildPrefix(d.store, m.guildId);
     if (!m.content.startsWith(p)) return;
     const found = resolveBase(tokenize(m.content.slice(p.length)));

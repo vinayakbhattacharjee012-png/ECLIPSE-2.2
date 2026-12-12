@@ -90,6 +90,7 @@ test('prefix hook executes commands and sends non-ephemeral Components V2 replie
 
   const emitMsg = async (content: string) => {
     const msg: any = {
+      id: `m${Math.random()}`,
       content,
       guildId: 'g1',
       guild: testGuild,

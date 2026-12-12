@@ -14,6 +14,7 @@ import { initPresenceManager } from './core/presence.ts';
 import { flushPendingWrites, initDb, isDbConnected } from '../../src/lib/db.js';
 import { DAILY_RESET_MS, getLastDailyRamReset, resetDailyRam } from './modules/cleanup/index.ts';
 import { InstanceLeaseManager } from './core/lease.ts';
+import { firstTime } from './core/dedupe.ts';
 
 process.on('unhandledRejection', (reason) => console.error('[eclipse] unhandledRejection:', reason));
 process.on('uncaughtException', (err) => console.error('[eclipse] uncaughtException:', err));
@@ -176,6 +177,7 @@ const dailyRamResetTimer = setInterval(() => {
 dailyRamResetTimer.unref();
 
 client.on('interactionCreate', async (i) => {
+  if (!firstTime(i.id)) return;
   try {
     if (i.isAutocomplete()) {
       const q = i.options.getFocused();

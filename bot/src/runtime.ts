@@ -18,6 +18,7 @@ import { STALE, autoDefer, direct, exec, findEntry, friendlyError, guardAnswer, 
 import { problemCard } from './ui/theme.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import { InstanceLeaseManager } from './core/lease.ts';
+import { firstTime } from './core/dedupe.ts';
 import { buildCommands } from './core/commands.ts';
 import { buildInviteUrl, registerCommands } from './core/register.ts';
 import { presenceLine } from './core/presence.ts';
@@ -771,7 +772,7 @@ class EclipseRuntime {
     });
 
     client.on('interactionCreate', async (i) => {
-      if (this.client !== client) return;
+      if (this.client !== client || !firstTime(i.id)) return;
       try {
         if (i.isAutocomplete()) {
           const q = i.options.getFocused();
