@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Store } from '../src/storage/store.ts';
 import { POSITIONS, DEFAULT_QS, qsOf, bar, answerCheck, parseScores, totalOf, csvApps, blocked, decide, mayReview, component, hook, jobs, H, type App, type Iv } from '../src/modules/apply/index.ts';
+const T = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
 
 const DAY = 86_400_000;
 const app = (o: Partial<App> = {}): App => ({ id: 1, gid: 'g1', uid: 'u1', name: 'n', pos: 'moderator', answers: [], status: 'pending', ts: 0, hist: [], follow: [], ...o });
@@ -45,7 +46,7 @@ test('reviewers decide from the card; the applicant cannot review themselves; th
   assert.match(String(own.replies[0].content), /not the applicant|Only reviewers/); assert.equal(s.get<App>('app', 'g1:1')!.status, 'pending');
   const nobody = ix(guild, 'apply:a:1:approve', { user: { id: 'x', username: 'x' } }); await component!(nobody, d); assert.match(String(nobody.replies[0].content), /Only reviewers/);
   const rev = ix(guild, 'apply:a:1:approve', { user: { id: 'r1', username: 'r' }, member: { roles: { cache: { has: (r: string) => r === 'rv' } }, permissions: { has: () => false } } }); await component!(rev, d);
-  assert.equal(s.get<App>('app', 'g1:1')!.status, 'approved'); assert.match(dms[0].p.embeds[0].data.title, /APPROVED/); assert.equal(dms[0].id, 'u1');
+  assert.equal(s.get<App>('app', 'g1:1')!.status, 'approved'); assert.match(T(dms[0].p), /APPROVED/); assert.equal(dms[0].id, 'u1');
 });
 
 test('role grants refuse administrator-level roles and unapproved applications', async () => {
@@ -77,16 +78,16 @@ test('DM interview: one question at a time, answers saved immediately, resumes, 
   const say = async (txt: string) => { t.mock.timers.tick(2000); await handlers[0]({ guildId: null, author: { id: 'u1', bot: false }, content: txt }); await new Promise((r) => setImmediate(r)); };
   const pick = ix(guild, 'apply:pos', { values: ['moderator'], deferReply: async () => {}, editReply: async (x: any) => void pick.replies.push(x) }); await component!(pick, d);
   assert.match(String(pick.replies[0]), /Check your DMs/); assert.equal(s.get<Iv>('iv', 'u1')!.n, 0);
-  assert.match(dms.at(-1).p.embeds[0].data.title, /QUESTION 01\/10/);
-  const sent = dms.length; await say('short'); assert.equal(s.get<Iv>('iv', 'u1')!.n, 0, 'a too-short answer does not advance'); assert.match(dms.at(-1).p.embeds[0].data.title, /NOT SAVED/); assert.equal(dms.length, sent + 1);
+  assert.match(T(dms.at(-1).p), /QUESTION 01\/10/);
+  const sent = dms.length; await say('short'); assert.equal(s.get<Iv>('iv', 'u1')!.n, 0, 'a too-short answer does not advance'); assert.match(T(dms.at(-1).p), /NOT SAVED/); assert.equal(dms.length, sent + 1);
   await say('I want to help manage the community and support members.'); const iv = s.get<Iv>('iv', 'u1')!; assert.equal(iv.n, 1); assert.equal(iv.a.length, 1, 'saved before the next question');
-  const last = dms.at(-1).p.embeds; assert.match(last[0].data.title, /Answer received/); assert.match(last[1].data.title, /QUESTION 02\/10/);
+  const last = dms.at(-1).p; assert.equal(last.components.length, 2); assert.match(T({ components: [last.components[0]] }), /Answer received/); assert.match(T({ components: [last.components[1]] }), /QUESTION 02\/10/);
   const dup = ix(guild, 'apply:pos', { values: ['support'], deferReply: async () => {}, editReply: async (x: any) => void dup.replies.push(x) }); await component!(dup, d); assert.match(String(dup.replies[0]), /already have an interview/);
   for (let n = 1; n < 10; n++) await say(`Answer number ${n + 1} with enough detail to be accepted.`);
   assert.equal(cards.length, 1); assert.equal(s.get<Iv>('iv', 'u1'), undefined, 'interview state removed after submit');
   const a = s.get<App>('app', 'g1:1')!; assert.equal(a.answers.length, 10); assert.equal(a.status, 'pending'); assert.equal(a.scores!.every((x) => x.s === null), true, 'no AI configured: unscored, not faked');
-  assert.match(cards[0].embeds[0].data.description, /not scored/); assert.deepEqual(cards[0].allowedMentions.roles, ['rv']);
-  assert.ok(dms.some((x) => /SUBMITTED/.test(x.p.embeds?.[0]?.data?.title ?? '')));
+  assert.match(T(cards[0]), /not scored/); assert.match(T(cards[0]), /<@&rv> new application/); assert.deepEqual(cards[0].allowedMentions.roles, ['rv']);
+  assert.ok(dms.some((x) => /SUBMITTED/.test(x.p.components ? T(x.p) : '')));
   await say('more messages after submitting'); assert.equal(cards.length, 1, 'no duplicate submission');
 });
 
@@ -100,7 +101,7 @@ test('interviews can be cancelled, expire after inactivity, and are refused when
   const real = d.client.users.fetch; d.client.users.fetch = async () => ({ send: async () => { throw new Error('closed DMs'); } }); assert.match(await go(), /could not DM/); assert.equal(s.get('iv', 'u1'), undefined); d.client.users.fetch = real;
   assert.match(await go(), /Check your DMs/); const first = s.get<Iv>('iv', 'u1')!;
   await jobs!.ivt!({ id: 'j', at: 0, kind: 'ivt', module: 'apply', guildId: 'g1', data: { uid: 'u1', last: first.last - 1 } } as any, d); assert.ok(s.get('iv', 'u1'), 'a stale timeout does nothing');
-  await jobs!.ivt!({ id: 'j', at: 0, kind: 'ivt', module: 'apply', guildId: 'g1', data: { uid: 'u1', last: first.last } } as any, d); assert.equal(s.get('iv', 'u1'), undefined); assert.match(dms.at(-1).p.embeds[0].data.title, /EXPIRED/);
+  await jobs!.ivt!({ id: 'j', at: 0, kind: 'ivt', module: 'apply', guildId: 'g1', data: { uid: 'u1', last: first.last } } as any, d); assert.equal(s.get('iv', 'u1'), undefined); assert.match(T(dms.at(-1).p), /EXPIRED/);
   assert.match(await go(), /Check your DMs/); t.mock.timers.tick(2000); await handlers[0]({ guildId: null, author: { id: 'u1', bot: false }, content: 'cancel' }); await new Promise((r) => setImmediate(r));
-  assert.equal(s.get('iv', 'u1'), undefined); assert.match(dms.at(-1).p.embeds[0].data.title, /CANCELLED/);
+  assert.equal(s.get('iv', 'u1'), undefined); assert.match(T(dms.at(-1).p), /CANCELLED/);
 });

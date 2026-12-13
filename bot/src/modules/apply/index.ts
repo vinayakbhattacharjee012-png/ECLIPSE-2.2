@@ -1,12 +1,13 @@
 // Staff recruitment: generated panel, guided multi-step application, private review card with decisions, interviews and a full history.
 // Approving never assigns a role by itself: `/recruit grant` is a separate, confirmed step that can never give administrator-level roles.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
 import { emitEclipse } from '../../core/bus.ts';
 import { audit } from '../../core/audit.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { editFor, panel } from '../../ui/componentsV2.ts';
 import { callAI } from '../ai.ts';
 import { eph } from '../util.ts';
 
@@ -95,36 +96,39 @@ export const mayReview = (cfg: RecruitCfg, m: { roles: { cache: { has(id: string
 
 const LABEL: Record<Status, string> = { pending: '🟡 Pending review', info: '❓ Waiting for the applicant', hold: '⏸️ On hold', interview: '🎙️ Interview', approved: '✅ Approved', rejected: '❌ Rejected', withdrawn: '↩️ Withdrawn' };
 const hist = (a: App, n = 4) => a.hist.slice(-n).map((h) => `<t:${Math.floor(h.ts / 1000)}:d> ${h.what} by <@${h.by}>${h.note ? ` — ${h.note.slice(0, 60)}` : ''}`).join('\n') || '—';
-export function reviewCard(a: App, g: Pick<Guild, 'name'>) {
+/** Reviewer card. `ping` puts the reviewer-role line on top (first post only); `full` is the private read-only view with the whole history. */
+export function reviewCard(a: App, g: Pick<Guild, 'name'>, o: { ping?: string; full?: boolean } = {}) {
   const pos = POSITIONS[a.pos]?.label ?? a.pos, closed = !isOpen(a.status), tot = totalOf(a), max = (a.scores?.length ?? 0) * PER_Q || MAX_Q * PER_Q;
-  const fields = a.scores
-    ? a.answers.slice(0, MAX_Q).map((x, i) => ({ name: `Q${i + 1} · ${a.cats?.[i] ?? 'Question'} · ${a.scores![i]?.s ?? '—'}/${PER_Q}`.slice(0, 250), value: `*${x.q.slice(0, 70)}*\n${x.a.slice(0, 190)}${x.a.length > 190 ? '…' : ''}${a.scores![i]?.note ? `\n_${a.scores![i].note.slice(0, 120)}_` : ''}`.slice(0, 1000) || '—' }))
-    : a.answers.map((x) => ({ name: x.q.slice(0, 100), value: (x.a.slice(0, 280) + (x.a.length > 280 ? '…' : '')) || '—' })).slice(0, 12);
-  const em = new EmbedBuilder().setColor(a.status === 'approved' ? COLOR.success : a.status === 'rejected' ? COLOR.danger : COLOR.brand).setTitle(`📋 Application #${a.id} · ${pos}`)
-    .setDescription(`Applicant: <@${a.uid}> (${a.name} · \`${a.uid}\`)\nSubmitted: <t:${Math.floor(a.ts / 1000)}:F>${a.started ? `\nInterview: ✅ completed in ${Math.max(1, Math.round((a.ts - a.started) / 60000))} min` : ''}${a.scores ? `\n**Score: ${tot === null ? 'not scored' : `${tot}/${max}`}**${a.override !== undefined ? ' · set by a reviewer' : tot === null ? '' : ' · AI-assisted suggestion, reviewers decide'}` : ''}`)
-    .addFields({ name: 'Status', value: LABEL[a.status], inline: true }, { name: 'Reviewer', value: a.reviewer ? `<@${a.reviewer}>` : 'Unassigned', inline: true },
-      ...(a.iv ? [{ name: 'Further interview', value: `${a.iv.status}${a.iv.alt ? ` · applicant suggests: ${a.iv.alt.slice(0, 100)}` : ''}\n${a.iv.note.slice(0, 150)}`, inline: false }] : []),
-      ...fields, ...(a.notes?.length ? [{ name: 'Reviewer notes', value: a.notes.slice(-2).map((n) => `<@${n.by}>: ${n.t.slice(0, 200)}`).join('\n').slice(0, 600) }] : []), { name: 'History', value: hist(a).slice(0, 700) })
-    .setFooter(brandFooter(`Recruitment · ${g.name}`.slice(0, 80)));
+  const answers = a.scores
+    ? a.answers.slice(0, MAX_Q).map((x, i) => `**Q${i + 1} · ${a.cats?.[i] ?? 'Question'} · ${a.scores![i]?.s ?? '—'}/${PER_Q}**\n*${x.q.slice(0, 70)}*\n${x.a.slice(0, 190)}${x.a.length > 190 ? '…' : ''}${a.scores![i]?.note ? `\n-# ${a.scores![i].note.slice(0, 120)}` : ''}`)
+    : a.answers.slice(0, 12).map((x) => `**${x.q.slice(0, 100)}**\n${x.a.slice(0, 280)}${x.a.length > 280 ? '…' : ''}`);
+  const head = `• **Applicant** · <@${a.uid}> (${a.name} · \`${a.uid}\`)\n• **Submitted** · <t:${Math.floor(a.ts / 1000)}:F>${a.started ? `\n• **Interview** · ✅ completed in ${Math.max(1, Math.round((a.ts - a.started) / 60000))} min` : ''}${a.scores ? `\n• **Score** · **${tot === null ? 'not scored' : `${tot}/${max}`}**${a.override !== undefined ? ' · set by a reviewer' : tot === null ? '' : ' · AI-assisted suggestion, reviewers decide'}` : ''}\n• **Reviewer** · ${a.reviewer ? `<@${a.reviewer}>` : 'Unassigned'}${a.iv ? `\n• **Further interview** · ${a.iv.status}${a.iv.alt ? ` · applicant suggests: ${a.iv.alt.slice(0, 100)}` : ''}\n> ${a.iv.note.slice(0, 150)}` : ''}`;
   const b = (id: string, l: string, s: ButtonStyle) => new ButtonBuilder().setCustomId(`apply:a:${a.id}:${id}`).setLabel(l).setStyle(s).setDisabled(closed);
-  return { embeds: [em], components: [new ActionRowBuilder<ButtonBuilder>().addComponents(b('approve', 'Approve', ButtonStyle.Success), b('reject', 'Reject', ButtonStyle.Danger), b('interview', 'Further interview', ButtonStyle.Primary), b('info', 'Request more info', ButtonStyle.Secondary), b('hold', 'Hold', ButtonStyle.Secondary)),
-    new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(`apply:claim:${a.id}`).setLabel('Assign to me').setStyle(ButtonStyle.Secondary).setDisabled(closed), new ButtonBuilder().setCustomId(`apply:full:${a.id}`).setLabel('View full application').setStyle(ButtonStyle.Secondary), new ButtonBuilder().setCustomId(`apply:nt:${a.id}`).setLabel('Add reviewer notes').setStyle(ButtonStyle.Secondary))],
-    allowedMentions: { parse: [] as never[] } };
+  const controls = o.full ? [] : [new ActionRowBuilder<ButtonBuilder>().addComponents(b('approve', 'Approve', ButtonStyle.Success), b('reject', 'Reject', ButtonStyle.Danger), b('interview', 'Further interview', ButtonStyle.Primary), b('info', 'Request more info', ButtonStyle.Secondary), b('hold', 'Hold', ButtonStyle.Secondary)),
+    new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(`apply:claim:${a.id}`).setLabel('Assign to me').setStyle(ButtonStyle.Secondary).setDisabled(closed), new ButtonBuilder().setCustomId(`apply:full:${a.id}`).setLabel('View full application').setStyle(ButtonStyle.Secondary), new ButtonBuilder().setCustomId(`apply:nt:${a.id}`).setLabel('Add reviewer notes').setStyle(ButtonStyle.Secondary))];
+  return panel({
+    title: `📋 Application #${a.id} · ${pos}`, badge: LABEL[a.status], accent: a.status === 'approved' ? COLOR.success : a.status === 'rejected' ? COLOR.danger : COLOR.brand, dividers: true, ephemeral: !!o.full,
+    body: [...(o.ping ? [o.ping] : []), head, answers.join('\n\n').slice(0, 2200) || '-# No answers.',
+      ...(a.notes?.length ? [`**Reviewer notes**\n${a.notes.slice(-2).map((n) => `<@${n.by}>: ${n.t.slice(0, 200)}`).join('\n').slice(0, 600)}`] : []),
+      `**History**\n${hist(a, o.full ? 20 : 4).slice(0, o.full ? 1500 : 700)}`],
+    controls, footer: sig(`Recruitment · ${g.name}`.slice(0, 80)),
+  });
 }
-export const panelCard = (g: Pick<Guild, 'name'>, cfg?: Pick<RecruitCfg, 'closed' | 'cooldown' | 'hours'>) => ({ embeds: [new EmbedBuilder().setColor(cfg?.closed ? COLOR.danger : COLOR.brand).setTitle('🌙 ECLIPSE STAFF RECRUITMENT')
-  .setDescription(`Help run **${g.name}**. Apply in a private DM interview: ${MAX_Q} questions, one at a time, saved as you go.`)
-  .addFields({ name: '👥 Open positions', value: PANEL_POSITIONS.map((k) => `• **${POSITIONS[k].label}**: ${POSITIONS[k].desc}`).join('\n') },
-    { name: '✅ Requirements', value: `• Be a member of this server\n• Keep your DMs open so the bot can interview you\n• One active application at a time\n• Reapply wait after a decision: ${cfg?.cooldown ?? 14} day(s)` },
-    { name: '📜 Rules', value: '• Answer honestly and in your own words\n• Do not spam the interview or open duplicate applications\n• Scores are an AI-assisted suggestion; staff make every final decision' },
-    { name: '📡 Recruitment status', value: cfg?.closed ? '🔴 **Closed** right now' : '🟢 **Open**', inline: true }, { name: '⏱️ Interview time limit', value: `${cfg?.hours ?? 24} hours of inactivity`, inline: true })
-  .setFooter(brandFooter('Staff applications'))],
-  components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('apply:start').setLabel('Apply Now').setEmoji('🌙').setStyle(ButtonStyle.Primary).setDisabled(!!cfg?.closed))] });
+export const panelCard = (g: Pick<Guild, 'name'>, cfg?: Pick<RecruitCfg, 'closed' | 'cooldown' | 'hours'>) => panel({
+  title: '🌙 ECLIPSE STAFF RECRUITMENT', badge: cfg?.closed ? '🔴 **Closed** right now' : '🟢 **Open**', accent: cfg?.closed ? COLOR.danger : COLOR.brand, dividers: true,
+  body: [`Help run **${g.name}**. Apply in a private DM interview: ${MAX_Q} questions, one at a time, saved as you go.`,
+    `**👥 Open positions**\n${PANEL_POSITIONS.map((k) => `• **${POSITIONS[k].label}**: ${POSITIONS[k].desc}`).join('\n')}`,
+    `**✅ Requirements**\n• Be a member of this server\n• Keep your DMs open so the bot can interview you\n• One active application at a time\n• Reapply wait after a decision: ${cfg?.cooldown ?? 14} day(s)`,
+    `**📜 Rules**\n• Answer honestly and in your own words\n• Do not spam the interview or open duplicate applications\n• Scores are an AI-assisted suggestion; staff make every final decision\n\n• **⏱️ Interview time limit** · ${cfg?.hours ?? 24} hours of inactivity`],
+  controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('apply:start').setLabel('Apply Now').setEmoji('🌙').setStyle(ButtonStyle.Primary).setDisabled(!!cfg?.closed))],
+  footer: sig('Staff applications'),
+});
 const posMenu = () => ({ content: 'Choose the position you are applying for. I will then send you the interview in a DM.', flags: MessageFlags.Ephemeral as const, components: [new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(new StringSelectMenuBuilder().setCustomId('apply:pos').setPlaceholder('Choose a position')
   .addOptions(PANEL_POSITIONS.map((k) => ({ label: POSITIONS[k].label, description: POSITIONS[k].desc.slice(0, 100), value: k }))))] });
 
 const dm = (d: Pick<Deps, 'client'>, uid: string, payload: any) => d.client.users.fetch(uid).then((u) => u.send(payload)).then(() => true, () => false);
 async function repost(d: Pick<Deps, 'client' | 'store'>, g: Guild, a: App) {
-  const cfg = cfgOf(d.store, g.id), ch: any = cfg.review ? g.channels.cache.get(cfg.review) : null, m = a.msg ? await ch?.messages?.fetch(a.msg).catch(() => null) : null; if (m) await m.edit(reviewCard(a, g)).catch(() => {});
+  const cfg = cfgOf(d.store, g.id), ch: any = cfg.review ? g.channels.cache.get(cfg.review) : null, m = a.msg ? await ch?.messages?.fetch(a.msg).catch(() => null) : null; if (m) await m.edit(editFor(m, reviewCard(a, g))).catch(() => {});
 }
 const note = async (d: Pick<Deps, 'client' | 'store'>, g: Guild, a: App, text: string) => { const cfg = cfgOf(d.store, g.id), ch: any = cfg.review ? g.channels.cache.get(cfg.review) : null; await ch?.send?.({ content: `📋 **#${a.id}** ${text}`, allowedMentions: { parse: [] } }).catch(() => {}); };
 const modal = (id: string, title: string, fields: { id: string; label: string; ph?: string; long?: boolean; req?: boolean }[]) => new ModalBuilder().setCustomId(id).setTitle(title.slice(0, 45)).addLabelComponents(
@@ -140,7 +144,7 @@ export const H: Record<string, Handler> = {
     const cfg = cfgOf(c.store, c.guild.id);
     if (cfg.panelMsg && cfg.panelCh) { // one panel only: reuse it, or remove it if the channel changed
       const old: any = c.guild.channels.cache.get(cfg.panelCh), m = await old?.messages?.fetch(cfg.panelMsg).catch(() => null);
-      if (m && cfg.panelCh === panel.id) { await m.edit(panelCard(c.guild, cfg)).catch(() => {}); cfg.review = review.id; cfg.reviewer = role.id; c.store.set('cfg:recruit', c.guild.id, cfg); return `✅ Settings updated. The existing panel in ${panel} was refreshed, so there is still only one.`; }
+      if (m && cfg.panelCh === panel.id) { await m.edit(editFor(m, panelCard(c.guild, cfg))).catch(() => {}); cfg.review = review.id; cfg.reviewer = role.id; c.store.set('cfg:recruit', c.guild.id, cfg); return `✅ Settings updated. The existing panel in ${panel} was refreshed, so there is still only one.`; }
       if (m) await m.delete().catch(() => {});
     }
     if (c.a.cooldown_days !== undefined) cfg.cooldown = Math.min(365, Math.max(0, Number(c.a.cooldown_days)));
@@ -167,7 +171,7 @@ export const H: Record<string, Handler> = {
   },
   async 'recruit.view'(c) {
     const a = getApp(c.store, c.guild.id, Number(c.a.id)); if (!a) return eph('No such application.'); if (!mayReview(cfgOf(c.store, c.guild.id), c.actor)) return eph('⛔ Only reviewers can view applications.');
-    return { ...reviewCard(a, c.guild), components: [], content: `**History**\n${hist(a, 20)}`.slice(0, 1900), flags: MessageFlags.Ephemeral };
+    return reviewCard(a, c.guild, { full: true });
   },
   async 'recruit.feedback'(c) {
     const a = getApp(c.store, c.guild.id, Number(c.a.id)); if (!a) return 'No such application.'; if (!mayReview(cfgOf(c.store, c.guild.id), c.actor) || c.actor.id === a.uid) return '⛔ Only reviewers (not the applicant) can add interview feedback.';
@@ -199,7 +203,7 @@ export const H: Record<string, Handler> = {
   async 'recruit.toggle'(c) {
     const cfg = cfgOf(c.store, c.guild.id); if (!cfg.review) return '⛔ Run `/recruit setup` first.';
     cfg.closed = c.a.open === undefined ? !cfg.closed : !c.a.open; c.store.set('cfg:recruit', c.guild.id, cfg);
-    const ch: any = cfg.panelCh ? c.guild.channels.cache.get(cfg.panelCh) : null, m = cfg.panelMsg ? await ch?.messages?.fetch(cfg.panelMsg).catch(() => null) : null; if (m) await m.edit(panelCard(c.guild, cfg)).catch(() => {});
+    const ch: any = cfg.panelCh ? c.guild.channels.cache.get(cfg.panelCh) : null, m = cfg.panelMsg ? await ch?.messages?.fetch(cfg.panelMsg).catch(() => null) : null; if (m) await m.edit(editFor(m, panelCard(c.guild, cfg))).catch(() => {});
     audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'recruit.toggle', phase: 'ok', detail: cfg.closed ? 'closed' : 'open' });
     return cfg.closed ? '🔴 Recruitment is now **closed**. Interviews already in progress can still be finished.' : '🟢 Recruitment is now **open**.';
   },
@@ -232,7 +236,8 @@ export const H: Record<string, Handler> = {
 };
 
 const stat = (d: Pick<Deps, 'store'>, gid: string, k: keyof Stats) => { const cfg = cfgOf(d.store, gid); cfg.st = { started: 0, completed: 0, expired: 0, cancelled: 0, ...cfg.st }; cfg.st[k] += 1; d.store.set('cfg:recruit', gid, cfg); };
-const dmEmbed = (color: number, title: string, desc: string, foot = 'ECLIPSE Staff Recruitment') => ({ embeds: [new EmbedBuilder().setColor(color).setTitle(title).setDescription(desc.slice(0, 3900)).setFooter(brandFooter(foot))] });
+/** DM card for the interview (no thumbnail, so DMs stay light). */
+const dmEmbed = (color: number, title: string, desc: string, foot = 'ECLIPSE Staff Recruitment') => panel({ title, accent: color, thumbnail: false, body: [desc.slice(0, 3500)], footer: sig(foot) });
 
 /** The question the applicant must answer next, with a progress bar. Reused for resuming. */
 export function questionMsg(iv: Pick<Iv, 'n' | 'qs'>) {
@@ -271,7 +276,7 @@ export async function submit(d: Deps, iv: Iv, now = Date.now()): Promise<boolean
   const user = await d.client.users.fetch(iv.uid).catch(() => null);
   const a: App = { id: fresh.next, gid: iv.gid, uid: iv.uid, name: user?.username ?? iv.uid, pos: iv.pos, answers: iv.qs.map((q, i) => ({ q: q.q, a: iv.a[i] })), status: 'pending', ts: now, started: iv.started, scores, cats: iv.qs.map((q) => q.cat), scoring: scores.some((x) => x.s !== null) ? 'ai' : 'none',
     hist: [{ ts: now, by: iv.uid, what: 'submitted' }], follow: [], notes: [] };
-  const m = await ch.send({ ...reviewCard(a, g), content: cfg.reviewer ? `<@&${cfg.reviewer}> new application` : 'New application', allowedMentions: { roles: cfg.reviewer ? [cfg.reviewer] : [] } }).catch(() => null);
+  const m = await ch.send({ ...reviewCard(a, g, { ping: cfg.reviewer ? `<@&${cfg.reviewer}> new application` : 'New application' }), allowedMentions: { roles: cfg.reviewer ? [cfg.reviewer] : [] } }).catch(() => null);
   if (!m) { fresh.next -= 1; d.store.set('cfg:recruit', iv.gid, fresh); return false; }
   a.msg = m.id; save(d.store, a); d.store.del('iv', iv.uid); stat(d, iv.gid, 'completed');
   audit(d.store, d.client as any, { guildId: iv.gid, userId: iv.uid, feature: 'recruit.submit', phase: 'ok', detail: `#${a.id} ${iv.pos}` });
@@ -294,7 +299,7 @@ async function onDm(d: Deps, m: any) {
     iv.a[iv.n] = text; iv.n += 1; // saved immediately: a restart cannot lose it
     if (iv.n < iv.qs.length) {
       touch(d, iv, now);
-      const next = questionMsg(iv); return void (await dm(d, uid, { embeds: [new EmbedBuilder().setColor(COLOR.success).setTitle('✅ Answer received successfully!').setDescription(`\`${bar(iv.n, iv.qs.length)}\`\n${iv.n} question${iv.n === 1 ? '' : 's'} completed · ${iv.qs.length - iv.n} remaining`), ...next.embeds] }));
+      const next = questionMsg(iv), ack = dmEmbed(COLOR.success, '✅ Answer received successfully!', `\`${bar(iv.n, iv.qs.length)}\`\n${iv.n} question${iv.n === 1 ? '' : 's'} completed · ${iv.qs.length - iv.n} remaining`); return void (await dm(d, uid, { ...next, components: [...ack.components, ...next.components] }));
     }
     iv.done = true; touch(d, iv, now);
     await dm(d, uid, dmEmbed(COLOR.success, '🎉 INTERVIEW COMPLETED', `\`${bar(iv.qs.length, iv.qs.length)}\`\nThank you! Your answers are being sent to the team now.`));
@@ -344,7 +349,7 @@ export const component: Module['component'] = async (i, d) => {
     (app.notes ??= []).push({ ts: Date.now(), by: i.user.id, t }); if (v !== undefined) app.override = v; app.hist.push({ ts: Date.now(), by: i.user.id, what: v !== undefined ? 'notes + score set' : 'note' });
     save(d.store, app); audit(d.store, d.client as any, { guildId: g.id, userId: i.user.id, feature: 'recruit.notes', phase: 'ok', detail: `#${app.id}` }); await repost(d as Deps, g, app); return void i.reply(eph('✅ Notes saved.'));
   }
-  if (kind === 'claim') { if (!isOpen(app.status)) return void i.reply(eph('This application is closed.')); app.reviewer = i.user.id; app.hist.push({ ts: Date.now(), by: i.user.id, what: 'assigned' }); save(d.store, app); return void i.update(reviewCard(app, g)); }
+  if (kind === 'claim') { if (!isOpen(app.status)) return void i.reply(eph('This application is closed.')); app.reviewer = i.user.id; app.hist.push({ ts: Date.now(), by: i.user.id, what: 'assigned' }); save(d.store, app); return void i.update(editFor(i.message, reviewCard(app, g))); }
   const act = a2 as Action;
   if (kind === 'a') {
     if (act === 'info' || act === 'interview' || act === 'reject') return void i.showModal(modal(`apply:rm:${app.id}:${act}`, act === 'info' ? 'Ask the applicant' : act === 'interview' ? 'Request an interview' : 'Reject application', [{ id: 't', label: act === 'info' ? 'Your question' : act === 'interview' ? 'Proposed time and details' : 'Reason (sent to the applicant)', req: act !== 'reject' }]));

@@ -1,8 +1,9 @@
 // Smart Staff Application System: automated panels, intelligent question generation by account age, review workflows.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { editFor, panel } from '../../ui/componentsV2.ts';
 import { eph } from '../util.ts';
 
 export interface StaffAppCfg {
@@ -55,23 +56,22 @@ export function getQuestionsForAccount(accountAgeDays: number) {
 const cfgOf = (s: Deps['store'], gid: string) => s.get<StaffAppCfg>('cfg:staffapp', gid);
 const appKey = (gid: string, id: string) => `${gid}:${id}`;
 
-export function appEmbed(app: Application, g: Pick<Guild, 'name'>) {
+/** Review card for one staff application (Components V2, Approve/Reject inside). */
+export function appCard(app: Application, g: Pick<Guild, 'name'>) {
   const statusColor = app.status === 'approved' ? COLOR.success : app.status === 'rejected' ? COLOR.danger : COLOR.brand;
   const statusEmoji = app.status === 'approved' ? '✅ Approved' : app.status === 'rejected' ? '❌ Rejected' : '⏳ Pending Review';
-  const e = new EmbedBuilder().setColor(statusColor).setTitle(`📋 Staff Application #${app.id} — ${app.tag}`)
-    .setDescription(`**Applicant:** <@${app.uid}> (\`${app.uid}\`)\n**Account Age:** ~${app.accountAgeDays} days\n**Status:** ${statusEmoji}`)
-    .setFooter(brandFooter(`Staff Applications · ${g.name}`.slice(0, 80))).setTimestamp(app.ts);
-  
-  app.answers.slice(0, 8).forEach((ans, idx) => {
-    e.addFields({ name: `${idx + 1}. ${ans.question}`, value: ans.answer.slice(0, 1000) || '—' });
-  });
-
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`staffapp:approve:${app.id}`).setLabel('Approve').setStyle(ButtonStyle.Success).setDisabled(app.status !== 'pending'),
     new ButtonBuilder().setCustomId(`staffapp:reject:${app.id}`).setLabel('Reject').setStyle(ButtonStyle.Danger).setDisabled(app.status !== 'pending'),
   );
-  return { embeds: [e], components: [row], allowedMentions: { parse: [] as never[] } };
+  return panel({
+    title: `📋 Staff Application #${app.id} — ${app.tag}`, badge: statusEmoji, accent: statusColor, dividers: true, controls: [row],
+    body: [`• **Applicant** · <@${app.uid}> (\`${app.uid}\`)\n• **Account age** · ~${app.accountAgeDays} days\n• **Submitted** · <t:${Math.floor(app.ts / 1000)}:R>${app.reviewer ? `\n• **Reviewed by** · <@${app.reviewer}>` : ''}`,
+      app.answers.slice(0, 8).map((ans, idx) => `**${idx + 1}. ${ans.question}**\n${ans.answer.slice(0, 400) || '—'}`).join('\n\n').slice(0, 3000) || '-# No answers.'],
+    footer: sig(`Staff Applications · ${g.name}`.slice(0, 80)),
+  });
 }
+const note = (tone: 'brand' | 'success', title: string, desc: string, foot: string) => panel({ title, accent: COLOR[tone], thumbnail: false, body: [desc], footer: sig(foot) });
 
 export const H: Record<string, Handler> = {
   async 'staffapp.setup'(c) {
@@ -79,7 +79,7 @@ export const H: Record<string, Handler> = {
     if (!ch?.isSendable?.() || !rev?.isSendable?.()) return 'Pick valid text channels for the application panel and review channel.';
     c.store.set('cfg:staffapp', c.guild.id, { channel: ch.id, reviewChannel: rev.id, role: c.a.role?.id } satisfies StaffAppCfg);
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('staffapp:apply').setEmoji('📝').setLabel('Apply for Staff').setStyle(ButtonStyle.Primary));
-    await ch.send({ embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('📝 Staff Application Program').setDescription('Want to join our moderation & support team? Click the button below to start your application.').setFooter(brandFooter('Staff Applications'))], components: [row] }).catch(() => {});
+    await ch.send(panel({ title: '📝 Staff Application Program', body: ['Want to join our moderation & support team? Click the button below to start your application.'], controls: [row], footer: sig('Staff Applications') })).catch(() => {});
     return `✅ Staff application panel posted in <#${ch.id}>. Reviews will go to <#${rev.id}>.`;
   },
   async 'staffapp.status'(c) {
@@ -109,18 +109,13 @@ export const component: Module['component'] = async (i, d) => {
     void (async () => {
       try {
         const dm = await i.user.createDM();
-        await dm.send({ embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('📝 ECLIPSE Staff Interview').setDescription(`Welcome to the staff interview for **${i.guild.name}**!\n\nBased on your account age (~${accountAgeDays} days), we have prepared **${questions.length} questions** for you.\n\nTake your time and answer each question clearly in this chat. Let's begin!`).setFooter(brandFooter('Staff Application Interview'))] });
+        await dm.send(note('brand', '📝 ECLIPSE Staff Interview', `Welcome to the staff interview for **${i.guild.name}**!\n\nBased on your account age (~${accountAgeDays} days), we have prepared **${questions.length} questions** for you.\n\nTake your time and answer each question clearly in this chat. Let's begin!`, 'Staff Application Interview'));
 
         const answers: { question: string; answer: string }[] = [];
         for (let idx = 0; idx < questions.length; idx++) {
           const q = questions[idx];
           const progress = `[${idx + 1}/${questions.length}]`;
-          const qEmbed = new EmbedBuilder()
-            .setColor(COLOR.brand)
-            .setTitle(`❓ Question ${progress} (${q.cat})`)
-            .setDescription(`**${q.q}**\n\n-# Type your answer below in this chat. (Timeout: 10 minutes per question)`);
-          
-          await dm.send({ embeds: [qEmbed] });
+          await dm.send(note('brand', `❓ Question ${progress} (${q.cat})`, `**${q.q}**\n\n-# Type your answer below in this chat. (Timeout: 10 minutes per question)`, 'Staff Application Interview'));
           const collected = await dm.awaitMessages({
             filter: (m: any) => m.author.id === i.user.id,
             max: 1,
@@ -154,11 +149,11 @@ export const component: Module['component'] = async (i, d) => {
 
         const revCh: any = i.guild.channels.cache.get(cfg.reviewChannel);
         if (revCh?.isSendable?.()) {
-          await revCh.send(appEmbed(app, i.guild)).catch(() => {});
+          await revCh.send(appCard(app, i.guild)).catch(() => {});
         }
 
         audit(d.store, d.client as any, { guildId: i.guildId, userId: i.user.id, feature: 'staffapp.submit', phase: 'ok', detail: `#${appId}` });
-        await dm.send({ embeds: [new EmbedBuilder().setColor(COLOR.success).setTitle('🎉 Interview Completed & Submitted!').setDescription(`Your staff application (**#${appId}**) has been recorded and sent to the review team for **${i.guild.name}**.\n\nWe will notify you here in DMs once a decision is made.`)] });
+        await dm.send(note('success', '🎉 Interview Completed & Submitted!', `Your staff application (**#${appId}**) has been recorded and sent to the review team for **${i.guild.name}**.\n\nWe will notify you here in DMs once a decision is made.`, 'Staff Applications'));
       } catch (err) {
         console.error('[staffapp dm interview]', err);
         await i.user.send('⚠️ Unable to complete your DM interview. Please ensure your DMs are open and try again.').catch(() => {});
@@ -174,7 +169,7 @@ export const component: Module['component'] = async (i, d) => {
     app.reviewer = i.user.id;
     d.store.set('staffapp', appKey(i.guildId, id), app);
 
-    await i.update(appEmbed(app, i.guild)).catch(() => {});
+    await i.update(editFor(i.message, appCard(app, i.guild))).catch(() => {});
     audit(d.store, d.client as any, { guildId: i.guildId, userId: i.user.id, feature: `staffapp.${action}`, phase: 'ok', detail: `#${app.id}` });
     
     // Notify applicant
