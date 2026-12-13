@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, EmbedBuilder, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, MessageFlags, PermissionFlagsBits, StringSelectMenuBuilder, type GuildMember, type Message } from 'discord.js';
 import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
@@ -6,7 +6,8 @@ import { edit, panel as v2Panel } from '../ui/componentsV2.ts';
 import { editFor } from '../ui/componentsV2.ts';
 import { builderComponent, builderHandler } from './rolebuilder.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
-import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig, brandFooter } from '../ui/theme.ts';
+import { bar, BADGE, BOOST_PINK, COLOR, sig } from '../ui/theme.ts';
+import { factCard, facts } from '../ui/cards.ts';
 import { armedBar, toggleStates } from './security/controlcenter.ts';
 import { staffTier, TIER_NAMES } from './staff/tiers.ts';
 import { activePoints, renderWarningsPanel, warnMax } from './warnings.ts';
@@ -18,22 +19,20 @@ const roleIds = (s: string) => [...new Set([...s.matchAll(/<@&(\d+)>/g)].map((m)
 export const H: Record<string, Handler> = {
   async server(c) {
     const g = c.guild, sec = armedBar(toggleStates(c.store, g.id)), ch = g.channels.cache, voice = ch.filter((x) => x.isVoiceBased()).size;
-    const e = inlineFields(brandEmbed(g.name, `${BADGE.protected} ${sec}`).setThumbnail(g.iconURL()), [
+    return factCard({ tone: 'brand', title: `🏰 ${g.name}`, desc: `${BADGE.protected} ${sec}`, thumb: g.iconURL(), context: 'Server info', fields: [
       ['Owner', `<@${g.ownerId}>`], ['Members', g.memberCount.toLocaleString()], ['Created', ts(g.createdAt)],
       ['Channels', `${ch.size - voice} text · ${voice} voice`], ['Roles', g.roles.cache.size], ['Verification', String(g.verificationLevel)],
-      ['Boost level', bar(g.premiumTier, 3, 3, `Tier ${g.premiumTier} · ${g.premiumSubscriptionCount ?? 0} boosts`)]]);
-    return { embeds: [e], allowedMentions: { parse: [] } };
+      ['Boost level', bar(g.premiumTier, 3, 3, `Tier ${g.premiumTier} · ${g.premiumSubscriptionCount ?? 0} boosts`)]] });
   },
   async user(c) {
     const u = c.a.user ?? c.actor.user, m = await c.member(u.id), gid = c.guild.id;
     const tier = m ? staffTier(c.store, c.guild, m) : 4, pts = activePoints(c.store, gid, u.id), quar = !!c.store.get('quar', `${gid}:${u.id}`);
-    const e = inlineFields(brandEmbed(u.tag, quar ? BADGE.quarantined : tier <= 3 ? `${BADGE.protected} ${TIER_NAMES[tier]}` : undefined).setThumbnail(u.displayAvatarURL({ size: 256 })), [
-      ['ID', `\`${u.id}\``], ['Created', ts(u.createdAt)], ['Joined', ts(m?.joinedAt)],
-      ['Top role', m ? String(m.roles.highest) : 'n/a'], ['Roles', m ? m.roles.cache.size - 1 : 0], ['Warnings', bar(pts, warnMax(c.store, gid))]]);
+    const fields: [string, string | number][] = [['ID', `\`${u.id}\``], ['Created', ts(u.createdAt)], ['Joined', ts(m?.joinedAt)],
+      ['Top role', m ? String(m.roles.highest) : 'n/a'], ['Roles', m ? m.roles.cache.size - 1 : 0], ['Warnings', bar(pts, warnMax(c.store, gid))]];
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder().setCustomId(`community:ui:avatar:${u.id}`).setLabel('Avatar').setStyle(ButtonStyle.Secondary),
       new ButtonBuilder().setCustomId(`community:ui:warns:${u.id}`).setLabel('Warnings').setStyle(ButtonStyle.Secondary));
-    return { embeds: [e], components: [row], allowedMentions: { parse: [] } };
+    return factCard({ tone: quar ? 'warn' : 'brand', title: `👤 ${u.tag}`, desc: quar ? BADGE.quarantined : tier <= 3 ? `${BADGE.protected} ${TIER_NAMES[tier]}` : undefined, thumb: u.displayAvatarURL({ size: 256 }), fields, controls: [row], context: 'User info' });
   },
   async role(c) { const r = c.a.role; return card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || COLOR.brand); },
   async avatar(c) { const u = c.a.user ?? c.actor.user; return card(`${u.tag}`, '', undefined, { image: u.displayAvatarURL({ size: 1024 }) }); },
@@ -68,20 +67,18 @@ export function welcomeLinks(store: any, g: { id: string; rulesChannelId?: strin
 export function welcomeCard(m: GuildMember, kind: string, tpl: string, links: { rules?: string; roles?: string } = {}) {
   const g = m.guild, n = g.memberCount, ts = (x?: number | null) => (x ? `<t:${Math.floor(x / 1000)}:R>` : 'unknown');
   const text = tpl.replaceAll('{user}', `<@${m.id}>`).replaceAll('{username}', m.user.username).replaceAll('{server}', g.name).replaceAll('{count}', String(n)).slice(0, 1500);
-  const e = new EmbedBuilder().setAuthor({ name: g.name, iconURL: g.iconURL() ?? undefined }).setDescription(text).setThumbnail(m.user.displayAvatarURL({ size: 256 })).setTimestamp();
-  if (kind === 'welcome') e.setColor(COLOR.success).setTitle(`👋 Welcome to ${g.name.slice(0, 200)}!`).setDescription(`${text}\n-# Say hi in chat, grab your roles and enjoy the server.`)
-    .addFields({ name: `${EM.community.member} Member`, value: `\`${m.user.username}\``, inline: true }, { name: `${EM.community.giveaway} You are our`, value: `\`${ordinal(n)}\` member`, inline: true }, { name: '📅 Account created', value: ts(m.user.createdTimestamp), inline: true })
-    .setFooter(brandFooter('Welcome'));
-  else if (kind === 'leave') e.setColor(COLOR.danger).setTitle(`👋 Goodbye, ${m.user.username}`)
-    .addFields({ name: '📅 Joined', value: ts(m.joinedTimestamp), inline: true }, { name: '👥 Members now', value: `\`${n}\``, inline: true })
-    .setFooter(brandFooter('Farewell'));
-  else e.setColor(BOOST_PINK).setTitle(`${EM.community.vip} New Server Boost!`)
-    .addFields({ name: '🚀 Boosts', value: `\`${g.premiumSubscriptionCount ?? 0}\``, inline: true }, { name: '⭐ Boost level', value: `\`${g.premiumTier}\``, inline: true })
-    .setFooter(brandFooter('Boost'));
+  const pinged = kind !== 'leave' && !text.includes(`<@${m.id}>`) ? `<@${m.id}>\n` : ''; // the ping lives in the card now; add it once if the template has no {user}
+  const look = kind === 'welcome'
+    ? { title: `👋 Welcome to ${g.name.slice(0, 200)}!`, accent: COLOR.success, label: 'Welcome', desc: `${pinged}${text}\n-# Say hi in chat, grab your roles and enjoy the server.`,
+      facts: [[`${EM.community.member} Member`, m.user.username], [`${EM.community.giveaway} You are our`, `${ordinal(n)} member`], ['📅 Account created', ts(m.user.createdTimestamp)]] }
+    : kind === 'leave'
+      ? { title: `👋 Goodbye, ${m.user.username}`, accent: COLOR.danger, label: 'Farewell', desc: text, facts: [['📅 Joined', ts(m.joinedTimestamp)], ['👥 Members now', n]] }
+      : { title: `${EM.community.vip} New Server Boost!`, accent: BOOST_PINK, label: 'Boost', desc: `${pinged}${text}`, facts: [['🚀 Boosts', g.premiumSubscriptionCount ?? 0], ['⭐ Boost level', g.premiumTier]] };
   const url = (ch: string) => `https://discord.com/channels/${g.id}/${ch}`;
   const nav = kind === 'welcome' ? [links.rules && new ButtonBuilder().setLabel('Read the rules').setEmoji('📜').setStyle(ButtonStyle.Link).setURL(url(links.rules)),
     links.roles && new ButtonBuilder().setLabel('Get roles').setEmoji('🎭').setStyle(ButtonStyle.Link).setURL(url(links.roles))].filter(Boolean) as ButtonBuilder[] : [];
-  return { content: kind === 'leave' ? undefined : `<@${m.id}>`, embeds: [e], allowedMentions: { users: kind === 'leave' ? [] : [m.id] }, ...(nav.length ? { components: [new ActionRowBuilder<ButtonBuilder>().addComponents(nav)] } : {}) };
+  return { ...v2Panel({ title: look.title, accent: look.accent, thumbUrl: m.user.displayAvatarURL({ size: 256 }), dividers: true, body: [look.desc, facts(look.facts as [string, string | number][])],
+    controls: nav.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(nav)] : [], footer: sig(`${look.label} · ${g.name}`.slice(0, 80)) }), allowedMentions: { users: kind === 'leave' ? [] : [m.id] } };
 }
 
 export interface RolePanel { gid: string; roles: string[]; exclusive?: boolean; max?: number; hours?: number; emojis?: Record<string, string> }
@@ -158,7 +155,7 @@ export const component: Module['component'] = async (i, deps) => {
   const [, kind, arg, arg2] = i.customId.split(':');
   if (kind === 'ui') { // quick actions on /userinfo
     const u = await i.client.users.fetch(arg2).catch(() => null); if (!u) return void i.reply(eph('That user could not be found.'));
-    if (arg === 'avatar') return void i.reply({ embeds: [brandEmbed(u.tag).setImage(u.displayAvatarURL({ size: 1024 }))], flags: MessageFlags.Ephemeral });
+    if (arg === 'avatar') return void i.reply(card(u.tag, '', undefined, { image: u.displayAvatarURL({ size: 1024 }), ephemeral: true }));
     if (!i.memberPermissions?.has(PermissionFlagsBits.ModerateMembers)) return void i.reply(eph('⛔ Only moderators can view warnings.'));
     return void i.reply(renderWarningsPanel(deps.store, i.guild, u, true));
   }

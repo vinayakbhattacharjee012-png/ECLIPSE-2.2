@@ -51,11 +51,11 @@ const member: any = { id: 'u1', user: { username: 'spidy', createdTimestamp: 1_6
 test('welcome card: rules and roles buttons only when those places exist; goodbye has none', () => {
   const s = new Store(null);
   assert.deepEqual(welcomeLinks(s, { id: 'g1' }), { rules: undefined, roles: undefined });
-  assert.equal((welcomeCard(member, 'welcome', 'Hi {user}', {}) as any).components, undefined, 'no buttons pointing nowhere');
+  assert.doesNotMatch(json(welcomeCard(member, 'welcome', 'Hi {user}', {})), /"style":5/, 'no buttons pointing nowhere');
   s.set('cfg:onboard', 'g1', { channel: 'rules1' }); s.set('rboard', 'g1:main', { ch: 'roles1' });
   const w: any = welcomeCard(member, 'welcome', 'Hi {user}', welcomeLinks(s, { id: 'g1' })), j = JSON.stringify(w.components.map((r: any) => r.toJSON()));
   assert.match(j, /discord\.com\/channels\/g1\/rules1/); assert.match(j, /discord\.com\/channels\/g1\/roles1/);
-  assert.equal((welcomeCard(member, 'leave', 'Bye', welcomeLinks(s, { id: 'g1' })) as any).components, undefined);
+  assert.doesNotMatch(json(welcomeCard(member, 'leave', 'Bye', welcomeLinks(s, { id: 'g1' }))), /"style":5/);
   assert.deepEqual(welcomeLinks(new Store(null), { id: 'g1', rulesChannelId: 'community-rules' }).rules, 'community-rules', "falls back to Discord's own rules channel");
 });
 

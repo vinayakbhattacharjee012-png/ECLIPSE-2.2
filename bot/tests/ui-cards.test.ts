@@ -30,13 +30,15 @@ test('warnings card shows the points bar against the escalation limit', () => {
 });
 test('/userinfo: structured card with quick-action buttons; /serverinfo: protection and boost bars', async () => {
   const s = new Store(null), u = user(), c: any = { store: s, guild: { id: 'g1', ownerId: 'o' }, a: { user: u }, actor: { user: u, id: u.id }, member: async () => null };
-  const r: any = await communityH.user(c), j = r.embeds[0].toJSON(); assert.equal(j.color, COLOR.brand); assert.deepEqual(j.fields.map((f: any) => f.name), ['ID', 'Created', 'Joined', 'Top role', 'Roles', 'Warnings']); assert.match(j.fields[5].value, /^□□□□□ 0\/\d+$/);
-  assert.deepEqual(r.components[0].toJSON().components.map((b: any) => b.label), ['Avatar', 'Warnings']); assert.deepEqual(r.components[0].toJSON().components.map((b: any) => b.custom_id), [`community:ui:avatar:${u.id}`, `community:ui:warns:${u.id}`]);
-  s.set('quar', `g1:${u.id}`, { roles: [] }); assert.match(((await communityH.user(c)) as any).embeds[0].toJSON().description, /QUARANTINED/);
+  const r: any = await communityH.user(c), j = text(r); assert.equal(r.components[0].toJSON().accent_color, COLOR.brand);
+  for (const f of ['ID', 'Created', 'Joined', 'Top role', 'Roles', 'Warnings']) assert.match(j, new RegExp(`\\*\\*${f}\\*\\* · `)); assert.match(j, /Warnings\*\* · `□□□□□ 0\/\d+`/);
+  const btns = r.components[0].toJSON().components.filter((x: any) => x.type === 1).flatMap((x: any) => x.components);
+  assert.deepEqual(btns.map((b: any) => b.label), ['Avatar', 'Warnings']); assert.deepEqual(btns.map((b: any) => b.custom_id), [`community:ui:avatar:${u.id}`, `community:ui:warns:${u.id}`]);
+  s.set('quar', `g1:${u.id}`, { roles: [] }); assert.match(text(await communityH.user(c)), /QUARANTINED/);
   const ch = new Collection<string, any>([['1', { isVoiceBased: () => false }], ['2', { isVoiceBased: () => true }], ['3', { isVoiceBased: () => false }]]);
   const sc: any = { store: s, guild: { id: 'g1', ownerId: 'o', name: 'Test', memberCount: 1234, channels: { cache: ch }, roles: { cache: new Collection([['r', {}]]) }, premiumTier: 2, premiumSubscriptionCount: 9, verificationLevel: 1, createdAt: new Date('2023-01-01'), iconURL: () => null } };
-  const sj = ((await communityH.server(sc)) as any).embeds[0].toJSON(); assert.match(sj.description, /PROTECTED □□□□□□ 0\/6 armed/); assert.equal(sj.fields.length, 7);
-  assert.equal(sj.fields.find((f: any) => f.name === 'Boost level').value, '■■□ Tier 2 · 9 boosts');
+  const sj = text(await communityH.server(sc)); assert.match(sj, /PROTECTED □□□□□□ 0\/6 armed/); assert.equal((sj.match(/• \*\*/g) ?? []).length, 7);
+  assert.match(sj, /Boost level\*\* · `■■□ Tier 2 · 9 boosts`/);
 });
 test('/botstats: RAM and storage bars, accent follows memory pressure', async () => {
   const s = new Store(null); s.set('a', 'b', 'x');

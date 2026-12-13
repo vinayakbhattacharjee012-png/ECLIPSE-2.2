@@ -5,14 +5,16 @@ import { COLOR, KINDS, sig, statusOf, type Kind, type Tone } from './theme.ts';
 const val = (v: string | number) => { const s = String(v); return /^[<`]|\n/.test(s) ? s.slice(0, 900) : `\`${s.slice(0, 600).replaceAll('`', "'") || '—'}\``; };
 const line = ([k, v]: [string, string | number]) => { const s = val(v); return s.includes('\n') ? `**${k}**\n${s.split('\n').map((l) => `> ${l}`).join('\n')}` : `• **${k}** · ${s}`; };
 
-export interface FactCard { tone: Tone; title: string; desc?: string; fields?: [string, string | number][]; thumb?: string | null; ephemeral?: boolean; context?: string; footer?: string }
+export interface FactCard { tone: Tone; title: string; desc?: string; fields?: [string, string | number][]; thumb?: string | null; ephemeral?: boolean; context?: string; footer?: string; controls?: any[] }
+/** Facts as card lines: `• **Key** · value`, one per line. */
+export const facts = (f: [string, string | number][]) => f.slice(0, 25).map(line).join('\n');
 
 /** Result/notice card for a staff action: title, a short line, then one fact per line. Components V2 (no embeds, no content). */
 export function factCard(o: FactCard): V2Payload {
   const body: string[] = [];
   if (o.desc) body.push(o.desc.slice(0, 3000));
-  if (o.fields?.length) body.push(o.fields.slice(0, 25).map(line).join('\n'));
-  return panel({ title: o.title, accent: COLOR[o.tone], body, footer: o.footer ?? sig(o.context ?? 'Moderation'), ephemeral: o.ephemeral, ...(o.thumb ? { thumbUrl: o.thumb } : {}) });
+  if (o.fields?.length) body.push(facts(o.fields));
+  return panel({ title: o.title, accent: COLOR[o.tone], body, footer: o.footer ?? sig(o.context ?? 'Moderation'), ephemeral: o.ephemeral, controls: o.controls, ...(o.thumb ? { thumbUrl: o.thumb } : {}) });
 }
 
 /** Compact notice: accent bar, title, one short block. No thumbnail, so it never uploads anything and edits cleanly. */
