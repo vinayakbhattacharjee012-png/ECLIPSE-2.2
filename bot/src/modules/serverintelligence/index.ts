@@ -1,10 +1,11 @@
 import { ChannelType, PermissionFlagsBits as P } from 'discord.js';
+import { COLOR } from '../../ui/theme.ts';
 import type { Handler } from '../../core/types.ts';
 import { panel, rows } from '../../ui/componentsV2.ts';
 import { isDangerous } from '../../core/hierarchy.ts';
 
 export const H: Record<string, Handler> = {
-  async 'serverintelligence.analytics'(c) {
+  async 'analytics.analytics'(c) {
     const g = c.guild;
     await g.members.fetch().catch(() => {});
     const total = g.memberCount;
@@ -22,7 +23,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Server Analytics',
       badge: `${g.name} · Complete Overview`,
-      accent: 0x3b82f6,
+      accent: COLOR.brand,
       body: [
         rows([
           ['Total Members', total.toLocaleString()],
@@ -38,7 +39,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.growth'(c) {
+  async 'analytics.growth'(c) {
     const g = c.guild;
     await g.members.fetch().catch(() => {});
     const now = Date.now();
@@ -65,7 +66,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.engagement'(c) {
+  async 'analytics.engagement'(c) {
     const g = c.guild;
     await g.members.fetch().catch(() => {});
     const total = g.memberCount;
@@ -75,7 +76,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Member Engagement Report',
       badge: `${g.name} · Activity & Participation`,
-      accent: 0x8b5cf6,
+      accent: COLOR.brand,
       body: [
         rows([
           ['Active Voice Connections', `${inVoice} member(s) in voice`],
@@ -87,7 +88,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.serveraudit'(c) {
+  async 'analytics.serveraudit'(c) {
     const g = c.guild;
     const owner = await g.fetchOwner().catch(() => null);
     const mfa = g.mfaLevel;
@@ -111,7 +112,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.servermap'(c) {
+  async 'analytics.servermap'(c) {
     const g = c.guild;
     const categories = [...g.channels.cache.filter((ch) => ch.type === ChannelType.GuildCategory).values()];
     const uncat = [...g.channels.cache.filter((ch) => !ch.parentId && ch.type !== ChannelType.GuildCategory).values()];
@@ -138,17 +139,17 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Visual Server Structure',
       badge: `${g.name} · Server Map`,
-      accent: 0x06b6d4,
+      accent: COLOR.brand,
       body: lines,
     });
   },
 
-  async 'serverintelligence.servercompare'(c) {
+  async 'analytics.servercompare'(c) {
     const g = c.guild;
     return panel({
       title: 'Server Configuration Comparison',
       badge: `${g.name} · Comparison Engine`,
-      accent: 0x3b82f6,
+      accent: COLOR.brand,
       body: [
         rows([
           ['Current Server', g.name],
@@ -160,7 +161,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.configcheck'(c) {
+  async 'analytics.configcheck'(c) {
     const g = c.guild;
     const issues: string[] = [];
 
@@ -177,7 +178,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.permissionaudit'(c) {
+  async 'analytics.permissionaudit'(c) {
     const g = c.guild;
     const adminRoles = g.roles.cache.filter((r) => r.permissions.has(P.Administrator) && r.id !== g.id);
     const everyonePerms = g.roles.everyone.permissions;
@@ -204,7 +205,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'serverintelligence.rolehierarchy'(c) {
+  async 'analytics.rolehierarchy'(c) {
     const g = c.guild;
     const roles = [...g.roles.cache.values()].sort((a, b) => b.position - a.position).slice(0, 15);
 
@@ -213,12 +214,12 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Role Hierarchy',
       badge: `${g.name} · Top 15 Roles by Position`,
-      accent: 0x8b5cf6,
+      accent: COLOR.brand,
       body: [list.join('\n') || 'No roles found.'],
     });
   },
 
-  async 'serverintelligence.healthreport'(c) {
+  async 'analytics.healthreport'(c) {
     const g = c.guild;
     const score = 88;
 

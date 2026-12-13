@@ -482,15 +482,15 @@ d('serverintelligence', 'analytics', 'rolehierarchy', 'Display role hierarchy', 
 d('serverintelligence', 'analytics', 'healthreport', 'Generate server health reports', { p: 'ManageGuild', e: true });
 
 // ── member management ────────────────────────────────────────────────────────
-d('membermanagement', 'membercard', 'membercard', 'Generate member profile cards', { p: 'ManageGuild', e: true, o: 'user:u' });
-d('membermanagement', 'membersearch', 'membersearch', 'Search server members', { p: 'ManageGuild', e: true, o: 'query:s!' });
-d('membermanagement', 'memberhistory', 'memberhistory', 'View member history', { p: 'ManageGuild', e: true, o: 'user:u!' });
-d('membermanagement', 'memberstats', 'memberstats', 'Member statistics', { p: 'ManageGuild', e: true, o: 'user:u' });
-d('membermanagement', 'membercompare', 'membercompare', 'Compare member activity', { p: 'ManageGuild', e: true, o: 'user1:u!,user2:u!' });
-d('membermanagement', 'membermilestone', 'membermilestone', 'Track member milestones', { p: 'ManageGuild', e: true, o: 'user:u' });
-d('membermanagement', 'membertags', 'membertags', 'Add custom member tags', { p: 'ManageGuild', risk: true, o: 'user:u!,tag:s,remove:b' });
-d('membermanagement', 'memberdirectory', 'memberdirectory', 'Browse member directory', { p: 'ManageGuild', e: true, o: 'filter:s' });
-d('membermanagement', 'memberexport', 'memberexport', 'Export member information', { p: 'Administrator', risk: true, e: true, o: 'format:s' });
+d('membermanagement', 'member', 'card', 'Generate member profile cards', { p: 'ManageGuild', e: true, o: 'user:u' });
+d('membermanagement', 'member', 'search', 'Search server members', { p: 'ManageGuild', e: true, o: 'query:s!' });
+d('membermanagement', 'member', 'history', 'View member history', { p: 'ManageGuild', e: true, o: 'user:u!' });
+d('membermanagement', 'member', 'stats', 'Member statistics', { p: 'ManageGuild', e: true, o: 'user:u' });
+d('membermanagement', 'member', 'compare', 'Compare member activity', { p: 'ManageGuild', e: true, o: 'user1:u!,user2:u!' });
+d('membermanagement', 'member', 'milestone', 'Track member milestones', { p: 'ManageGuild', e: true, o: 'user:u' });
+d('membermanagement', 'member', 'tags', 'Add custom member tags', { p: 'ManageGuild', risk: true, o: 'user:u!,tag:s,remove:b' });
+d('membermanagement', 'member', 'directory', 'Browse member directory', { p: 'ManageGuild', e: true, o: 'filter:s' });
+d('membermanagement', 'member', 'export', 'Export member information', { p: 'Administrator', risk: true, e: true, o: 'format:s' });
 
 // ── quick top-level commands & aliases ───────────────────────────────────────
 B.push(...quickBases());

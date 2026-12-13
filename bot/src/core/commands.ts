@@ -97,15 +97,7 @@ export const ROOT_DESC: Record<string, string> = {
   help: 'Show prefix & slash command help',
   staffapp: 'Automated staff application system with adaptive questions',
   analytics: 'Complete server analytics & intelligence reports',
-  membercard: 'Generate member profile cards',
-  membersearch: 'Search server members',
-  memberhistory: 'View member history',
-  memberstats: 'Member statistics',
-  membercompare: 'Compare member activity',
-  membermilestone: 'Track member milestones',
-  membertags: 'Add custom member tags',
-  memberdirectory: 'Browse member directory',
-  memberexport: 'Export member information',
+  member: 'Member cards, search, history, stats, tags and export',
 };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
 

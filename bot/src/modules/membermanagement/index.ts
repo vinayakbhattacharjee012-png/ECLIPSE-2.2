@@ -1,8 +1,9 @@
 import type { Handler } from '../../core/types.ts';
 import { panel, rows } from '../../ui/componentsV2.ts';
+import { COLOR } from '../../ui/theme.ts';
 
 export const H: Record<string, Handler> = {
-  async 'membermanagement.membercard'(c) {
+  async 'member.card'(c) {
     const user = c.a.user ?? c.actor.user;
     const member = await c.member(user.id);
     const joined = member?.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:R>` : 'Unknown';
@@ -12,7 +13,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: `Member Card: ${user.tag}`,
       badge: `${c.guild.name} · Profile Overview`,
-      accent: 0x3b82f6,
+      accent: COLOR.brand,
       body: [
         rows([
           ['User ID', user.id],
@@ -25,7 +26,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'membermanagement.membersearch'(c) {
+  async 'member.search'(c) {
     const q = String(c.a.query ?? '').toLowerCase().trim();
     await c.guild.members.fetch().catch(() => {});
     const matches = [...c.guild.members.cache.values()]
@@ -42,7 +43,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'membermanagement.memberhistory'(c) {
+  async 'member.history'(c) {
     const user = c.a.user ?? c.actor.user;
     const member = await c.member(user.id);
     const joined = member?.joinedTimestamp ? `<t:${Math.floor(member.joinedTimestamp / 1000)}:D>` : 'Unknown';
@@ -50,7 +51,7 @@ export const H: Record<string, Handler> = {
     return panel({
       title: `Member History: ${user.tag}`,
       badge: `${c.guild.name} · Timeline Record`,
-      accent: 0x8b5cf6,
+      accent: COLOR.brand,
       body: [
         rows([
           ['Joined Server on', joined],
@@ -62,12 +63,12 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'membermanagement.memberstats'(c) {
+  async 'member.stats'(c) {
     const user = c.a.user ?? c.actor.user;
     return panel({
       title: `Member Statistics: ${user.tag}`,
       badge: `${c.guild.name} · Activity Stats`,
-      accent: 0x06b6d4,
+      accent: COLOR.brand,
       body: [
         rows([
           ['XP & Level', 'Level 1 (0 XP)'],
@@ -79,7 +80,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'membermanagement.membercompare'(c) {
+  async 'member.compare'(c) {
     const u1 = c.a.user1;
     const u2 = c.a.user2;
     return panel({
@@ -96,7 +97,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'membermanagement.membermilestone'(c) {
+  async 'member.milestone'(c) {
     const user = c.a.user ?? c.actor.user;
     const member = await c.member(user.id);
     const joinedAt = member?.joinedTimestamp ?? Date.now();
@@ -116,7 +117,7 @@ export const H: Record<string, Handler> = {
     });
   },
 
-  async 'membermanagement.membertags'(c) {
+  async 'member.tags'(c) {
     const user = c.a.user;
     const tag = c.a.tag;
     const remove = Boolean(c.a.remove);
@@ -133,12 +134,12 @@ export const H: Record<string, Handler> = {
     return panel({
       title: `Member Tags: ${user.tag}`,
       badge: `${tags.length} custom tag(s)`,
-      accent: 0x3b82f6,
+      accent: COLOR.brand,
       body: [`**Tags**: ${tags.length ? tags.map((t) => `\`${t}\``).join(', ') : 'None assigned.'}`],
     });
   },
 
-  async 'membermanagement.memberdirectory'(c) {
+  async 'member.directory'(c) {
     await c.guild.members.fetch().catch(() => {});
     const members = [...c.guild.members.cache.values()].slice(0, 15);
     const list = members.map((m) => `• **${m.user.tag}** · Joined <t:${Math.floor((m.joinedTimestamp ?? Date.now()) / 1000)}:R>`);
@@ -146,12 +147,12 @@ export const H: Record<string, Handler> = {
     return panel({
       title: 'Member Directory',
       badge: `${c.guild.name} · Roster Overview`,
-      accent: 0x6366f1,
+      accent: COLOR.brand,
       body: [list.join('\n') || 'No members found.'],
     });
   },
 
-  async 'membermanagement.memberexport'(c) {
+  async 'member.export'(c) {
     await c.guild.members.fetch().catch(() => {});
     const count = c.guild.members.cache.size;
     return panel({
