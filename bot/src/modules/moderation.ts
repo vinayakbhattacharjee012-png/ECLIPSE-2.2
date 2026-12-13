@@ -175,7 +175,9 @@ export const H: Record<string, Handler> = {
     const { err: policyErr } = checkCmdPolicy(c, 'slowmode'); if (policyErr) return policyErr;
     const need = botNeeds(c, P.ManageChannels); if (need) return need;
     const ch: any = c.a.channel ?? c.channel; if (!ch?.setRateLimitPerUser) return 'Pick a text channel.';
-    await ch.setRateLimitPerUser(Math.min(21600, Math.max(0, Number(c.a.seconds))), auditReason(c)); return `🐌 Slowmode in ${ch} set to ${c.a.seconds}s.`;
+    const secs = Math.min(21600, Math.max(0, Number(c.a.seconds)));
+    await ch.setRateLimitPerUser(secs, auditReason(c));
+    return factCard({ tone: secs ? 'brand' : 'success', title: secs ? '🐌 Slowmode on' : '⚡ Slowmode off', fields: [['Channel', `${ch}`], ['Delay', secs ? fmtDur(secs * 1000) : 'Off'], ['Moderator', c.actor.user.tag]] });
   },
   lock: (c) => setLock(c, false), unlock: (c) => setLock(c, true),
   async note(c) {
@@ -212,14 +214,7 @@ export const H: Record<string, Handler> = {
     const before = t.member.displayName, nn = c.a.nickname ? String(c.a.nickname).slice(0, 32) : null; await t.member.setNickname(nn, auditReason(c));
     return factCard({ tone: 'brand', title: '🏷️ Nickname Changed', desc: `Updated **${t.member.user.tag}**.`, fields: [['Before', before], ['After', nn ?? '(reset)'], ['Moderator', c.actor.user.tag]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });
   },
-  async role(c) {
-    const need = botNeeds(c, P.ManageRoles); if (need) return need;
-    const e = checkRole(c.guild as any, c.actor as any, c.a.role); if (e) return `⛔ ${e}`;
-    const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
-    const rm = !!c.a.remove; await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
-    const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
-    return factCard({ tone: rm ? 'warn' : 'success', title: rm ? '➖ Role Removed' : '➕ Role Added', desc: `Updated **${t.member.user.tag}**.`, fields: [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });
-  },
+  role: (c) => roleSet(c, c.a.remove ? 'remove' : 'add'),
   async 'role.add'(c) { return roleSet(c, 'add'); }, async 'role.remove'(c) { return roleSet(c, 'remove'); }, async 'role.toggle'(c) { return roleSet(c, 'toggle'); },
   async 'clear.user'(c) { return purgeBy(c, 'user', (m) => m.author.id === c.a.user.id); },
   async 'clear.bots'(c) { return purgeBy(c, 'bots', (m) => m.author.bot); },
@@ -261,7 +256,8 @@ async function roleSet(c: Parameters<Handler>[0], mode: 'add' | 'remove' | 'togg
   const e = checkRole(c.guild as any, c.actor as any, c.a.role); if (e) return `⛔ ${e}`;
   const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
   const has = t.member.roles.cache.has(c.a.role.id), rm = mode === 'remove' || (mode === 'toggle' && has);
-  if (mode === 'add' && has) return `${t.member} already has that role.`; if (mode === 'remove' && !has) return `${t.member} does not have that role.`;
+  if (mode === 'add' && has) return factCard({ tone: 'neutral', title: '➕ Already has the role', desc: `${t.member} already has **${c.a.role.name}**. Nothing was changed.` });
+  if (mode === 'remove' && !has) return factCard({ tone: 'neutral', title: '➖ Does not have the role', desc: `${t.member} does not have **${c.a.role.name}**. Nothing was changed.` });
   await (rm ? t.member.roles.remove(c.a.role, auditReason(c)) : t.member.roles.add(c.a.role, auditReason(c)));
   const k = addCase(c.store, c.guild.id, rm ? 'role-remove' : 'role-add', t.member.id, c.actor.id, `${c.a.role.name}: ${reasonOf(c)}`);
   return factCard({ tone: rm ? 'warn' : 'success', title: rm ? '➖ Role Removed' : '➕ Role Added', desc: `Updated **${t.member.user.tag}**.`, fields: [['Member', t.member.user.tag], ['Role', `<@&${c.a.role.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], thumb: t.member.user.displayAvatarURL({ size: 256 }) });

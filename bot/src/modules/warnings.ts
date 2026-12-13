@@ -1,4 +1,5 @@
 import { bar } from '../ui/theme.ts';
+import { factCard } from '../ui/cards.ts';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -285,19 +286,19 @@ export const H: Record<string, Handler> = {
     const id = Number(c.a.id);
     const list = getWarnings(c.store, c.guild.id, u.id);
     const hit = list.find((w) => w.id === id && w.active);
-    if (!hit) return `No active warning #${id} found for ${u.tag}.`;
+    if (!hit) return factCard({ tone: 'warn', title: '⚠️ No active warning', desc: `No active warning **#${id}** for ${u.tag}. Check the number with \`/warnings list\`.` });
     hit.active = false;
     hit.removedBy = c.actor.id;
     hit.removedAt = Date.now();
     c.store.set('warns', `${c.guild.id}:${u.id}`, list);
     audit(c.store, c.client, { guildId: c.guild.id, userId: c.actor.id, feature: 'warnings.remove', phase: 'ok', detail: `Pardoned #${id} for <@${u.id}>` });
-    return `✅ Pardoned warning **#${id}** for <@${u.id}> (now **${activePoints(c.store, c.guild.id, u.id)}** active point(s)).`;
+    return factCard({ tone: 'success', title: '✅ Warning pardoned', fields: [['Member', `<@${u.id}>`], ['Warning', `#${id}`], ['Active points now', activePoints(c.store, c.guild.id, u.id)], ['Moderator', c.actor.user.tag]] });
   },
   async 'warnings.clear'(c) {
     const u = c.a.user;
     const list = getWarnings(c.store, c.guild.id, u.id);
     const activeCount = list.filter((w) => w.active).length;
-    if (!activeCount) return `${u.tag} has no active warnings.`;
+    if (!activeCount) return factCard({ tone: 'neutral', title: 'No active warnings', desc: `${u.tag} has no active warnings. Nothing was changed.` });
     if (!(await c.confirm(`Clear all **${activeCount}** active warning(s) for ${u.tag}?`))) return;
     for (const w of list) {
       if (w.active) {
@@ -307,7 +308,7 @@ export const H: Record<string, Handler> = {
       }
     }
     c.store.set('warns', `${c.guild.id}:${u.id}`, list);
-    return `✅ Cleared **${activeCount}** active warning(s) for <@${u.id}>.`;
+    return factCard({ tone: 'success', title: '🧹 Warnings cleared', fields: [['Member', `<@${u.id}>`], ['Cleared', activeCount], ['Moderator', c.actor.user.tag]] });
   },
   async 'warnings.threshold'(c) {
     const at = Math.min(50, Math.max(1, Math.round(Number(c.a.points))));
