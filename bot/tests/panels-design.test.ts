@@ -34,3 +34,20 @@ test('akinator: the first card pings the player inside the card; answers redraw 
   await akiComponent!({ customId: 'akinator:a:0', user: { id: 'p1' }, guildId: 'g', message: { id: 'g1', flags: { has: () => true } }, update: async (p: any) => { upd = p; } } as any, { store } as any);
   assert.ok(upd.flags & V2); assert.equal(upd.files, undefined); assert.ok(buttons(upd).length >= 2);
 });
+
+import { withButtons } from '../src/modules/reactionrole/index.ts';
+test('role buttons on a card: added above the footer, swapped, removed, text kept', async () => {
+  const { panel } = await import('../src/ui/componentsV2.ts');
+  const { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags } = await import('discord.js');
+  const row = (n: number) => new ActionRowBuilder<any>().addComponents(Array.from({ length: n }, (_, k) => new ButtonBuilder().setCustomId(`reactionrole:t:${k}`).setLabel(`R${k}`).setStyle(ButtonStyle.Secondary)));
+  const p = panel({ title: 'Roles', body: ['Pick one'], thumbnail: false });
+  const one: any = withButtons(p, true, row(1)), inner = one.components[0].components;
+  assert.equal(one.flags, MessageFlags.IsComponentsV2);
+  assert.equal(inner.at(-2).type, ComponentType.ActionRow, 'row sits just above the footer'); assert.match(inner.at(-1).content, /^-# /);
+  const asMsg = (x: any) => ({ components: [{ toJSON: () => x.components[0] }] });
+  const two: any = withButtons(asMsg(one), true, row(2)), rows = two.components[0].components.filter((x: any) => x.type === ComponentType.ActionRow);
+  assert.equal(rows.length, 1); assert.equal(rows[0].components.length, 2, 'old row replaced, not stacked');
+  const none: any = withButtons(asMsg(two), true, null);
+  assert.ok(!none.components[0].components.some((x: any) => x.type === ComponentType.ActionRow)); assert.match(JSON.stringify(none), /Pick one/);
+  assert.deepEqual(withButtons({ components: [] }, false, null), { components: [] }, 'classic embeds keep the old behaviour');
+});

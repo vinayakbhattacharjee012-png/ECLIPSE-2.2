@@ -1,9 +1,10 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ComponentType, MessageFlags } from 'discord.js';
 import { gate, refuse } from '../../core/guard.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Handler, Module } from '../../core/types.ts';
 import { parseAccentColor, validateImageUrl } from '../giveaways/index.ts';
-import { COLOR } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { panel, V2 } from '../../ui/componentsV2.ts';
 
 export const MAX_BUTTONS = 5;
 const STYLES: Record<string, ButtonStyle> = { primary: ButtonStyle.Primary, secondary: ButtonStyle.Secondary, success: ButtonStyle.Success, danger: ButtonStyle.Danger };
@@ -21,21 +22,29 @@ async function botMessage(c: any, id: unknown, ch: any) {
   const m = await ch?.messages?.fetch(String(id)).catch(() => null);
   if (!m) return { err: 'Message not found in that channel. Use `channel:` if it is elsewhere.' } as const;
   if (m.author.id !== c.client.user?.id) return { err: 'I can only add buttons to messages I sent (make one with `/embed create`).' } as const;
-  if (m.flags.has(MessageFlags.IsComponentsV2)) return { err: 'That message uses the newer card layout; use `/embed create` for a message that supports buttons.' } as const;
-  const comps: any[] = m.components, buttons: any[] = comps.flatMap((r) => r.components ?? []);
+  const card = m.flags.has(MessageFlags.IsComponentsV2);
+  if (card && (m.components.length !== 1 || m.components[0].type !== ComponentType.Container)) return { err: 'That card has a layout I cannot add buttons to.' } as const;
+  const comps: any[] = card ? m.components[0].components.filter((x: any) => x.type === ComponentType.ActionRow) : m.components, buttons: any[] = comps.flatMap((r) => r.components ?? []);
   if (comps.length > 1 || buttons.some((b) => !String(b.customId ?? '').startsWith('reactionrole:t:'))) return { err: 'That message already has other buttons.' } as const;
-  return { m, buttons } as const;
+  return { m, buttons, card } as const;
+}
+
+/** New role-button row for a message. Classic embeds swap their only row; cards keep their text and get the row just above the footer line. */
+export function withButtons(m: { components: any[] }, card: boolean, row: ActionRowBuilder<ButtonBuilder> | null) {
+  if (!card) return { components: row ? [row] : [] };
+  const c = m.components[0].toJSON(), inner = c.components.filter((x: any) => x.type !== ComponentType.ActionRow);
+  if (row) inner.splice(Math.max(0, inner.length - 1), 0, row.toJSON());
+  return { components: [{ ...c, components: inner }], flags: V2 };
 }
 
 export const H: Record<string, Handler> = {
   async 'embed.create'(c) {
     const ch: any = c.a.channel ?? c.channel; if (!ch?.isSendable?.() || !ch.guild) return '⛔ Pick a text channel I can send in.';
-    const e = new EmbedBuilder().setTitle(String(c.a.title).slice(0, 256)).setDescription(String(c.a.description).slice(0, 4000));
     const color = c.a.color ? parseAccentColor(c.a.color) : undefined; if (c.a.color && color === undefined) return '⛔ Invalid color. Use hex like `#5865f2` or a name like `gold`.';
-    e.setColor(color ?? COLOR.brand);
-    for (const [k, set] of [['image', 'setImage'], ['thumbnail', 'setThumbnail']] as const) if (c.a[k]) { const u = validateImageUrl(c.a[k]); if (!u) return `⛔ \`${k}\` must be a direct https:// image URL.`; (e as any)[set](u); }
-    if (c.a.footer) e.setFooter({ text: String(c.a.footer).slice(0, 2048) });
-    const m = await ch.send({ embeds: [e], allowedMentions: { parse: [] } });
+    const img: Record<string, string> = {};
+    for (const k of ['image', 'thumbnail'] as const) if (c.a[k]) { const u = validateImageUrl(c.a[k]); if (!u) return `⛔ \`${k}\` must be a direct https:// image URL.`; img[k] = u; }
+    const m = await ch.send(panel({ title: String(c.a.title).slice(0, 256), accent: color ?? COLOR.brand, body: [String(c.a.description).slice(0, 3500)], image: img.image, thumbUrl: img.thumbnail, thumbnail: !!img.thumbnail,
+      footer: c.a.footer ? String(c.a.footer).slice(0, 200) : sig(ch.guild.name.slice(0, 60)) }));
     return { content: `✅ Embed posted: ${m.url}\nAdd role buttons with \`/reactionrole add message_id:${m.id}\`.`, flags: MessageFlags.Ephemeral };
   },
   async 'reactionrole.add'(c) {
@@ -44,13 +53,13 @@ export const H: Record<string, Handler> = {
     const ids = r.buttons.map((b) => String(b.customId).slice('reactionrole:t:'.length)), why = canAdd(ids, role.id); if (why) return `⛔ ${why}`;
     const style = STYLES[String(c.a.style ?? 'secondary').toLowerCase()]; if (style === undefined) return '⛔ style: primary | secondary | success | danger';
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(...r.buttons.map((b) => ButtonBuilder.from(b)), mk(role.id, String(c.a.label ?? role.name), style, c.a.emoji ? String(c.a.emoji) : undefined));
-    await r.m.edit({ components: [row] }).catch((e: Error) => { throw new Error(`Could not edit the message: ${e.message}`); });
+    await r.m.edit(withButtons(r.m, r.card, row)).catch((e: Error) => { throw new Error(`Could not edit the message: ${e.message}`); });
     c.store.set('rr', rrKey(c.guild.id, r.m.id), [...ids, role.id]); return `✅ Added a **${role.name}** button (${ids.length + 1}/${MAX_BUTTONS}).`;
   },
   async 'reactionrole.remove'(c) {
     const ch: any = c.a.channel ?? c.channel, r = await botMessage(c, c.a.message_id, ch); if ('err' in r) return `⛔ ${r.err}`;
     const left = r.buttons.filter((b) => b.customId !== `reactionrole:t:${c.a.role.id}`); if (left.length === r.buttons.length) return 'That message has no button for that role.';
-    await r.m.edit({ components: left.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...left.map((b) => ButtonBuilder.from(b)))] : [] });
+    await r.m.edit(withButtons(r.m, r.card, left.length ? new ActionRowBuilder<ButtonBuilder>().addComponents(...left.map((b) => ButtonBuilder.from(b))) : null));
     left.length ? c.store.set('rr', rrKey(c.guild.id, r.m.id), left.map((b) => String(b.customId).slice('reactionrole:t:'.length))) : c.store.del('rr', rrKey(c.guild.id, r.m.id)); return '🗑️ Button removed.';
   },
   async 'reactionrole.panel'(c) {
@@ -59,8 +68,9 @@ export const H: Record<string, Handler> = {
     const roles = ids.map((id) => c.guild.roles.cache.get(id)); if (roles.some((r) => !r)) return '⛔ One of those roles was not found.';
     for (const r of roles) { const bad = safeRole(c, r); if (bad) return `⛔ ${r!.name}: ${bad}`; }
     const color = c.a.color ? parseAccentColor(c.a.color) : undefined; if (c.a.color && color === undefined) return '⛔ Invalid color.';
-    const e = new EmbedBuilder().setTitle(String(c.a.title).slice(0, 256)).setDescription(String(c.a.description ?? 'Press a button to get or remove a role.').slice(0, 2000)).setColor(color ?? COLOR.brand);
-    const m = await ch.send({ embeds: [e], components: [new ActionRowBuilder<ButtonBuilder>().addComponents(roles.map((r) => mk(r!.id, r!.name, ButtonStyle.Secondary)))], allowedMentions: { parse: [] } });
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(roles.map((r) => mk(r!.id, r!.name, ButtonStyle.Secondary)));
+    const m = await ch.send(panel({ title: String(c.a.title).slice(0, 256), badge: `-# ${roles.map((r) => `<@&${r!.id}>`).join(' · ')}`, accent: color ?? COLOR.brand, thumbnail: false,
+      body: [String(c.a.description ?? 'Press a button to get or remove a role. Press it again to remove it.').slice(0, 2000)], controls: [row], footer: `${sig('Role buttons')} · ${roles.length} role${roles.length === 1 ? '' : 's'}` }));
     c.store.set('rr', rrKey(c.guild.id, m.id), ids); return { content: `✅ Role panel posted: ${m.url}`, flags: MessageFlags.Ephemeral };
   },
 };
