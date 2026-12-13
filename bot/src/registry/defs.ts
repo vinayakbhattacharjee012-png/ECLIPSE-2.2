@@ -452,6 +452,10 @@ d('autoresponder', 'autoresponder', 'remove', 'Delete an auto responder', { p: '
 d('autoresponder', 'autoresponder', 'toggle', 'Turn an auto responder on or off', { p: 'ManageGuild', g: 2, o: 'id:i!' });
 d('autoresponder', 'autoresponder', 'list', 'List auto responders', { p: 'ManageGuild', g: 2, e: true });
 d('autoresponder', 'autoresponder', 'clear', 'Delete every auto responder', { p: 'ManageGuild', g: 1, risk: true });
+d('autoreact', 'autoreact', 'add', 'React with emojis to messages in a channel or that match a trigger', { p: 'ManageGuild', g: 2, risk: true, o: 'emojis:s!,channel:c,trigger:s,match:s', ax: axis({ match: ['word', 'contains', 'exact', 'starts'] }) });
+d('autoreact', 'autoreact', 'remove', 'Delete an auto-reaction', { p: 'ManageGuild', g: 2, risk: true, o: 'id:i!' });
+d('autoreact', 'autoreact', 'toggle', 'Turn an auto-reaction on or off', { p: 'ManageGuild', g: 2, o: 'id:i!' });
+d('autoreact', 'autoreact', 'list', 'List auto-reactions', { p: 'ManageGuild', g: 2, e: true });
 d('welcomebanner', 'banner', 'banner', 'Welcome banner: set it up, preview it, switch it on/off, pick a template', { p: 'ManageGuild', o: 'action:s,channel:c,template:s,message:s', ax: axis({ action: ['setup', 'preview', 'on', 'off', 'template'], template: ['midnight', 'aurora', 'neon', 'minimal', 'cosmic', 'glass', 'eclipse'] }) });
 d('sentinel', 'sentinel', 'sentinel', 'Error incidents, AI diagnosis and the alert channel (operators only)', { p: 'ManageGuild', e: true, o: 'action:s,id:s,channel:c', ax: axis({ action: ['status', 'incidents', 'diagnose', 'channel'] }) });
 d('snipe', 'snipe', 'snipe', 'Show deleted messages in this channel, or manage snipe: stats, clear, on, off', { p: 'ManageMessages', e: true, o: 'action:s,amount:i,user:u,keep:i', ax: axis({ action: ['show', 'stats', 'clear', 'on', 'off'], amount: range(1, 10), keep: [5, 10, 25, 50, 100, 200] }) });

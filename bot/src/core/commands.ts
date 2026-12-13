@@ -37,6 +37,7 @@ export const ROOT_DESC: Record<string, string> = {
   tag: 'Saved text replies (custom commands)',
   announce: 'Schedule one-off or repeating announcements',
   autoresponder: 'Keyword auto-replies with placeholders',
+  autoreact: 'Automatic emoji reactions by channel or trigger',
   sticky: 'Sticky messages that stay at the bottom',
   snipe: 'Show deleted messages (opt-in, kept per channel)',
   banner: 'Generated welcome images for new members',

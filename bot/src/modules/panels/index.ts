@@ -92,8 +92,7 @@ export function home(c: Ctx): V2Payload {
 export function section(c: Ctx, id: SectionId): V2Payload {
   const { d, g } = c, sec = SECTIONS[id], off = new Set(disabledMods(d, g.id)), list = FEATURES.filter((f) => f.section === id);
   const lines = list.map((f) => { const st = statusOf(f, d, g), x = off.has(f.modules[0]), fact = st.facts[0]; return `${dot(st.on, x)} ${f.emoji} **${f.name}** — ${x ? 'module switched off' : fact ? `${fact[0]}: ${fact[1]}` : stateWord(st.on)}`; });
-  const extra = id === 'automation' ? ['-# An auto-reactor (automatic emoji reactions) is not part of ECLIPSE yet, so it is not listed.']
-    : id === 'logs' ? [`**🕑 Recently logged**\n${activity(d, g.id, 8) || '> Nothing recorded yet.'}`] : [];
+  const extra = id === 'logs' ? [`**🕑 Recently logged**\n${activity(d, g.id, 8) || '> Nothing recorded yet.'}`] : [];
   return frame(g, {
     title: `${sec.emoji} ${sec.name}`, badge: `-# ${sec.desc}`, ctx: sec.name,
     body: [lines.join('\n'), ...extra, '-# 🟢 on · ⚪ off · ▫️ not set up · 🚫 module switched off. Pick a feature below to view or change it.'],

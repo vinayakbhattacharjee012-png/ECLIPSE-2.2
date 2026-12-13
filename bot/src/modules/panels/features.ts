@@ -9,7 +9,7 @@ export const SECTIONS: Record<SectionId, { name: string; emoji: string; desc: st
   security: { name: 'Security', emoji: '🛡️', desc: 'Anti-Nuke, Anti-Raid, Automod, verification and threat guards.' },
   moderation: { name: 'Moderation', emoji: '🔨', desc: 'Actions, warnings, jail, cases, appeals and reports.' },
   community: { name: 'Community', emoji: '🌱', desc: 'Welcome, onboarding, roles, polls, events, giveaways, levels and economy.' },
-  automation: { name: 'Automation', emoji: '⚙️', desc: 'Auto-responder, workflows and auto-slowmode.' },
+  automation: { name: 'Automation', emoji: '⚙️', desc: 'Auto-responder, auto-reactor, workflows and auto-slowmode.' },
   management: { name: 'Management', emoji: '👥', desc: 'Tickets, staff, recruitment, access and server tools.' },
   analytics: { name: 'Analytics', emoji: '📊', desc: 'Server activity, invites and bot statistics.' },
   logs: { name: 'Logs', emoji: '📜', desc: 'Where ECLIPSE logs go and what it recorded recently.' },
@@ -57,7 +57,7 @@ export const FEATURES: Feature[] = [
   { id: 'honeypot', name: 'Honeypot', emoji: '🍯', section: 'security', desc: 'A trap channel: anyone who posts there is treated as a compromised account.', modules: ['honeypot'], roots: ['honeypot'],
     status: (s, g) => { const c = get<any>(s, 'cfg:honeypot', g.id); return { on: c ? !!c.on : null, facts: [['Trap channel', ch(c?.channel)], ['Action', c?.action ?? 'ban']] }; } },
   { id: 'joingate', name: 'Join Gate', emoji: '🚪', section: 'security', desc: 'Filters joins by account age, avatar and name rules.', modules: ['joingate'], roots: ['joingate'],
-    status: (s, g) => { const r = get<any>(s, 'cfg:antiraid', g.id); return { on: r ? !!r.ageGate : null, facts: r ? [['Minimum account age', `${r.minAgeDays} days`]] : [] }; } },
+    status: (s, g) => { const r = get<any>(s, 'cfg:antiraid', g.id); return { on: !!r?.ageGate, facts: [['Minimum account age', `${r?.minAgeDays ?? 7} days`]] }; } }, // off until switched on
   { id: 'doomsday', name: 'Doomsday', emoji: '🚨', section: 'security', desc: 'Emergency levels: raise the server to a locked-down state in one step.', modules: ['doomsday'], roots: ['doomsday'], tab: 'doomsday',
     status: (s, g) => ({ on: has(s, 'cfg:doomsday', g.id) ? true : null, facts: [] }) },
 
@@ -99,7 +99,7 @@ export const FEATURES: Feature[] = [
   { id: 'leveling', name: 'Leveling', emoji: '📈', section: 'community', desc: 'XP for chat and voice, level-up messages and role rewards.', modules: ['economy'], roots: ['level'],
     status: (s, g) => { const c = get<any>(s, 'cfg:levels', g.id); return { on: c ? c.enabled !== false : null, facts: [['XP per message', c ? `${c.min}–${c.max}` : 'default'], ['Level-up messages', c ? yes(c.announce) : 'default'], ['Announce channel', ch(c?.channel)]] }; } },
   { id: 'economy', name: 'Economy & Shop', emoji: '💰', section: 'community', desc: 'Coins, daily rewards, games of chance and the server shop.', modules: ['economy'], roots: ['economy', 'shop', 'profile'],
-    status: (s, g) => ({ on: has(s, 'cfg:econ2', g.id) ? true : null, facts: [] }) },
+    status: (s, g) => { const c = get<any>(s, 'cfg:econ2', g.id); return { on: c?.enabled !== undefined ? !!c.enabled : true, facts: [['Daily reward', String(c?.dailyAmount ?? 250)]] }; } }, // on by default
   { id: 'achievements', name: 'Achievements & Quests', emoji: '🏆', section: 'community', desc: 'Unlockable achievements and daily or weekly quests.', modules: ['engage'], roots: ['achievements', 'quest'],
     status: (s, g) => { const c = get<any>(s, 'cfg:ach', g.id); return { on: c ? !!c.on : null, facts: [] }; } },
   { id: 'starboard', name: 'Starboard', emoji: '⭐', section: 'community', desc: 'Messages with enough stars are reposted to a showcase channel.', modules: ['community'], roots: ['starboard'],
@@ -112,6 +112,8 @@ export const FEATURES: Feature[] = [
   // ── Automation ──
   { id: 'autoresponder', name: 'Auto-Responder', emoji: '💬', section: 'automation', desc: 'Automatic replies when a message matches a trigger.', modules: ['autoresponder'], roots: ['autoresponder'],
     status: (s, g) => { const c = get<any>(s, 'cfg:autoresponder', g.id), items: any[] = c?.items ?? []; return { on: items.length ? items.some((x) => x.on) : null, facts: [['Responses', `${items.filter((x) => x.on).length} on / ${items.length}`]] }; } },
+  { id: 'autoreact', name: 'Auto-Reactor', emoji: '✨', section: 'automation', desc: 'Adds emoji reactions to messages in a channel, or to messages that match a trigger.', modules: ['autoreact'], roots: ['autoreact'],
+    status: (s, g) => { const c = get<any>(s, 'cfg:autoreact', g.id), items: any[] = c?.items ?? []; return { on: items.length ? items.some((x) => x.on) : null, facts: [['Auto-reactions', `${items.filter((x) => x.on).length} on / ${items.length}`]] }; } },
   { id: 'automation', name: 'Workflows', emoji: '🔁', section: 'automation', desc: 'When-this-then-that workflows: triggers, conditions and actions.', modules: ['automation'], roots: ['automation'],
     status: (s, g) => { const c = get<any>(s, 'cfg:automation', g.id), w = count(s, 'wf', g.id); return { on: c ? c.on !== false : w ? true : null, facts: [['Failure alerts', ch(c?.alertChannel)]] }; } },
   { id: 'autoslowmode', name: 'Auto-Slowmode', emoji: '🐢', section: 'automation', desc: 'Turns slowmode on in busy channels and off again when they calm down.', modules: ['sticky'], roots: ['autoslowmode'],
@@ -137,7 +139,7 @@ export const FEATURES: Feature[] = [
   { id: 'insights', name: 'Server Insights', emoji: '📊', section: 'analytics', desc: 'Activity, growth and engagement analysis from the bot\'s own records.', modules: ['serverintelligence'], roots: ['analytics'], tab: 'stats',
     status: () => ({ on: true, facts: [] }) },
   { id: 'invites', name: 'Invite Tracking', emoji: '📨', section: 'analytics', desc: 'Who invited whom, and invite leaderboards.', modules: ['invites'], roots: ['invites', 'invitelog'],
-    status: (s, g) => ({ on: has(s, 'cfg:invites', g.id) ? true : null, facts: [] }) },
+    status: (s, g) => { const c = get<any>(s, 'cfg:invites', g.id); return { on: c ? !!c.on : false, facts: [['Log channel', ch(c?.log)]] }; } },
   { id: 'botstats', name: 'Bot Statistics', emoji: '🤖', section: 'analytics', desc: 'Servers, modules, uptime, memory and storage.', modules: ['cleanup'], roots: ['botstats'],
     status: () => ({ on: true, facts: [] }) },
 

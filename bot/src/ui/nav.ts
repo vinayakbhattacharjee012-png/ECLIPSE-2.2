@@ -29,3 +29,33 @@ export async function onlyFor(i: any, ownerId: string): Promise<boolean> {
   await i.reply({ content: `⛔ These controls belong to <@${ownerId}>. Run the command yourself to get your own panel.`, flags: MessageFlags.Ephemeral, allowedMentions: { parse: [] } }).catch(() => {});
   return false;
 }
+
+/** The Control Center's Home/Back/Refresh/Close row, if this message carries one (found by its Home button). */
+export function navRowIn(components: any[] | undefined): any | null {
+  const json = (c: any) => (c?.toJSON ? c.toJSON() : c);
+  for (const top of components ?? []) for (const c of json(top)?.components ?? []) {
+    const r = json(c); if (r?.type === 1 && r.components?.some((b: any) => json(b)?.custom_id === 'panels:go:h')) return r;
+  }
+  return null;
+}
+
+/** Put a navigation row back into a card that a feature panel redraws, when it fits Discord's limits. */
+export function withRow(p: any, nav: any, fits: (top: any[]) => boolean): any {
+  if (!p || typeof p !== 'object' || !(Number(p.flags) & MessageFlags.IsComponentsV2) || p.components?.length !== 1 || navRowIn(p.components)) return p;
+  const box: any = p.components[0], before = box.toJSON ? box.toJSON() : box;
+  const after = { ...before, components: [...(before.components ?? []), nav] };
+  return fits([after]) ? { ...p, components: [after] } : p;
+}
+
+/**
+ * A feature panel opened from the Control Center redraws itself with its own buttons, which would drop the Control
+ * Center row. Wrap this click's answers so the row the message already had is kept. Call before the module handles it.
+ */
+export function keepNav(i: any, fits: (top: any[]) => boolean) {
+  const nav = String(i.customId ?? '').startsWith('panels:') ? null : navRowIn(i.message?.components);
+  if (!nav) return;
+  for (const k of ['update', 'editReply'] as const) {
+    const f = i[k]; if (typeof f !== 'function') continue;
+    i[k] = (p: any, ...rest: any[]) => f.call(i, withRow(p, nav, fits), ...rest);
+  }
+}

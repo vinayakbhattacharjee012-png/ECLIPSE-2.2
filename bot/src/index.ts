@@ -1,3 +1,5 @@
+import { keepNav } from './ui/nav.ts';
+import { auditV2 } from './ui/componentsV2.ts';
 import { ActivityType, Client, GatewayIntentBits as G, MessageFlags, Options, Partials, Status } from 'discord.js';
 import { createServer } from 'node:http';
 import { getEnv } from './core/env.ts';
@@ -220,6 +222,7 @@ client.on('interactionCreate', async (i) => {
       if (m === 'cf') return; // the confirm prompt's collector answers this click; the guard acknowledges a late one
       const mod = await loadModule(m).catch(() => null);
       if (i.guildId && moduleOff(deps.store, i.guildId, m)) return void i.reply({ content: `⛔ Module \`${m}\` is disabled on this server.`, flags: MessageFlags.Ephemeral });
+      keepNav(i, (top) => !auditV2(top).problems.length); // Control Center row survives a panel's own redraw
       await mod?.component?.(i, deps);
       return void guard.settle();
     }

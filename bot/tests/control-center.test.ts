@@ -32,7 +32,7 @@ test('feature map: every feature has real commands, panels and modules', () => {
     if (f.panel) { const [r, n] = f.panel.split(' '); assert.ok(catalog.bases.some((b) => b.root === r && b.name === n), `${f.id} panel ${f.panel}`); }
   }
   for (const s of SECTION_IDS) assert.ok(FEATURES.some((f) => f.section === s), `section ${s} has features`);
-  for (const id of ['antinuke', 'antiraid', 'automod', 'tickets', 'giveaways', 'leveling', 'verification', 'welcome', 'onboarding', 'logging', 'events', 'polls', 'economy', 'autoresponder', 'staff', 'backups', 'utility', 'sentinel', 'moderation'])
+  for (const id of ['autoreact', 'antinuke', 'antiraid', 'automod', 'tickets', 'giveaways', 'leveling', 'verification', 'welcome', 'onboarding', 'logging', 'events', 'polls', 'economy', 'autoresponder', 'staff', 'backups', 'utility', 'sentinel', 'moderation'])
     assert.ok(FEATURES.some((f) => f.id === id), `requested area ${id} is covered`);
 });
 
@@ -135,4 +135,35 @@ test('launcher: posted once, refreshed in place, re-posted after deletion, forgo
   gone.add('m2'); await reconcile({ client: { guilds: { cache: new Map([['g1', g]]) } } as any, store }); assert.equal(store.get('ccpost', 'g1'), undefined, 'deleted launcher is forgotten');
   assert.match(String(await H['panel.post']({ ...c, a: { remove: true } })), /no launcher/);
   assert.ok(launcher(g));
+});
+
+import { allow, parseEmojis, reactionsFor, H as AR } from '../src/modules/autoreact/index.ts';
+test('auto-reactor: emojis are checked, rules match by channel and trigger, and reactions are rate-limited', async () => {
+  const g: any = { id: 'g9', emojis: { cache: new Map([['123456789012345678', {}]]) } };
+  assert.deepEqual(parseEmojis('🔥 <:pog:123456789012345678>', g), { ok: ['🔥', '123456789012345678'] });
+  assert.match((parseEmojis('<:nope:999999999999999999>', g) as any).err, /not an emoji from this server/);
+  assert.match((parseEmojis('hello', g) as any).err, /not an emoji/); assert.match((parseEmojis('😀 😁 😂 🤣', g) as any).err, /at most 3/);
+  const cfg = { next: 3, items: [{ id: 1, emojis: ['✅'], ch: 'c1', match: 'word' as const, on: true }, { id: 2, emojis: ['👋'], trigger: 'hello', match: 'word' as const, on: true }] };
+  assert.deepEqual(reactionsFor(cfg, 'c1', 'hello there'), ['✅', '👋']); assert.deepEqual(reactionsFor(cfg, 'c2', 'othello'), [], 'whole words only');
+  assert.deepEqual(reactionsFor({ ...cfg, items: cfg.items.map((x) => ({ ...x, on: false })) }, 'c1', 'hello'), []);
+  let ok = 0; for (let k = 0; k < 30; k++) if (allow('gX', 1, 1000)) ok++; assert.equal(ok, 20, '20 reactions per 10s per server'); assert.ok(allow('gX', 1, 12_000), 'window resets');
+  const store = new Store(null), c: any = { store, guild: g, a: { emojis: '🔥' } };
+  assert.match(String(await AR['autoreact.add'](c)), /channel, a trigger, or both/, 'never reacts to the whole server by accident');
+  const r: any = await AR['autoreact.add']({ ...c, a: { emojis: '🔥', trigger: 'gg' } }); assert.match(JSON.stringify(r.components.map((x: any) => x.toJSON())), /when a message has the word/);
+  assert.equal((store.get<any>('cfg:autoreact', 'g9')).items.length, 1);
+});
+
+import { keepNav, navRowIn } from '../src/ui/nav.ts';
+test('a feature panel opened from the Control Center keeps Home/Back/Refresh/Close when it redraws itself', async () => {
+  const { panel } = await import('../src/ui/componentsV2.ts'), { navRow } = await import('../src/modules/panels/index.ts');
+  const opened = panel({ title: 'Logs', body: ['x'], thumbnail: false, controls: [navRow('f.logging', 'f.logging')] });
+  const sent: any[] = [], i: any = { customId: 'logs:mode', message: { components: opened.components.map((c: any) => c.toJSON()) }, update: async (p: any) => sent.push(p), editReply: async (p: any) => sent.push(p) };
+  keepNav(i, () => true);
+  await i.update(panel({ title: 'Logs', body: ['y'], thumbnail: false }));
+  assert.ok(navRowIn(sent[0].components), 'row put back after the redraw');
+  await i.update({ content: 'plain text' }); assert.equal(sent[1].content, 'plain text', 'non-card answers are left alone');
+  const own: any = { customId: 'panels:go:h', message: i.message, update: async (p: any) => p }; keepNav(own, () => true);
+  assert.equal(navRowIn((await own.update(panel({ title: 'h', body: ['z'], thumbnail: false }))).components), null, 'the Control Center draws its own rows');
+  const full: any = { customId: 'logs:x', message: i.message, update: async (p: any) => p }; keepNav(full, () => false);
+  assert.equal(navRowIn((await full.update(panel({ title: 'h', body: ['z'], thumbnail: false }))).components), null, 'skipped when it would break the limits');
 });

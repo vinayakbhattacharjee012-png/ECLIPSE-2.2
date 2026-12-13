@@ -1,3 +1,5 @@
+import { keepNav } from './ui/nav.ts';
+import { auditV2 } from './ui/componentsV2.ts';
 import { ActivityType, Client, GatewayIntentBits as G, MessageFlags, Options, Partials, Status } from 'discord.js';
 import {
   aiConfigured,
@@ -892,6 +894,7 @@ class EclipseRuntime {
             });
           }
           if (!mod?.component) return void (await i.reply(statusCard(STALE)!).catch(() => {}));
+          keepNav(i, (top) => !auditV2(top).problems.length); // Control Center row survives a panel's own redraw
           await mod.component(i, deps);
           guard.settle();
           return;
