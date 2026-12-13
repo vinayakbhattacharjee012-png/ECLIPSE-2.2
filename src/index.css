@@ -1,6 +1,6 @@
 @import "tailwindcss";
 @layer base {
-:root{color-scheme:dark;--ecl-bg:#09090B;--ecl-sidebar:#0D0D12;--ecl-panel:#111114;--ecl-elevated:#18181D;--ecl-border:#27232F;--ecl-text:#F8FAFC;--ecl-muted:#9292A3;--ecl-accent:#8B5CF6;--ecl-accent-2:#A855F7;--ecl-pink:#EC4899;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
+:root{color-scheme:dark;--ecl-bg:#09090B;--ecl-sidebar:#0D0D12;--ecl-panel:#111114;--ecl-elevated:#181820;--ecl-border:#272432;--ecl-text:#F8FAFC;--ecl-muted:#A1A1AA;--ecl-accent:#8B5CF6;--ecl-accent-2:#A855F7;--ecl-pink:#EC4899;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-synthesis:none;text-rendering:optimizeLegibility;-webkit-font-smoothing:antialiased}
 *,*::before,*::after{box-sizing:border-box}html,body,#root{min-width:320px;min-height:100%;margin:0}
 body{color:var(--ecl-text);background:radial-gradient(900px 480px at 0% -20%,rgba(139,92,246,.10),transparent 60%),var(--ecl-bg);background-attachment:fixed}
 button,input,textarea,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed}:focus-visible{outline:2px solid var(--ecl-accent);outline-offset:3px}::selection{color:white;background:rgba(139,92,246,.4)}
