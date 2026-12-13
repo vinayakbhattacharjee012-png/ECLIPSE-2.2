@@ -1,9 +1,10 @@
 // Onboarding: new members read the rules, press Accept, get the starter roles, then pick their interests.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, StringSelectMenuBuilder, type Guild, type Role } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, StringSelectMenuBuilder, type Guild, type Role } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { panel } from '../../ui/componentsV2.ts';
 import { roleIdsIn } from '../reactionrole/index.ts';
 import { track } from '../engage/index.ts';
 import { eph } from '../util.ts';
@@ -41,8 +42,12 @@ function progressCard(g: Guild, cfg: OnboardCfg, p: Prog, needV: boolean) {
   const required = rows.filter((r) => r[2]), got = required.filter((r) => r[1]).length;
   const links = Object.entries(cfg.guide ?? {}).filter(([, id]) => g.channels.cache.has(id)).slice(0, 5).map(([k, id]) => new ButtonBuilder().setLabel((GUIDE[k] ?? k).slice(0, 80)).setStyle(ButtonStyle.Link).setURL(gLink(g.id, id)));
   const act = [...(!p.steps.rules ? [new ButtonBuilder().setCustomId('onboarding:accept').setEmoji('✅').setLabel('I accept the rules').setStyle(ButtonStyle.Success)] : []), ...(cfg.interests.length ? [new ButtonBuilder().setCustomId('onboarding:pick').setEmoji('🎯').setLabel('Pick interests').setStyle(ButtonStyle.Secondary)] : [])];
-  return { embeds: [new EmbedBuilder().setColor(p.done ? COLOR.success : COLOR.brand).setTitle(p.done ? '🎉 You are all set' : '🧭 Your onboarding').setDescription(`${rows.map(([l, ok, req]) => `${ok ? '✅' : req ? '⬜' : '▫️'} ${l}`).join('\n')}\n\n${p.done ? 'Welcome aboard! Here is where to go next.' : `Progress: **${got}/${required.length}** required steps.`}`).setFooter(brandFooter(g.name.slice(0, 60)))],
-    components: [...(act.length && !p.done ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...act)] : []), ...(links.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...links)] : [])], flags: MessageFlags.Ephemeral as const };
+  const controls = [...(act.length && !p.done ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...act)] : []), ...(links.length ? [new ActionRowBuilder<ButtonBuilder>().addComponents(...links)] : [])];
+  return panel({
+    title: p.done ? '🎉 You are all set' : '🧭 Your onboarding', badge: `-# ${p.done ? 'Every required step is done' : `Progress **${got}/${required.length}** required steps`}`, accent: p.done ? COLOR.success : COLOR.brand,
+    thumbUrl: g.iconURL?.({ size: 256 }) ?? undefined, thumbnail: !!g.iconURL?.(), body: [rows.map(([l, ok, req]) => `${ok ? '✅' : req ? '⬜' : '▫️'} ${l}`).join('\n'), ...(p.done ? ['Welcome aboard! Here is where to go next.'] : [])],
+    controls, ephemeral: true, footer: sig(g.name.slice(0, 60)),
+  });
 }
 
 /** Roles a member may get from onboarding: present, not dangerous, and below the bot. Pure enough to test. */
@@ -50,11 +55,12 @@ export function usable(g: Pick<Guild, 'roles' | 'members'>, ids: string[]): Role
   const top = g.members.me?.roles.highest.position ?? 0;
   return ids.map((id) => g.roles.cache.get(id)).filter((r): r is Role => !!r && !r.managed && !isDangerous(r) && r.position < top);
 }
-const rulesCard = (cfg: OnboardCfg, g: Guild) => ({
-  embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle(`👋 Welcome to ${g.name}`.slice(0, 256)).setDescription(`**Server rules**\n${cfg.rules}`.slice(0, 4000))
-    .addFields({ name: 'How to join in', value: `Read the rules, then press **I accept**.${cfg.interests.length ? ' You can then pick what you are interested in.' : ''}` }).setFooter(brandFooter('Onboarding'))],
-  components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('onboarding:accept').setEmoji('✅').setLabel('I accept the rules').setStyle(ButtonStyle.Success),
+const rulesCard = (cfg: OnboardCfg, g: Guild) => panel({
+  title: `👋 Welcome to ${g.name}`.slice(0, 200), accent: COLOR.brand, thumbUrl: g.iconURL?.({ size: 256 }) ?? undefined, thumbnail: !!g.iconURL?.(), dividers: true,
+  body: [`**Server rules**\n${cfg.rules}`.slice(0, 3200), `**How to join in**\nRead the rules, then press **I accept**.${cfg.interests.length ? ' You can then pick what you are interested in.' : ''}`],
+  controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('onboarding:accept').setEmoji('✅').setLabel('I accept the rules').setStyle(ButtonStyle.Success),
     ...(cfg.interests.length ? [new ButtonBuilder().setCustomId('onboarding:pick').setEmoji('🎯').setLabel('Pick interests').setStyle(ButtonStyle.Secondary)] : []))],
+  footer: sig('Onboarding'),
 });
 const interestMenu = (g: Guild, cfg: OnboardCfg, have: Set<string>) => {
   const roles = usable(g, cfg.interests); if (!roles.length) return null;

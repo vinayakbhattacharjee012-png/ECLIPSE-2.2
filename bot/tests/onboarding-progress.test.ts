@@ -38,6 +38,6 @@ test('a new member gets one progress record on join; bots and unconfigured serve
 test('/onboard continue shows saved progress and picks up a verified role', async () => {
   const s = setup(true), guild = { id: 'g1', name: 'G', channels: { cache: new Map() } };
   const c: any = { store: s, guild, actor: { id: 'u1', joinedTimestamp: 50, roles: { cache: new Map([['vr', {}]]) } } };
-  const r: any = await H['onboard.continue'](c); assert.match(r.embeds[0].data.description, /✅ Verify/); assert.match(r.embeds[0].data.description, /⬜ Accept the rules/);
+  const r: any = await H['onboard.continue'](c), j = JSON.stringify(r.components.map((x: any) => x.toJSON())); assert.match(j, /✅ Verify/); assert.match(j, /⬜ Accept the rules/);
   assert.ok(s.get<Prog>('onbd', 'g1:u1')!.steps.verified); assert.equal(s.get<Prog>('onbd', 'g1:u1')!.joined, 50);
 });

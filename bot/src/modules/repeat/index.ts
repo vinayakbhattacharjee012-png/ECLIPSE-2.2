@@ -1,7 +1,8 @@
 // Repeat-offender notice: when a new moderation case involves someone with earlier records, show staff that history. Informational only, never punishes.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits as P } from 'discord.js';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { panel } from '../../ui/componentsV2.ts';
 import { eph, type Case } from '../util.ts';
 
 export interface RepeatCfg { ch: string; min: number; days: number; cursor: number }
@@ -16,13 +17,14 @@ export const line = (x: Case) => `${REVERSED.test(x.type) ? '↩️ ~~' : '•'}
 
 export function alertCard(c: Case, prior: Case[]) {
   const active = prior.filter((x) => !REVERSED.test(x.type)).length;
-  const em = new EmbedBuilder().setColor(COLOR.warn).setTitle('RELEVANT MODERATION HISTORY')
-    .setDescription(`Member: <@${c.userId}>\nNew case: **#${c.n}** (${c.type})\nPrevious records: **${prior.length}**${prior.length !== active ? ` (${prior.length - active} reversed or dismissed)` : ''}`)
-    .addFields({ name: 'Recent history', value: prior.slice(0, 3).map(line).join('\n').slice(0, 1000) || '—' })
-    .setFooter(brandFooter('Informational only · prior records do not decide a case'));
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(`repeat:h:${c.userId}`).setLabel('View history').setStyle(ButtonStyle.Secondary),
     new ButtonBuilder().setCustomId(`repeat:c:${c.n}`).setLabel('Review case').setStyle(ButtonStyle.Primary));
-  return { embeds: [em], components: [row], allowedMentions: { parse: [] as never[] } };
+  return panel({
+    title: '📚 Relevant moderation history', badge: `-# New case **#${c.n}** · ${c.type}`, accent: COLOR.warn, icon: 'radar', dividers: true,
+    body: [`**Member** <@${c.userId}>\n**Previous records** ${prior.length}${prior.length !== active ? ` (${prior.length - active} reversed or dismissed)` : ''}`,
+      `**Recent history**\n${prior.slice(0, 3).map(line).join('\n').slice(0, 1000) || '—'}`],
+    controls: [row], footer: sig('Informational only · prior records do not decide a case'),
+  });
 }
 
 /** Looks at cases created since the last scan. The cursor moves even if a post fails, so one bad channel cannot loop. */

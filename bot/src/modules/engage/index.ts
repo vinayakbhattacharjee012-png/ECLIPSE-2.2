@@ -1,8 +1,9 @@
 // Achievements and daily/weekly/monthly quests with Nebula Coins rewards.
-import { EmbedBuilder, MessageFlags } from 'discord.js';
+import { MessageFlags } from 'discord.js';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { panel } from '../../ui/componentsV2.ts';
 import { eph } from '../util.ts';
 import { CURRENCY_SYMBOL, grantNebulaCoins } from '../progression2/index.ts';
 
@@ -183,20 +184,15 @@ export const H: Record<string, Handler> = {
     const cfg = cfgOf(c.store, c.guild.id), u = c.a.user ?? c.actor.user, rec = recOf(c.store, c.guild.id, u.id);
     const prog = (a: AchDef) => a.manual ? 'staff award' : `${Math.min(a.counter === 'days' ? rec.days.length : a.counter === 'age' ? 0 : a.counter ? rec.c[a.counter] : 0, a.need ?? 1)}/${a.need ?? 1}`;
     const on = ACH.filter((a) => !cfg.off.includes(a.key)), got = on.filter((a) => rec.unlocked[a.key]), lock = on.filter((a) => !rec.unlocked[a.key]);
-    return {
-      embeds: [
-        new EmbedBuilder()
-          .setColor(COLOR.brand)
-          .setTitle(`🏆 ${u.username}'s achievements`)
-          .setDescription(cfg.on ? `**${rec.points}** points · **${got.length}/${on.length}** unlocked · ${rec.qdone} quests done · ${rec.c.event} events attended` : 'Achievements are not turned on in this server yet.')
-          .addFields(
-            { name: 'Unlocked', value: got.map((a) => `${ICON[a.rarity]} **${a.name}** — <t:${Math.floor(rec.unlocked[a.key] / 1000)}:d>`).join('\n').slice(0, 1000) || '—' },
-            { name: 'Locked', value: lock.map((a) => `🔒 ${ICON[a.rarity]} **${a.name}** · ${a.desc} · ${prog(a)}`).join('\n').slice(0, 1000) || '—' },
-          )
-          .setFooter(brandFooter(c.guild.name)),
-      ],
-      flags: MessageFlags.Ephemeral,
-    };
+    return panel({
+      title: `🏆 ${u.username}'s achievements`, accent: COLOR.brand, thumbUrl: u.displayAvatarURL?.({ size: 128 }), thumbnail: !!u.displayAvatarURL, dividers: true, ephemeral: true,
+      badge: cfg.on ? `-# **${rec.points}** points · **${got.length}/${on.length}** unlocked · ${rec.qdone} quests done · ${rec.c.event} events attended` : undefined,
+      body: cfg.on ? [
+        `**Unlocked**\n${got.map((a) => `${ICON[a.rarity]} **${a.name}** — <t:${Math.floor(rec.unlocked[a.key] / 1000)}:d>`).join('\n').slice(0, 1500) || '—'}`,
+        `**Locked**\n${lock.map((a) => `🔒 ${ICON[a.rarity]} **${a.name}** · ${a.desc} · ${prog(a)}`).join('\n').slice(0, 1800) || '—'}`,
+      ] : ['Achievements are not turned on in this server yet.'],
+      footer: sig(c.guild.name.slice(0, 60)),
+    });
   },
   async 'achievements.award'(c) {
     const key = String(c.a.key); if (!manual.has(key)) return `⛔ \`${key}\` is earned automatically. Staff can award: ${[...manual].map((k) => `\`${k}\``).join(', ')}.`;
@@ -225,10 +221,10 @@ export const H: Record<string, Handler> = {
       const e = rec.quests[q.id], n = e?.k === periodKey(q.period, now) ? e : undefined;
       return `${n?.done ? '✅' : '🎯'} **${q.name}** (${q.period}) — ${q.desc}\n> ${Math.min(n?.n ?? 0, q.target)}/${q.target} · +${q.points} points${q.coins ? ` · +${q.coins} ${CURRENCY_SYMBOL}` : ''} · resets <t:${Math.floor(periodEnd(q.period, now) / 1000)}:R>${c.actor.permissions.has('ManageGuild') ? ` · id \`${q.id}\`` : ''}`;
     });
-    return {
-      embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('🎯 Your quests').setDescription(lines.join('\n\n') || 'No quests are active.').setFooter(brandFooter(`${rec.points} points · ${rec.qdone} quests completed`))],
-      flags: MessageFlags.Ephemeral,
-    };
+    return panel({
+      title: '🎯 Your quests', badge: `-# **${rec.points}** points · ${rec.qdone} quests completed`, accent: COLOR.brand, thumbnail: false, dividers: true, ephemeral: true,
+      body: lines.length ? lines : ['No quests are active.'], footer: sig(c.guild.name.slice(0, 60)),
+    });
   },
   async 'quest.create'(c) {
     const cfg = cfgOf(c.store, c.guild.id); if (cfg.custom.length >= MAX_CUSTOM) return `⛔ Limit of ${MAX_CUSTOM} custom quests. Remove one first.`;

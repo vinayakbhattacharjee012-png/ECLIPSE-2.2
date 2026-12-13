@@ -9,6 +9,7 @@ import { isDangerous } from '../../core/hierarchy.ts';
 import { schedule, type Job } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { COLOR } from '../../ui/theme.ts';
+import { notice } from '../../ui/cards.ts';
 import { addCase } from '../util.ts';
 import { execute, health, LIMITS, nextRun, triggerMatches, type Ctx, type Def, type Perform, type RunRec, type TriggerType, type Workflow } from './engine.ts';
 
@@ -110,7 +111,7 @@ async function alertFailure(d: Deps, g: Guild, w: Workflow, r: RunRec) {
   const cfg = cfgOf(d.store, g.id), ch: any = cfg.alertChannel ? g.channels.cache.get(cfg.alertChannel) : null; if (!ch?.isSendable?.()) return;
   if (Date.now() - (alerted.get(w.id) ?? 0) < 10 * 60_000) return; alerted.set(w.id, Date.now());
   const bad = r.steps.filter((s) => !s.ok).slice(0, 3).map((s) => `• ${s.label}: ${s.err ?? 'failed'}`).join('\n') || r.err || 'See the run history.';
-  await ch.send({ embeds: [new EmbedBuilder().setColor(COLOR.warn).setTitle(`⚠️ Automation failed · ${w.name}`.slice(0, 256)).setDescription(bad.slice(0, 1500)).setFooter({ text: 'ECLIPSE Automation · alerts are limited to one per workflow every 10 minutes' })], allowedMentions: { parse: [] } }).catch(() => {});
+  await ch.send(notice('warning', `⚠️ Automation failed · ${w.name}`.slice(0, 200), bad.slice(0, 1500) + '\n-# Alerts are limited to one per workflow every 10 minutes.')).catch(() => {});
 }
 
 export async function launch(d: Deps, g: Guild, w: Workflow, def: Def, ctx: Ctx, eventKey: string, opt: { retryOf?: string } = {}): Promise<RunRec | null> {

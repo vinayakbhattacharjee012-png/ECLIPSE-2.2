@@ -1,7 +1,6 @@
-import { EmbedBuilder } from 'discord.js';
 import { ECLIPSE_EMOJIS as EM } from './emojis.ts';
 
-/** "Obsidian Eclipse": the single place colours, status badges, footers, progress bars and embed builders are defined.
+/** "Obsidian Eclipse": the single place colours, status badges, footers, and progress bars are defined.
  * Every module takes its colours from here (a test fails if a stray colour value appears elsewhere). */
 export const COLOR = { brand: 0x7c3aed, success: 0x10b981, warn: 0xf59e0b, danger: 0xef4444, neutral: 0x0b0d12 } as const; // Eclipse violet and obsidian black, matching the icons and the website
 /** Discord's boost pink, for the boost card. */
@@ -35,18 +34,6 @@ export const BRAND_ICON = markId ? `https://cdn.discordapp.com/emojis/${markId}.
 /** Footer for classic embeds: "Eclipse · <context>" with the Eclipse mark as the icon. V2 cards use sig() instead. */
 export const brandFooter = (context: string) => ({ text: `Eclipse · ${context}`.slice(0, 2048), ...(BRAND_ICON ? { iconURL: BRAND_ICON } : {}) });
 
-const make = (tone: Tone, title?: string, description?: string) => {
-  const e = new EmbedBuilder().setColor(COLOR[tone]).setFooter({ text: footerText(), ...(BRAND_ICON ? { iconURL: BRAND_ICON } : {}) }).setTimestamp();
-  if (title) e.setTitle(title.slice(0, 256));
-  if (description) e.setDescription(description.slice(0, 4000));
-  return e;
-};
-export const brandEmbed = (title?: string, description?: string) => make('brand', title, description);
-export const successEmbed = (title?: string, description?: string) => make('success', title, description);
-export const warnEmbed = (title?: string, description?: string) => make('warn', title, description);
-export const dangerEmbed = (title?: string, description?: string) => make('danger', title, description);
-export const logEmbed = (title?: string, description?: string) => make('neutral', title, description);
-export const embedFor = (tone: Tone, title?: string, description?: string) => make(tone, title, description);
 
 /** The ten standard embed types: one colour, one icon and one footer label each, so every response looks the same. */
 export const KINDS = {
@@ -77,12 +64,6 @@ export function statusOf(text: string): { kind: Kind; title: string; body: strin
   }
 }
 
-/** Inline fields laid out in rows of 3 (padded so a short last row stays aligned on phones). */
-export function inlineFields(e: EmbedBuilder, pairs: [string, string | number][]): EmbedBuilder {
-  const f = pairs.map(([name, value]) => ({ name: name.slice(0, 256), value: String(value || '—').slice(0, 1024), inline: true }));
-  while (f.length > 3 && f.length % 3 === 2) f.push({ name: '​', value: '​', inline: true });
-  return e.addFields(f);
-}
 
 /** Brand line for Components V2 text, where custom emoji render. Classic embed footers use brandFooter(). */
 export const sig = (context: string) => `${EM.system.eclipse} Eclipse · ${context}`;

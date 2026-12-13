@@ -1,4 +1,4 @@
-import { ActionRowBuilder, AttachmentBuilder, ContainerBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, ThumbnailBuilder } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ContainerBuilder, FileBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, ThumbnailBuilder } from 'discord.js';
 import { readFileSync } from 'node:fs';
 import { BADGE, COLOR, footerText } from './theme.ts';
 
@@ -23,6 +23,8 @@ export interface PanelOpts {
   thumbUrl?: string;
   /** Large image under the body (https URL). */
   image?: string;
+  /** Name of an attached file to show as a download row (the caller adds the AttachmentBuilder to `files`). */
+  file?: string;
 }
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, Math.max(0, n - 1)) + '…' : s);
 const text = (s: string) => new TextDisplayBuilder().setContent(s);
@@ -40,6 +42,7 @@ export function panel(o: PanelOpts): V2Payload {
   c.addSeparatorComponents(sep());
   (o.body ?? []).forEach((b, i) => { if (i) c.addSeparatorComponents(sep(!!o.dividers)); c.addTextDisplayComponents(text(take(b))); });
   if (o.image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(o.image)));
+  if (o.file) c.addFileComponents(new FileBuilder().setURL(`attachment://${o.file}`));
   if (o.controls?.length) { c.addSeparatorComponents(sep()); c.addActionRowComponents(...o.controls); }
   c.addTextDisplayComponents(text(take(`-# ${o.footer ?? footerText()} · <t:${Math.floor(Date.now() / 1000)}:R>`)));
   return v2(c, o.thumbnail === false || o.thumbUrl ? [] : iconFiles(), o.ephemeral);

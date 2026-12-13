@@ -1,5 +1,5 @@
-import { AttachmentBuilder, EmbedBuilder, PermissionFlagsBits as P, type Guild } from 'discord.js';
-import { COLOR, footerText, sig, brandFooter } from '../../ui/theme.ts';
+import { AttachmentBuilder, PermissionFlagsBits as P, type Guild } from 'discord.js';
+import { COLOR, footerText, sig } from '../../ui/theme.ts';
 import { audit } from '../../core/audit.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
@@ -66,17 +66,21 @@ export async function restoreMissing(g: Guild, s: Snap, progress: (t: string) =>
 }
 
 /** The Eclipse Vault card plus the downloadable .json, used by /backup export, the backup panel and DM auto-backups. */
-export async function exportPayload(g: Guild, s: Snap, n: number, prefix = 'e.') {
+export async function exportPayload(g: Guild, s: Snap, n: number, prefix = 'e.', note?: string) {
     const hooks = g.members.me?.permissions.has(P.ManageWebhooks) ? (await g.fetchWebhooks().catch(() => null))?.size ?? 0 : 0;
-    const file = new AttachmentBuilder(Buffer.from(JSON.stringify({ ...s, webhooks: hooks, source: g.id }, null, 1)), { name: `eclipse-backup-${g.id}-${n}.json` });
-    const code = (v: string | number) => `\`${v}\``;
-    const e = new EmbedBuilder().setColor(COLOR.success).setTitle(`${EM.system.eclipse} Vault sealed · backup #${n}`).setThumbnail(g.iconURL({ size: 256 }))
-      .setDescription(`Every role, channel and permission of **${g.name}** is locked into the file above.\nStore it somewhere safe; it is your way back after a raid or a bad edit.`)
-      .addFields({ name: '🎭 Roles', value: code(s.roles.length), inline: true }, { name: '🗂️ Channels', value: code(s.channels.length), inline: true }, { name: '🪝 Webhooks', value: code(hooks), inline: true },
-        { name: '🕰️ Captured', value: `<t:${Math.floor(s.ts / 1000)}:f>`, inline: true }, { name: '📦 File', value: code(`backup #${n}`), inline: true }, { name: '🏰 Server', value: code(g.name.slice(0, 40)), inline: true },
-        { name: '♻️ Bring it back', value: `${code(`${prefix}antinuke restore`)} or ${code('/antinuke restore')} with this file attached. Only missing items are recreated.` })
-      .setFooter(brandFooter(`Vault · ${new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ')} UTC`)).setTimestamp(s.ts);
-    return { embeds: [e], files: [file] };
+    const name = `eclipse-backup-${g.id}-${n}.json`, file = new AttachmentBuilder(Buffer.from(JSON.stringify({ ...s, webhooks: hooks, source: g.id }, null, 1)), { name });
+    const code = (v: string | number) => `\`${v}\``, icon = g.iconURL({ size: 256 });
+    const p = panel({
+      title: `${EM.system.eclipse} Vault sealed · backup #${n}`, accent: COLOR.success, thumbnail: !!icon, thumbUrl: icon ?? undefined, file: name, dividers: true,
+      body: [
+        ...(note ? [note] : []),
+        `Every role, channel and permission of **${g.name}** is locked into the file below.\nStore it somewhere safe; it is your way back after a raid or a bad edit.`,
+        `🎭 **Roles** ${code(s.roles.length)} · 🗂️ **Channels** ${code(s.channels.length)} · 🪝 **Webhooks** ${code(hooks)}\n🕰️ **Captured** <t:${Math.floor(s.ts / 1000)}:f> · 📦 **File** ${code(`backup #${n}`)} · 🏰 **Server** ${code(g.name.slice(0, 40))}`,
+        `**♻️ Bring it back**\n${code(`${prefix}antinuke restore`)} or ${code('/antinuke restore')} with this file attached. Only missing items are recreated.`,
+      ],
+      footer: sig(`Vault · ${new Date(s.ts).toISOString().slice(0, 16).replace('T', ' ')} UTC`),
+    });
+    return { ...p, files: [file] };
 }
 
 export const H: Record<string, Handler> = {
@@ -154,8 +158,8 @@ export async function dmBackup(d: Pick<Deps, 'store' | 'client'>, g: Guild, n: n
   const keep: string[] = [];
   for (const id of cfg.dm) {
     const m = await g.members.fetch(id).catch(() => null); if (!m || staffTier(d.store, g, m) > 1) continue; keep.push(id);
-    const p = await exportPayload(g, snap, n, prefixOf(d.store, g.id));
-    await m.send({ ...p, content: `📬 Automatic backup of **${g.name}** (snapshot #${n}). Stop these with \`/backup dm enabled:false\`.` }).catch(() => {});
+    const p = await exportPayload(g, snap, n, prefixOf(d.store, g.id), `📬 Automatic backup of **${g.name}** (snapshot #${n}). Stop these with \`/backup dm enabled:false\`.`);
+    await m.send(p).catch(() => {});
   }
   if (keep.length !== cfg.dm.length) { cfg.dm = keep; d.store.set('cfg:backup', g.id, cfg); }
 }

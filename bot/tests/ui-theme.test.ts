@@ -9,7 +9,7 @@ import { CATS, catById, catPages, categoryOf, helpView, inviteUrl, rootsIn, supp
 import { TOGGLES, applyToggle, armedBar, armedCount, toggleRows, toggleStates } from '../src/modules/security/controlcenter.ts';
 import { render } from '../src/modules/security/dashboard.ts';
 import { auditV2, mixesLegacy, STATUS } from '../src/ui/componentsV2.ts';
-import { BADGE, COLOR, bar, brandEmbed, dangerEmbed, footerText, inlineFields, logEmbed, successEmbed, toneFor, warnEmbed } from '../src/ui/theme.ts';
+import { BADGE, COLOR, bar, footerText, toneFor } from '../src/ui/theme.ts';
 
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : p.endsWith('.ts') ? [p] : []; });
 
@@ -28,14 +28,6 @@ test('progress bars: ■■■□□ 3/5, clamped, non-zero always visible', () 
   assert.equal(bar(1, 1000, 8), '■□□□□□□□ 1/1000'); assert.equal(bar(118, 356, 8, '118 / 356 MB'), '■■■□□□□□ 118 / 356 MB'); assert.equal(bar(-2, 5), '□□□□□ -2/5'); assert.equal(bar(1, 0, 4), '■■■■ 1/0');
   assert.deepEqual([0.1, 0.7, 0.95].map((r) => toneFor(r)), ['success', 'warn', 'danger']);
 });
-test('embed builders: tone colour, uniform footer + timestamp, safe lengths, rows of three', () => {
-  for (const [mk, c] of [[brandEmbed, COLOR.brand], [successEmbed, COLOR.success], [warnEmbed, COLOR.warn], [dangerEmbed, COLOR.danger], [logEmbed, COLOR.neutral]] as const) {
-    const j = mk('T'.repeat(300), 'D'.repeat(5000)).toJSON(); assert.equal(j.color, c); assert.equal(j.footer?.text, 'Eclipse Security • v2.0'); assert.ok(j.timestamp); assert.equal(j.title!.length, 256); assert.equal(j.description!.length, 4000);
-  }
-  const f = inlineFields(brandEmbed('x'), [['a', 1], ['b', 2], ['c', 3], ['d', 4], ['e', '']]).toJSON().fields!;
-  assert.equal(f.length, 6); assert.ok(f.every((x) => x.inline)); assert.equal(f[4].value, '—'); assert.equal(f[5].name, '​');
-});
-
 test('help explorer: every command group sits in exactly one module', () => {
   const roots = [...new Set(catalog.bases.map((b) => b.root))], seen = CATS.flatMap(rootsIn);
   assert.deepEqual([...seen].sort(), [...roots].sort()); assert.equal(new Set(seen).size, seen.length);

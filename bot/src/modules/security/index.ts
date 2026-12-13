@@ -222,7 +222,8 @@ export const component: Module['component'] = async (i, d) => {
   }
   if (kind === 'bk' && what === 'export') { // the file goes only to the person who pressed the button
     const n = takeSnapshot(d, g), { exportPayload } = await import('../backups/index.ts'); done(d, i, 'dashboard.backup.export');
-    return void i.reply({ ...(await exportPayload(g, d.store.get<any>('snap', `${g.id}:${n}`), n, d.store.get<string>('cfg:prefix', g.id) ?? 'e.')), flags: 64 });
+    const p = await exportPayload(g, d.store.get<any>('snap', `${g.id}:${n}`), n, d.store.get<string>('cfg:prefix', g.id) ?? 'e.');
+    return void i.reply({ ...p, flags: p.flags | 64 });
   }
   if (kind === 'bk' && what === 'dm') {
     const b = backupCfg(d.store, g.id), on = !(b.dm ?? []).includes(i.user.id);

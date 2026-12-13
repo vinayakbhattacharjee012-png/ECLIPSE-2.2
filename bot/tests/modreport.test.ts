@@ -35,8 +35,8 @@ test('repeat notice counts earlier records only, honours retention, and marks re
   const all = [k(1, 'warn', 'a', 'm', NOW - 200 * DAY), k(2, 'timeout', 'a', 'm', NOW - 5 * DAY), k(3, 'automod-cleared', 'a', 'm', NOW - 4 * DAY), k(4, 'warn', 'b'), k(5, 'warn', 'a', 'm', NOW)];
   assert.deepEqual(priorRecords(all, all[4], 0, NOW).map((x) => x.n), [3, 2, 1]);
   assert.deepEqual(priorRecords(all, all[4], 30, NOW).map((x) => x.n), [3, 2], 'old record is outside retention');
-  const e = alertCard(all[4], priorRecords(all, all[4], 30, NOW)).embeds[0].data;
-  assert.match(e.description!, /Previous records: \*\*2\*\* \(1 reversed or dismissed\)/);
+  const p = alertCard(all[4], priorRecords(all, all[4], 30, NOW)), j = JSON.stringify(p.components.map((c) => c.toJSON()));
+  assert.match(j, /\*\*Previous records\*\* 2 \(1 reversed or dismissed\)/); assert.match(j, /repeat:h:/); assert.ok(!('embeds' in p));
 });
 
 test('scan alerts once per new case at or over the threshold and never re-alerts', async () => {
