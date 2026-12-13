@@ -1,9 +1,10 @@
 // Case workflow on top of the existing moderation cases: status, assignment, private notes, evidence links and a change log.
 // It never edits the original case record; everything lives in a separate `casex` record per case.
-import { EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
+import { PermissionFlagsBits as P } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { panel } from '../../ui/componentsV2.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
 import { eph, type Case } from '../util.ts';
 
 export const STATUSES = ['open', 'review', 'escalated', 'resolved'] as const;
@@ -37,15 +38,22 @@ export function addEvidence(s: S, gid: string, n: number, by: string, url: strin
 }
 
 const DOT: Record<CStatus, string> = { open: '🟡 Open', review: '🔵 Under review', escalated: '🔴 Escalated', resolved: '🟢 Resolved' };
-export function caseEmbed(c: Case, x: Extra, history: number) {
+/** Case view as a Components V2 card. Staff notes are shown only because the view is always ephemeral to staff. */
+export function caseCard(c: Case, x: Extra, history: number) {
   const t = (n: number) => `<t:${Math.floor(n / 1000)}:R>`;
-  return new EmbedBuilder().setColor(x.status === 'resolved' ? COLOR.success : x.status === 'escalated' ? COLOR.danger : COLOR.brand).setTitle(`🗂️ Case #${c.n} · ${c.type.toUpperCase()}`)
-    .setDescription(`**Status** ${DOT[x.status]}\n**Member** <@${c.userId}> · ${history} earlier case${history === 1 ? '' : 's'}\n**Moderator** <@${c.modId}> · ${t(c.ts)}\n**Assigned** ${x.assignee ? `<@${x.assignee}>` : 'nobody'}`)
-    .addFields({ name: 'Reason', value: (c.reason || 'No reason recorded.').slice(0, 900) },
-      { name: `🔒 Staff notes (${x.notes.length})`, value: x.notes.slice(-3).map((n) => `<@${n.by}> ${t(n.ts)}: ${n.t.slice(0, 150)}`).join('\n') || '—' },
-      { name: `📎 Evidence (${x.evidence.length})`, value: x.evidence.slice(-5).map((e) => `[${e.desc || 'link'}](${e.url})`).join('\n').slice(0, 900) || '—' },
-      { name: 'Recent activity', value: x.log.slice(-5).map((l) => `${t(l.ts)} <@${l.by}> ${l.what}${l.from || l.to ? ` (${l.from ?? '—'} → ${l.to ?? '—'})` : ''}`).join('\n').slice(0, 900) || '—' })
-    .setFooter(brandFooter('Case workflow · notes are staff-only'));
+  const block = (title: string, lines: string[]) => `**${title}**\n${lines.join('\n').slice(0, 900) || '-# Nothing yet.'}`;
+  return panel({
+    title: `🗂️ Case #${c.n} · ${c.type.toUpperCase()}`, badge: DOT[x.status],
+    accent: x.status === 'resolved' ? COLOR.success : x.status === 'escalated' ? COLOR.danger : COLOR.brand,
+    body: [
+      `• **Member** · <@${c.userId}> · ${history} earlier case${history === 1 ? '' : 's'}\n• **Moderator** · <@${c.modId}> · ${t(c.ts)}\n• **Assigned** · ${x.assignee ? `<@${x.assignee}>` : 'nobody'}`,
+      `**Reason**\n> ${(c.reason || 'No reason recorded.').slice(0, 900).replaceAll('\n', '\n> ')}`,
+      block(`🔒 Staff notes (${x.notes.length})`, x.notes.slice(-3).map((n) => `<@${n.by}> ${t(n.ts)}: ${n.t.slice(0, 150)}`)),
+      block(`📎 Evidence (${x.evidence.length})`, x.evidence.slice(-5).map((e) => `[${(e.desc || 'link').replace(/[[\]]/g, '')}](${e.url})`)),
+      block('Recent activity', x.log.slice(-5).map((l) => `${t(l.ts)} <@${l.by}> ${l.what}${l.from || l.to ? ` (${l.from ?? '—'} → ${l.to ?? '—'})` : ''}`)),
+    ],
+    footer: sig('Case workflow · notes are staff-only'), ephemeral: true, dividers: true,
+  });
 }
 
 const num = (c: any) => Number(c.a.id);
@@ -54,7 +62,7 @@ export const H: Record<string, Handler> = {
   async 'casework.view'(c) {
     const n = num(c), cs = c.store.get<Case>('cases', k(c.guild.id, n)); if (!cs) return eph(`No case #${n} here.`);
     const history = c.store.entries<Case>('cases', `${c.guild.id}:`).filter(([, v]) => v.userId === cs.userId && v.n < cs.n).length;
-    return { embeds: [caseEmbed(cs, extraOf(c.store, c.guild.id, n), history)], flags: 64, allowedMentions: { parse: [] } };
+    return caseCard(cs, extraOf(c.store, c.guild.id, n), history);
   },
   async 'casework.status'(c) { const n = num(c), e = setStatus(c.store, c.guild.id, n, c.actor.id, String(c.a.status)); if (e) return `⛔ ${e}`; done(c, n, 'status'); return `✅ Case #${n} is now **${c.a.status}**.`; },
   async 'casework.assign'(c) {

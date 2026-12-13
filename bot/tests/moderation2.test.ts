@@ -15,9 +15,8 @@ import {
   getStaffActivityStats2,
   listCases2,
   listScheduledModActions2,
-  modFailureEmbed,
-  modPartialEmbed,
-  modSuccessEmbed,
+  modFailureCard,
+  modPartialCard,
   saveModConfig2,
 } from '../src/modules/moderation2.ts';
 import { H as MOD_H } from '../src/modules/moderation.ts';
@@ -79,37 +78,14 @@ function fakeCtx(store: Store, guildOverrides: any = {}, extra: any = {}) {
   } as any;
 }
 
-test('shared NEBULA Moderation 2.0 embeds include structured fields and color coding', () => {
-  const ok = modSuccessEmbed({
-    action: 'Ban',
-    targetLabel: 'BadActor',
-    targetId: 'u99',
-    moderatorId: 'mod1',
-    reason: 'Raid attempt',
-    caseId: 42,
-    dmDelivered: true,
-  }).toJSON();
-  assert.equal(ok.color, COLOR.success);
-  assert.match(ok.title ?? '', /Case #42/);
-  assert.ok(ok.fields?.some((f) => f.name === 'Member DM' && f.value === 'Delivered'));
-
-  const fail = modFailureEmbed({
-    action: 'Timeout',
-    error: 'Missing permissions',
-    guidance: 'Grant Moderate Members',
-  }).toJSON();
-  assert.equal(fail.color, COLOR.danger);
-  assert.ok(fail.fields?.some((f) => f.name === 'How to Fix'));
-
-  const partial = modPartialEmbed({
-    action: 'Softban',
-    summary: 'Ban succeeded but unban failed.',
-    completed: 'Banned user',
-    incomplete: 'Unban failed',
-    caseId: 7,
-  }).toJSON();
-  assert.equal(partial.color, COLOR.warn);
-  assert.match(partial.title ?? '', /Partial Completion/);
+test('shared Moderation 2.0 failure and partial cards carry tone and the how-to-fix line', () => {
+  const json = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
+  const fail = modFailureCard({ action: 'Timeout', error: 'Missing permissions', guidance: 'Grant Moderate Members' });
+  assert.equal(fail.components[0].toJSON().accent_color, COLOR.danger);
+  assert.match(json(fail), /How to fix/);
+  const partial = modPartialCard({ action: 'Softban', summary: 'Ban succeeded but unban failed.', completed: 'Banned user', incomplete: 'Unban failed', caseId: 7 });
+  assert.equal(partial.components[0].toJSON().accent_color, COLOR.warn);
+  assert.match(json(partial), /Partial Completion — Softban · Case #7/);
 });
 
 test('Moderation 2.0 configuration validates appealUrl and persists across SQLite reopen', () => {

@@ -1,4 +1,3 @@
-import { EmbedBuilder } from 'discord.js';
 import type { Store } from '../storage/store.ts';
 import { audit } from '../core/audit.ts';
 import { COLOR } from '../ui/theme.ts';
@@ -172,83 +171,6 @@ export function saveModConfig2(store: Store, guildId: string, patch: Partial<Mod
     detail: `Updated Moderation 2.0 configuration (logChannel=${next.logChannelId ?? 'none'}, purgeMax=${next.purgeMaxLimit})`,
   });
   return { ok: true, config: next };
-}
-
-export function modSuccessEmbed(opts: {
-  action: string;
-  targetLabel: string;
-  targetId?: string;
-  moderatorId: string;
-  reason: string;
-  caseId?: number;
-  durationLabel?: string;
-  expiresAt?: number;
-  dmDelivered?: boolean;
-  extraFields?: { name: string; value: string; inline?: boolean }[];
-  color?: number;
-  footer?: string;
-}) {
-  const e = new EmbedBuilder()
-    .setColor(opts.color ?? COLOR.success)
-    .setTitle(`Confirmed — ${opts.action}${opts.caseId ? ` · Case #${opts.caseId}` : ''}`)
-    .addFields(
-      { name: 'Target', value: opts.targetId ? `${opts.targetLabel} (\`${opts.targetId}\`)` : opts.targetLabel, inline: true },
-      { name: 'Moderator', value: `<@${opts.moderatorId}>`, inline: true },
-      { name: 'Reason', value: opts.reason.slice(0, 500) || 'No reason provided', inline: false },
-    )
-    .setTimestamp()
-    .setFooter({ text: opts.footer ?? 'NEBULA Moderation 2.0' });
-
-  if (opts.durationLabel) {
-    e.addFields({
-      name: 'Duration',
-      value: opts.expiresAt ? `${opts.durationLabel} (expires <t:${Math.floor(opts.expiresAt / 1000)}:R>)` : opts.durationLabel,
-      inline: true,
-    });
-  }
-  if (opts.dmDelivered !== undefined) {
-    e.addFields({ name: 'Member DM', value: opts.dmDelivered ? 'Delivered' : 'Not delivered (DMs closed or disabled)', inline: true });
-  }
-  if (opts.extraFields?.length) e.addFields(opts.extraFields);
-  return e;
-}
-
-export function modFailureEmbed(opts: {
-  action: string;
-  error: string;
-  guidance?: string;
-  targetLabel?: string;
-  footer?: string;
-}) {
-  const e = new EmbedBuilder()
-    .setColor(COLOR.danger)
-    .setTitle(`Action Blocked — ${opts.action}`)
-    .setDescription(opts.error)
-    .setTimestamp()
-    .setFooter({ text: opts.footer ?? 'NEBULA Moderation 2.0' });
-  if (opts.targetLabel) e.addFields({ name: 'Target', value: opts.targetLabel, inline: true });
-  if (opts.guidance) e.addFields({ name: 'How to Fix', value: opts.guidance, inline: false });
-  return e;
-}
-
-export function modPartialEmbed(opts: {
-  action: string;
-  summary: string;
-  completed: string;
-  incomplete: string;
-  caseId?: number;
-  footer?: string;
-}) {
-  return new EmbedBuilder()
-    .setColor(COLOR.warn)
-    .setTitle(`Partial Completion — ${opts.action}${opts.caseId ? ` · Case #${opts.caseId}` : ''}`)
-    .setDescription(opts.summary)
-    .addFields(
-      { name: 'Completed', value: opts.completed, inline: true },
-      { name: 'Incomplete / Skipped', value: opts.incomplete, inline: true },
-    )
-    .setTimestamp()
-    .setFooter({ text: opts.footer ?? 'NEBULA Moderation 2.0' });
 }
 
 export function normalizeCase2(raw: any): Case2 {

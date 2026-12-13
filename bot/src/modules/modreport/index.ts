@@ -1,8 +1,9 @@
 // Moderation reports built only from recorded cases: summary embed, CSV export and a scheduled post to a staff channel.
-import { AttachmentBuilder, EmbedBuilder, MessageFlags, type Guild } from 'discord.js';
+import { AttachmentBuilder, MessageFlags, type Guild } from 'discord.js';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { panel } from '../../ui/componentsV2.ts';
+import { sig } from '../../ui/theme.ts';
 import type { Case } from '../util.ts';
 
 export const PERIODS = { daily: 1, weekly: 7, monthly: 30 } as const;
@@ -26,13 +27,17 @@ const windowOf = (a: Record<string, any>, now = Date.now()) => {
   return { days, from: now - days * DAY, to: now };
 };
 
-export function reportEmbed(g: Pick<Guild, 'name'>, s: Summary, days: number, pendingAi: number) {
-  const list = (a: [string, number][], f: (k: string) => string) => (a.length ? a.map(([k, n]) => `${f(k)} · **${n}**`).join('\n') : '—').slice(0, 1000);
-  return new EmbedBuilder().setColor(COLOR.brand).setTitle(`🛡️ Moderation report · last ${days} day${days === 1 ? '' : 's'}`)
-    .setDescription(`<t:${Math.floor(s.from / 1000)}:d> → <t:${Math.floor(s.to / 1000)}:d>\n**${s.total}** recorded action${s.total === 1 ? '' : 's'} · ${trend(s.total, s.prev)}`)
-    .addFields({ name: 'By type', value: list(s.byType, (k) => `\`${k}\``) }, { name: 'By moderator', value: list(s.byMod, (k) => `<@${k}>`) },
-      { name: 'Repeat offenders (3+ cases)', value: list(s.repeat, (k) => `<@${k}>`) }, { name: 'AI review queue', value: `${pendingAi} item${pendingAi === 1 ? '' : 's'} waiting for staff`, inline: true })
-    .setFooter(brandFooter(`Reports · ${g.name}`.slice(0, 80)));
+export function reportCard(g: Pick<Guild, 'name'>, s: Summary, days: number, pendingAi: number, ephemeral = false) {
+  const list = (title: string, a: [string, number][], f: (k: string) => string) => `**${title}**\n${(a.length ? a.map(([k, n]) => `• ${f(k)} · **${n}**`).join('\n') : '-# None in this period.').slice(0, 1000)}`;
+  return panel({
+    title: `🛡️ Moderation report · last ${days} day${days === 1 ? '' : 's'}`, icon: 'radar', ephemeral, dividers: true,
+    badge: `<t:${Math.floor(s.from / 1000)}:d> → <t:${Math.floor(s.to / 1000)}:d>`,
+    body: [
+      `**${s.total}** recorded action${s.total === 1 ? '' : 's'} · ${trend(s.total, s.prev)}\n• **AI review queue** · ${pendingAi} item${pendingAi === 1 ? '' : 's'} waiting for staff`,
+      list('By type', s.byType, (k) => `\`${k}\``), list('By moderator', s.byMod, (k) => `<@${k}>`), list('Repeat offenders (3+ cases)', s.repeat, (k) => `<@${k}>`),
+    ],
+    footer: sig(`Reports · ${g.name}`.slice(0, 80)),
+  });
 }
 const pendingAi = (s: Deps['store'], gid: string) => s.entries<any>('aiq', `${gid}:`).filter(([, v]) => v.status === 'pending').length;
 
@@ -44,7 +49,7 @@ function plan(d: Pick<Deps, 'store'>, gid: string, cfg: ModReportCfg) {
 export const H: Record<string, Handler> = {
   async 'modreport.view'(c) {
     const w = windowOf(c.a), s = summarize(allCases(c.store, c.guild.id), w.from, w.to);
-    return { embeds: [reportEmbed(c.guild, s, w.days, pendingAi(c.store, c.guild.id))], flags: MessageFlags.Ephemeral };
+    return reportCard(c.guild, s, w.days, pendingAi(c.store, c.guild.id), true);
   },
   async 'modreport.export'(c) {
     const w = windowOf(c.a), rows = caseCsv(allCases(c.store, c.guild.id), w.from, w.to);
@@ -66,6 +71,6 @@ export const jobs: Module['jobs'] = {
     plan(d, job.guildId, cfg); // reschedule first so a failed post never stops the series
     if (!g || !ch?.isSendable?.()) return;
     const days = PERIODS[cfg.period], now = Date.now(), s = summarize(allCases(d.store, g.id), now - days * DAY, now);
-    await ch.send({ embeds: [reportEmbed(g, s, days, pendingAi(d.store, g.id))], allowedMentions: { parse: [] } }).catch(() => {});
+    await ch.send(reportCard(g, s, days, pendingAi(d.store, g.id))).catch(() => {});
   },
 };
