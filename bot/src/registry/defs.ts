@@ -492,6 +492,10 @@ d('membermanagement', 'member', 'tags', 'Add custom member tags', { p: 'ManageGu
 d('membermanagement', 'member', 'directory', 'Browse member directory', { p: 'ManageGuild', e: true, o: 'filter:s' });
 d('membermanagement', 'member', 'export', 'Export member information', { p: 'Administrator', risk: true, e: true, o: 'format:s' });
 
+// ── Control Center ──
+d('panels', 'panel', 'open', 'Open the ECLIPSE Control Center', { p: 'ManageGuild', g: 2, e: true, o: 'section:s', ax: axis({ section: ['security', 'moderation', 'community', 'automation', 'management', 'analytics', 'logs', 'backups', 'settings'] }) });
+d('panels', 'panel', 'post', 'Post (or refresh) a Control Center launcher button in a channel', { p: 'ManageGuild', g: 1, risk: true, o: 'channel:c,remove:b' });
+
 // ── quick top-level commands & aliases ───────────────────────────────────────
 B.push(...quickBases());
 
