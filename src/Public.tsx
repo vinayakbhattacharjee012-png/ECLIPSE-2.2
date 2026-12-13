@@ -115,7 +115,7 @@ function Terms() {
       <Section title="7. Termination"><p>You can stop at any time by removing the Bot. We may block a server or user who breaks these Terms, abuses the Bot or puts its users at risk.</p></Section>
       <Section title="8. Disclaimer and liability"><p>The Bot is provided "as is" and "as available" with no warranty of any kind. To the fullest extent allowed by law, its operators are not liable for indirect or consequential loss, lost data, lost members, or damage resulting from automated actions or downtime.</p></Section>
       <Section title="9. Changes to these Terms"><p>We may update these Terms. Continued use after an update means you accept it. The date at the top shows the latest revision.</p></Section>
-      <Section title="10. Contact"><p>Questions or reports: use the support server linked from the Bot's /help command.</p></Section>
+      <Section title="10. Contact"><ul className="list-disc space-y-1 pl-5"><li>Data deletion and privacy requests: join our support server, https://discord.gg/GeRXvUnJKe, and include your server ID or user ID.</li><li>Email: vini.official.netops@gmail.com</li><li>Operator Discord user ID: 1447826721716965459</li><li>Other questions or reports: the same support server, linked from the Bot's /help command.</li></ul></Section>
       <p className="text-xs text-slate-500">These terms are a general template for a hobby Discord bot and are not legal advice. Have them reviewed if you operate commercially.</p>
     </div>
   );
