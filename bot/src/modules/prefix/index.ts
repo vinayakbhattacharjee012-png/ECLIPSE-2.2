@@ -204,7 +204,7 @@ export const H: Record<string, Handler> = {
 
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m) => {
-    if (!m.inGuild() || m.author.bot || !firstTime(`msg:${m.id}`)) return;
+    if (!m.inGuild() || m.author.bot || !firstTime(`msg:${m.id}`, 120_000)) return;
     const p = getGuildPrefix(d.store, m.guildId);
     if (!m.content.startsWith(p)) return;
     const found = resolveBase(tokenize(m.content.slice(p.length)));

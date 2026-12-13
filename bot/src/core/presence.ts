@@ -7,7 +7,7 @@ let lastPresenceString = '';
 export function presenceLine(client: Client): string {
   const servers = client.guilds.cache.size, members = [...client.guilds.cache.values()].reduce((n, g) => n + (g.memberCount || 0), 0);
   const srv = `${servers.toLocaleString()} ${servers === 1 ? 'server' : 'servers'}`;
-  return members ? `Protecting with ${members >= 1000 ? `${(members / 1000).toFixed(1)}k+` : members.toLocaleString()} members • ${srv}` : `Protecting with ${srv}`;
+  return members ? `Powering & securing communities • ${members >= 1000 ? `${(members / 1000).toFixed(1)}k+` : members.toLocaleString()} members • ${srv}` : `Powering & securing communities • ${srv}`;
 }
 
 export function computeStats(client: Client) {
@@ -48,7 +48,7 @@ export function updatePresence(client: Client, immediate = false) {
       const memberStr = totalMembers >= 1000 ? `${(totalMembers / 1000).toFixed(1)}k+` : totalMembers.toLocaleString();
       const serverStr = `${serverCount.toLocaleString()} ${serverCount === 1 ? 'server' : 'servers'}`;
       
-      const activityName = `Protecting with ${memberStr} members • ${serverStr}`;
+      const activityName = totalMembers ? `Powering & securing communities • ${memberStr} members • ${serverStr}` : `Powering & securing communities • ${serverStr}`;
 
       if (activityName === lastPresenceString) return;
       lastPresenceString = activityName;

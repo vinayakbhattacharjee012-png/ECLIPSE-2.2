@@ -6,6 +6,7 @@ import { card, eph, levelOf, pick, rnd, saveWallet, wallet, type Wallet } from '
 import { randomUUID } from 'node:crypto';
 import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
 import { board as xpBoard, progress, rankOf, renderRankCard, type Source } from './xpboard.ts';
+import { firstTime } from '../core/dedupe.ts';
 import {
   CURRENCY_SYMBOL,
   adminAdjustBalance,
@@ -425,7 +426,7 @@ export async function grantXp(
 const voice = new Map<string, { t: number; ch: string }>();
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
-    if (!m.inGuild() || m.author.bot || !m.member) return;
+    if (!m.inGuild() || m.author.bot || !m.member || !firstTime(`xp:${m.id}`, 120_000)) return;
     const roleIds = [...m.member.roles.cache.keys()];
     const check = checkMessageXpEligibility(d.store, m.guildId, m.author.id, {
       content: m.content,
