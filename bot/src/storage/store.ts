@@ -161,10 +161,33 @@ export class Store {
     }
   }
 
+  /** Local save: write only the keys changed since the last save (a full rewrite blocks the event loop on large stores). */
+  private writeDelta() {
+    if (!this.db || !this.dbFile) return;
+    if (!this.touched.size && !this.removed.size) return;
+    const up = this.db.prepare('INSERT OR REPLACE INTO eclipse_store_kv (collection, key, value) VALUES (?, ?, ?)');
+    const rm = this.db.prepare('DELETE FROM eclipse_store_kv WHERE collection = ? AND key = ?');
+    this.db.exec('BEGIN TRANSACTION;');
+    try {
+      for (const id of this.touched) {
+        const [c, k] = id.split('\0');
+        const m = this.d.get(c);
+        if (m?.has(k)) up.run(c, k, JSON.stringify(m.get(k)));
+      }
+      for (const id of this.removed) { const [c, k] = id.split('\0'); rm.run(c, k); }
+      this.db.exec('COMMIT;');
+    } catch (e) {
+      this.db.exec('ROLLBACK;');
+      throw e;
+    }
+    this.touched.clear(); this.removed.clear();
+    this.initialMtime = statSync(this.dbFile).mtimeMs;
+  }
+
   flush() {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (!this.dbFile) return;
-    if (this.remote) void this.flushAsync(); else { this.writeLocal(); this.touched.clear(); this.removed.clear(); }
+    if (this.remote) void this.flushAsync(); else this.writeDelta();
   }
 
   /** Merge-and-save: re-read the remote row, apply only our own changes, and write back only if nobody saved in between. */
@@ -209,7 +232,7 @@ export class Store {
   async flushAsync(): Promise<void> {
     if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
     if (!this.dbFile) return;
-    if (!this.remote) { this.writeLocal(); this.touched.clear(); this.removed.clear(); return; }
+    if (!this.remote) { this.writeDelta(); return; }
     if (this.pushing) { this.pending = true; return this.pushing; }
     this.pushing = (async () => {
       try {
