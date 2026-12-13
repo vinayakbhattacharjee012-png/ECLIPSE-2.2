@@ -2,7 +2,7 @@
 // status read-outs and changes settings only by running the feature's existing command handler through exec(), so
 // permission checks, confirmations, cooldowns and audit logging are exactly the same as for the slash command.
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, ModalBuilder, PermissionFlagsBits as P, RoleSelectMenuBuilder,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelSelectMenuBuilder, FileUploadBuilder, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, RoleSelectMenuBuilder,
   StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, UserSelectMenuBuilder, type Guild, type GuildMember,
 } from 'discord.js';
 import { catalog } from '../../registry/defs.ts';
@@ -101,10 +101,10 @@ export function section(c: Ctx, id: SectionId): V2Payload {
 }
 
 // ── Feature ─────────────────────────────────────────────────────────────────
-/** The existing commands that belong to a feature. Commands that need a file upload are left to the slash command. */
+/** The existing commands that belong to a feature. */
 export function commandsFor(f: Feature): Base[] {
   const seen = new Set<string>();
-  return catalog.bases.filter((b) => f.modules.includes(b.module) && f.roots.includes(b.root) && !b.ctx && !b.opts.some((o) => o.t === 'a' && o.req))
+  return catalog.bases.filter((b) => f.modules.includes(b.module) && f.roots.includes(b.root) && !b.ctx)
     .filter((b) => { const k = `${b.root} ${b.name}`; if (seen.has(k)) return false; seen.add(k); return true; });
 }
 const toggleable = (f: Feature) => MODULE_NAMES.includes(f.modules[0]) && !NOT_TOGGLEABLE.has(f.modules[0]);
@@ -124,7 +124,7 @@ export function feature(c: Ctx, fid: string, note?: string): V2Payload {
 }
 
 // ── Command form ────────────────────────────────────────────────────────────
-interface Draft { fid: string; key: string; v: Record<string, string | number | boolean>; ts: number }
+interface Draft { fid: string; key: string; v: Record<string, string | number | boolean>; ts: number; files?: Record<string, any> }
 const drafts = new Map<string, Draft>(), DRAFT_MS = 30 * 60_000, MAX_SELECTS = 5;
 const draftKey = (msgId: string, uid: string) => `${msgId}:${uid}`;
 const sweep = (now = Date.now()) => { for (const [k, x] of drafts) if (now - x.ts > DRAFT_MS) drafts.delete(k); };
@@ -134,13 +134,13 @@ const choicesOf = (b: Base, n: string) => b.axes.find(([k]) => k === n)?.[1];
 export function layout(b: Base) {
   const opts = b.opts.filter((o) => o.t !== 'a'), pick = opts.filter((o) => 'cru b'.includes(o.t) || ((choicesOf(b, o.n)?.length ?? 99) <= 25));
   const selects = pick.slice(0, MAX_SELECTS), sel = new Set(selects.map((o) => o.n));
-  return { opts, selects, text: opts.filter((o) => !sel.has(o.n)) };
+  return { opts, selects, text: opts.filter((o) => !sel.has(o.n)), files: b.opts.filter((o) => o.t === 'a') };
 }
 const show = (t: string, v: unknown) => (v === undefined || v === '' ? '—' : t === 'c' ? `<#${v}>` : t === 'r' ? `<@&${v}>` : t === 'u' ? `<@${v}>` : t === 'b' ? (v ? 'yes' : 'no') : `\`${String(v).slice(0, 80).replaceAll('`', "'")}\``);
 const TYPE = { s: 'text', i: 'whole number', n: 'number', b: 'yes / no', u: 'member', r: 'role', c: 'channel', a: 'file' } as const;
 
 export function form(c: Ctx, dr: Draft, note?: string): V2Payload {
-  const f = featureById(dr.fid)!, b = baseOf(dr.key)!, { opts, selects, text } = layout(b), self = `c.${f.id}.${dr.key}`;
+  const f = featureById(dr.fid)!, b = baseOf(dr.key)!, { opts: plain, selects, text, files } = layout(b), opts = [...plain, ...files], self = `c.${f.id}.${dr.key}`;
   const pickers = selects.map((o) => {
     const id = `panels:fv:${o.n}`, v = dr.v[o.n], ph = `${o.n}${o.req ? ' (required)' : ''}`.slice(0, 150), ch = choicesOf(b, o.n);
     if (o.t === 'c') { const m = new ChannelSelectMenuBuilder().setCustomId(id).setPlaceholder(ph).setMinValues(0).setMaxValues(1); if (v) m.setDefaultChannels(String(v)); return row(m); }
@@ -150,21 +150,23 @@ export function form(c: Ctx, dr: Draft, note?: string): V2Payload {
     return row(new StringSelectMenuBuilder().setCustomId(id).setPlaceholder(ph).setMinValues(0).setMaxValues(1).addOptions(values.map(([label, value]) => ({ label: label.slice(0, 100), value: value.slice(0, 100), default: v !== undefined && String(v) === value }))));
   });
   const chunks = Array.from({ length: Math.ceil(text.length / 5) }, (_, k) => text.slice(k * 5, k * 5 + 5));
-  const textRow = chunks.length ? [row(...chunks.slice(0, 3).map((ch, k) => btn(`panels:txt:${k}`, `Fill in ${ch.map((o) => o.n).join(', ')}`.slice(0, 80), ButtonStyle.Primary, '✏️')))] : [];
+  const textRow = chunks.length || files.length ? [row(...chunks.slice(0, 3).map((ch, k) => btn(`panels:txt:${k}`, `Fill in ${ch.map((o) => o.n).join(', ')}`.slice(0, 80), ButtonStyle.Primary, '✏️')),
+    ...files.slice(0, 2).map((o) => btn(`panels:up:${o.n}`, `Upload ${o.n}`.slice(0, 80), ButtonStyle.Primary, '📎')))] : [];
   return frame(c.g, {
     title: `✏️ ${cmdLabel(b)}`, badge: `-# ${b.desc}`, ctx: f.name,
     body: [...(note ? [note.slice(0, 1200)] : []),
-      opts.length ? opts.map((o) => `${o.req ? '**•**' : '•'} **${o.n}**${o.req ? ' *' : ''} · ${TYPE[o.t]} · ${show(o.t, dr.v[o.n])}`).join('\n') : 'This command has no options. Press **Save** to run it.',
+      opts.length ? opts.map((o) => `${o.req ? '**•**' : '•'} **${o.n}**${o.req ? ' *' : ''} · ${TYPE[o.t]} · ${o.t === 'a' ? (dr.files?.[o.n] ? `\`${String(dr.files[o.n].name).slice(0, 60)}\`` : '—') : show(o.t, dr.v[o.n])}`).join('\n') : 'This command has no options. Press **Save** to run it.',
       `-# * required.${b.risk ? ' This action asks you to confirm before it runs.' : ''} Your permissions are checked when you save, the same as the slash command. Unsaved changes expire after 30 minutes.`],
     controls: [...pickers, ...textRow, row(btn('panels:run', b.risk ? 'Run' : 'Save', ButtonStyle.Success, '💾'), btn(`panels:go:f.${f.id}`, 'Cancel', ButtonStyle.Secondary, '↩️')), navRow(self, `f.${f.id}`)],
   });
 }
 
 /** Form values → the argument objects a slash command would pass (User, Role, Channel, number, boolean, string). */
-export async function toArgs(g: Guild, client: any, b: Base, v: Draft['v']): Promise<{ a: Record<string, any> } | { err: string }> {
+export async function toArgs(g: Guild, client: any, b: Base, v: Draft['v'], files: Draft['files'] = {}): Promise<{ a: Record<string, any> } | { err: string }> {
   const a: Record<string, any> = {};
   for (const o of b.opts) {
-    const x = v[o.n]; if (x === undefined || x === '') { if (o.req && o.t !== 'a') return { err: `**${o.n}** is required.` }; continue; }
+    if (o.t === 'a') { if (files[o.n]) a[o.n] = files[o.n]; else if (o.req) return { err: `**${o.n}**: upload a file first.` }; continue; }
+    const x = v[o.n]; if (x === undefined || x === '') { if (o.req) return { err: `**${o.n}** is required.` }; continue; }
     const id = String(x).replace(/[<@#&!>]/g, '');
     if (o.t === 'c') { const ch = g.channels.cache.get(id); if (!ch) return { err: `**${o.n}**: that channel was not found.` }; a[o.n] = ch; }
     else if (o.t === 'r') { const r = g.roles.cache.get(id); if (!r) return { err: `**${o.n}**: that role was not found.` }; a[o.n] = r; }
@@ -247,10 +249,20 @@ export const component: Module['component'] = async (i, deps) => {
   }
   // form actions need the draft that belongs to this message and this user
   const dr = i.message ? drafts.get(draftKey(i.message.id, i.user.id)) : undefined;
-  if (act === 'fv' || act === 'txt' || act === 'm' || act === 'run') {
+  if (act === 'fv' || act === 'txt' || act === 'm' || act === 'up' || act === 'fu' || act === 'run') {
     if (!dr) return void (await put(i, home(c)).catch(() => refuse(i, 'This form expired. Open it again from the Control Center.')));
     const b = baseOf(dr.key)!, { text } = layout(b);
     if (act === 'fv') { const o = b.opts.find((x) => x.n === arg); if (o) { const v = i.values?.[0]; if (v === undefined) delete dr.v[o.n]; else dr.v[o.n] = o.t === 'b' ? v === 'true' : v; } dr.ts = Date.now(); return void (await put(i, form(c, dr))); }
+    if (act === 'up') {
+      const o = b.opts.find((x) => x.n === arg && x.t === 'a'); if (!o) return void (await put(i, form(c, dr)));
+      const up = new FileUploadBuilder().setCustomId(o.n).setMinValues(1).setMaxValues(1).setRequired(true);
+      return void (await i.showModal(new ModalBuilder().setCustomId(`panels:fu:${o.n}`).setTitle(cmdLabel(b).slice(0, 45)).addLabelComponents(new LabelBuilder().setLabel(`${o.n} (file)`.slice(0, 45)).setFileUploadComponent(up))));
+    }
+    if (act === 'fu') {
+      const o = b.opts.find((x) => x.n === arg && x.t === 'a'), file = o ? i.fields.getUploadedFiles?.(o.n)?.first?.() : null;
+      if (o && file) (dr.files ??= {})[o.n] = file;
+      dr.ts = Date.now(); return void (await put(i, form(c, dr, file ? undefined : quote('⛔ No file was received. Try again.'))));
+    }
     if (act === 'txt') {
       const part = text.slice(Number(arg) * 5, Number(arg) * 5 + 5); if (!part.length) return void (await put(i, form(c, dr)));
       const m = new ModalBuilder().setCustomId(`panels:m:${Number(arg)}`).setTitle(cmdLabel(b).slice(0, 45));
@@ -269,7 +281,7 @@ export const component: Module['component'] = async (i, deps) => {
       dr.ts = Date.now(); return void (await put(i, form(c, dr, bad.length ? quote(`⛔ ${bad.join(', ')} must be a number.`) : undefined)));
     }
     // run
-    const fe = featureById(dr.fid)!, args = await toArgs(i.guild, deps.client, b, dr.v);
+    const fe = featureById(dr.fid)!, args = await toArgs(i.guild, deps.client, b, dr.v, dr.files);
     if ('err' in args) return void (await put(i, form(c, dr, quote(`⛔ ${args.err}`))));
     if (b.risk) await i.deferUpdate(); // a confirmation prompt replaces this card while it waits
     const r = await exec(deps, runCtx(i), direct(b), args.a);

@@ -49,7 +49,7 @@ test('every Control Center view fits Discord limits with unique ids: home, secti
 });
 
 test('navigation: every button and menu in every view is something the handler answers, and Back goes up one level', () => {
-  const c = ctx(), handled = /^panels:(go|back|re|nav|feat|x|cmd|open|tab|tog|fv|txt|run|launch):?/;
+  const c = ctx(), handled = /^panels:(go|back|re|nav|feat|x|cmd|open|tab|tog|fv|txt|up|run|launch):?/;
   const views = [home(c), ...SECTION_IDS.map((s) => section(c, s)), ...FEATURES.map((f) => feature(c, f.id))];
   for (const p of views) for (const id of ids(p)) assert.match(id, handled, id);
   const titleOf = (p: any) => JSON.stringify(json(p)).match(/## ([^\\"]+)/)?.[1];
@@ -166,4 +166,17 @@ test('a feature panel opened from the Control Center keeps Home/Back/Refresh/Clo
   assert.equal(navRowIn((await own.update(panel({ title: 'h', body: ['z'], thumbnail: false }))).components), null, 'the Control Center draws its own rows');
   const full: any = { customId: 'logs:x', message: i.message, update: async (p: any) => p }; keepNav(full, () => false);
   assert.equal(navRowIn((await full.update(panel({ title: 'h', body: ['z'], thumbnail: false }))).components), null, 'skipped when it would break the limits');
+});
+
+test('file options: a form for /backup import offers an upload, and the uploaded file is passed to the real handler', async () => {
+  const b = catalog.bases.find((x) => x.root === 'backup' && x.name === 'import')!;
+  assert.ok(commandsFor(FEATURES.find((f) => f.id === 'backups')!).includes(b), 'file commands are offered now');
+  const p = form(ctx(), { fid: 'backups', key: 'backup.import', v: {}, ts: Date.now() }); assert.ok(ids(p).includes('panels:up:file'));
+  assert.match((await toArgs(guild(), null, b, {}) as any).err, /upload a file first/);
+  const file = { name: 'eclipse-backup.json', url: 'https://cdn/x.json', size: 10 };
+  assert.equal((await toArgs(guild(), null, b, {}, { file }) as any).a.file, file);
+  const d = deps(); await component!(click('panels:cmd:backups', { values: ['backup.import'] }).i, d);
+  const up = click('panels:up:file'); await component!(up.i, d); assert.equal(up.calls.showModal[0].toJSON().components[0].component.type, ComponentType.FileUpload);
+  const fu = click('panels:fu:file', { fields: { getUploadedFiles: () => ({ first: () => file }) } }); await component!(fu.i, d);
+  assert.match(JSON.stringify(fu.calls.update[0]), /eclipse-backup\.json/, 'the form shows the uploaded file');
 });
