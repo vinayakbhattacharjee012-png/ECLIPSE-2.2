@@ -4,6 +4,7 @@ import { exec, findEntry, resolveRun } from '../core/dispatch.ts';
 import { schedule } from '../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { card, eph, fmtDur } from './util.ts';
+import { firstTime } from '../core/dedupe.ts';
 
 let D: Deps;
 export type AiResult = { ok: true; text: string } | { ok: false; notice: string };
@@ -85,7 +86,7 @@ const lastHit = new Map<string, number>();
 export const hook: Module['hook'] = (d) => {
   D = d;
   d.client.on('messageCreate', async (m: Message) => {
-    if (!m.inGuild() || m.author.bot || !m.content) return;
+    if (!m.inGuild() || m.author.bot || !m.content || !firstTime(`msg:${m.id}`)) return;
     const l = d.store.get<any[]>('trigger', m.guildId); if (!l?.length) return;
     const text = m.content.slice(0, 300), lc = text.toLowerCase();
     for (const t of l) {

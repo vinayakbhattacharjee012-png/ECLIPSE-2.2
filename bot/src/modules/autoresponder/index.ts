@@ -1,6 +1,7 @@
 import { MessageFlags, type Message } from 'discord.js';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { stackedEmbed } from '../../ui/theme.ts';
+import { firstTime } from '../../core/dedupe.ts';
 
 export type Match = 'contains' | 'exact' | 'starts' | 'word';
 export interface Item { id: number; trigger: string; response: string; match: Match; on: boolean }
@@ -45,7 +46,7 @@ export const H: Record<string, Handler> = {
 
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
-    if (!m.inGuild() || m.author.bot || !m.content) return;
+    if (!m.inGuild() || m.author.bot || !m.content || !firstTime(`msg:${m.id}`)) return;
     const cfg = d.store.get<ArCfg>('cfg:autoresponder', m.guildId); if (!cfg?.items.length) return;
     if (d.store.get<any>('cfg:cfg', m.guildId)?.disabled?.includes('autoresponder')) return;
     const it = cfg.items.find((i) => i.on && matches(i, m.content)); if (!it) return;
