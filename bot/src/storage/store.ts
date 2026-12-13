@@ -4,6 +4,9 @@ import { dirname } from 'node:path';
 import { isDbConnected, upsertBotState, upsertGuildConfig } from '../../../src/lib/db.js';
 
 const TABLE = 'eclipse_store', KEY = 'global_state';
+/** One row per item (collection, key). Preferred over the single-row snapshot when the table exists. */
+const KV = 'eclipse_kv', PAGE = 1000, BATCH = 500;
+const missingTable = (e: any) => /42P01|PGRST205|Could not find the table|does not exist/i.test(`${e?.code ?? ''} ${e?.message ?? ''}`);
 const DEBOUNCE_MS = 4_000;
 type Snapshot = Record<string, Record<string, unknown>>;
 const toMaps = (s: Snapshot) => new Map(Object.entries(s).map(([c, m]) => [c, new Map(Object.entries(m ?? {}))]));
@@ -24,6 +27,7 @@ export class Store {
   private touched = new Set<string>(); // "collection\0key" changed since the last remote save
   private removed = new Set<string>();
   private full = false; // upload the whole local copy once (first sync from an empty or older remote)
+  private kv = false; // remote is the per-item eclipse_kv table rather than the single eclipse_store row
 
   private writeLocked = false;
   private lockQueue: Promise<void> = Promise.resolve();
@@ -254,6 +258,8 @@ export class Store {
     if (!this.dbFile || !url || !key) return;
     try {
       const client = await this.connect(url, key);
+      const localAt0 = this.initialMtime || (this.dbFile && existsSync(this.dbFile) ? statSync(this.dbFile).mtimeMs : 0);
+      if (await this.loadKv(client, localAt0)) return;
       const { data, error } = await client.from(TABLE).select('payload, updated_at').eq('store_key', KEY).maybeSingle();
       if (error) {
         if (error.code === '42P01' || /Could not find the table|does not exist|relation .* does not exist/i.test(error.message)) {
@@ -282,6 +288,57 @@ export class Store {
         console.warn(`[store] Supabase unavailable (${msg}). Using SQLite database ${this.dbFile}.`);
       }
     }
+  }
+
+  /** Every row of eclipse_kv, page by page; null when the table has not been created. Other errors throw. */
+  private async readKv(client: any): Promise<{ collection: string; key: string; value: unknown; updated_at: string }[] | null> {
+    const out: any[] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await client.from(KV).select('collection, key, value, updated_at').order('collection').order('key').range(from, from + PAGE - 1);
+      if (error) { if (missingTable(error)) return null; throw error; }
+      out.push(...(data ?? [])); if (!data || data.length < PAGE) return out;
+    }
+  }
+
+  /** Use eclipse_kv when it exists. First use copies the newest data (old snapshot row or local file) into it; the old row is left as it is. */
+  private async loadKv(client: any, localAt: number): Promise<boolean> {
+    const rows = await this.readKv(client); if (!rows) { console.warn(`[store] Table '${KV}' not found: using the single-row '${TABLE}' copy. Run supabase/eclipse_kv.sql to switch to per-item storage.`); return false; }
+    this.remote = client; this.kv = true;
+    if (rows.length) {
+      const remoteAt = Math.max(...rows.map((r) => Date.parse(r.updated_at) || 0));
+      if (!(localAt > remoteAt + 1000)) {
+        const snap: Snapshot = {}; for (const r of rows) (snap[r.collection] ??= {})[r.key] = r.value;
+        this.d = toMaps(snap); this.touched.clear(); this.removed.clear(); this.writeLocal();
+        console.log(`[store] Loaded ${rows.length} items in ${this.d.size} collections from Supabase (${KV}).`);
+      } else { console.log(`[store] SQLite database is newer than ${KV}: uploading local data.`); this.full = true; await this.flushAsync(); }
+      return true;
+    }
+    let data: any = null; try { ({ data } = await client.from(TABLE).select('payload, updated_at').eq('store_key', KEY).maybeSingle()); } catch { /* no old copy to start from */ }
+    const blobAt = data?.updated_at ? Date.parse(data.updated_at) : 0;
+    if (data?.payload && typeof data.payload === 'object' && !(localAt > blobAt + 1000)) { this.d = toMaps(data.payload as Snapshot); this.writeLocal(); }
+    if (this.d.size) { console.log(`[store] Copying ${this.d.size} collections into ${KV} (first run). The old '${TABLE}' row is kept unchanged.`); this.full = true; await this.flushAsync(); }
+    return true;
+  }
+
+  /** Write only the changed rows to eclipse_kv, then the same rows to the local SQLite copy. */
+  private async pushKv(sent: string[], gone: string[], whole: boolean) {
+    const stamp = new Date().toISOString(), ids = whole ? [...this.d].flatMap(([c, m]) => [...m.keys()].map((k) => `${c}\0${k}`)) : sent;
+    const rows = ids.map((id) => { const [c, k] = id.split('\0'); return { collection: c, key: k, value: this.d.get(c)?.get(k), updated_at: stamp }; }).filter((r) => r.value !== undefined);
+    for (let n = 0; n < rows.length; n += BATCH) { const { error } = await this.remote.from(KV).upsert(rows.slice(n, n + BATCH), { onConflict: 'collection,key' }); if (error) throw error; }
+    const byCol = new Map<string, string[]>(); for (const id of gone) { const [c, k] = id.split('\0'); byCol.set(c, [...(byCol.get(c) ?? []), k]); }
+    for (const [c, keys] of byCol) for (let n = 0; n < keys.length; n += 200) { const { error } = await this.remote.from(KV).delete().eq('collection', c).in('key', keys.slice(n, n + 200)); if (error) throw error; }
+    this.full = false;
+    if (whole) this.writeLocal(); else this.writeLocalKeys(sent, gone);
+  }
+  private writeLocalKeys(sent: string[], gone: string[]) {
+    if (!this.db || !this.dbFile || (!sent.length && !gone.length)) return;
+    this.db.exec('BEGIN TRANSACTION;');
+    try {
+      const up = this.db.prepare('INSERT OR REPLACE INTO eclipse_store_kv (collection, key, value) VALUES (?, ?, ?)'), del = this.db.prepare('DELETE FROM eclipse_store_kv WHERE collection = ? AND key = ?');
+      for (const id of sent) { const [c, k] = id.split('\0'), v = this.d.get(c)?.get(k); if (v !== undefined) up.run(c, k, JSON.stringify(v)); }
+      for (const id of gone) { const [c, k] = id.split('\0'); del.run(c, k); }
+      this.db.exec('COMMIT;'); this.initialMtime = statSync(this.dbFile).mtimeMs;
+    } catch (e) { this.db.exec('ROLLBACK;'); throw e; }
   }
 
   private col(c: string) { let m = this.d.get(c); if (!m) this.d.set(c, (m = new Map())); return m; }
@@ -357,6 +414,7 @@ export class Store {
     const sent = [...this.touched], gone = [...this.removed], whole = this.full;
     this.touched.clear(); this.removed.clear();
     try {
+      if (this.kv) return await this.pushKv(sent, gone, whole);
       for (let attempt = 0; ; attempt++) {
         const { data, error } = await this.remote.from(TABLE).select('payload, updated_at').eq('store_key', KEY).maybeSingle();
         if (error) throw error;

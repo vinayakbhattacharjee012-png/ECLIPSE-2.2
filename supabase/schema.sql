@@ -68,12 +68,23 @@ CREATE TABLE IF NOT EXISTS public.eclipse_store (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- 5b. Per-item store (one row per collection/key); the bot prefers it over eclipse_store when it exists
+CREATE TABLE IF NOT EXISTS public.eclipse_kv (
+  collection text        NOT NULL,
+  key        text        NOT NULL,
+  value      jsonb       NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (collection, key)
+);
+CREATE INDEX IF NOT EXISTS idx_eclipse_kv_updated ON public.eclipse_kv (updated_at DESC);
+
 -- Enable Row Level Security (RLS) on every table & revoke public/client access
 ALTER TABLE public.guild_configs    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.command_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.bot_state        ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.action_logs      ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.eclipse_store    ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.eclipse_kv       ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_panels    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ticket_records   ENABLE ROW LEVEL SECURITY;
 
@@ -82,6 +93,7 @@ REVOKE ALL ON public.command_settings FROM anon, authenticated;
 REVOKE ALL ON public.bot_state        FROM anon, authenticated;
 REVOKE ALL ON public.action_logs      FROM anon, authenticated;
 REVOKE ALL ON public.eclipse_store    FROM anon, authenticated;
+REVOKE ALL ON public.eclipse_kv       FROM anon, authenticated;
 REVOKE ALL ON public.ticket_panels    FROM anon, authenticated;
 REVOKE ALL ON public.ticket_records   FROM anon, authenticated;
 
