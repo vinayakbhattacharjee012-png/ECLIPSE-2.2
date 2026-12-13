@@ -154,6 +154,9 @@ export function Dashboard() {
   const [searchQuery, setSearchQuery] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobile, setMobile] = useState(() => matchMedia('(max-width:1023px)').matches);
+  useEffect(() => { const m = matchMedia('(max-width:1023px)'), on = () => setMobile(m.matches); m.addEventListener('change', on); return () => m.removeEventListener('change', on); }, []);
+  useEffect(() => { if (!(mobile && sidebarOpen)) return; const prev = document.body.style.overflow; document.body.style.overflow = 'hidden'; return () => { document.body.style.overflow = prev; }; }, [mobile, sidebarOpen]);
   const [railed, setRailed] = useState(() => { try { return localStorage.getItem('eclipse.rail') === '1'; } catch { return false; } });
   const [navQ, setNavQ] = useState('');
   const [pal, setPal] = useState(false);
@@ -414,6 +417,7 @@ export function Dashboard() {
         { id: '_rail', label: 'Collapse / expand sidebar', hint: 'Action', run: () => setRailed((v) => !v) },
         { id: '_switch', label: 'Switch server', hint: 'Action', run: () => { setSel(null); setS(null); } },
       ]} />
+      <a href="#dash-main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-[var(--ecl-accent)] focus:px-4 focus:py-2 focus:text-white">Skip to content</a>
       {/* Top Header */}
       <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-white/[0.08] bg-[var(--ecl-bg)]/90 px-6 backdrop-blur-md">
         <div className="flex items-center gap-2 sm:gap-4">
@@ -492,6 +496,7 @@ export function Dashboard() {
         {sidebarOpen && <div className="fixed inset-0 z-10 bg-black/60 lg:hidden" onClick={() => setSidebarOpen(false)} aria-hidden />}
         <aside
           aria-label="Main navigation"
+          inert={mobile && !sidebarOpen}
           className={`fixed inset-y-0 left-0 z-20 w-64 border-r border-white/[0.08]  pt-16 transition-[transform,width] duration-200 overflow-y-auto lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:translate-x-0 lg:pt-0 ${railed ? 'lg:w-[68px]' : 'lg:w-64'} ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         >
           <div className={`p-3 ${railed ? 'lg:px-2' : 'lg:p-4'}`}>
@@ -551,7 +556,7 @@ export function Dashboard() {
         </aside>
 
         {/* Content Area */}
-        <main className="flex-1 min-w-0 px-6 py-8 max-w-7xl mx-auto">
+        <main id="dash-main" tabIndex={-1} className="flex-1 min-w-0 px-6 py-8 max-w-7xl mx-auto focus:outline-none">
           {banner}
 
           {/* Panel Views */}
