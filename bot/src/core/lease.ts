@@ -40,24 +40,33 @@ export function supabaseLease(client: any): LeaseBackend {
   };
 }
 
-/** Without Supabase: a lock file in the data folder. It only stops a second copy on the same machine. */
 export function fileLease(path: string): LeaseBackend {
-  const read = (): { owner?: string; expiresAt?: number } | null => {
+  const read = (): { owner?: string; expiresAt?: number; pid?: number } | null => {
     try { return JSON.parse(readFileSync(path, 'utf8')); } catch { return null; }
   };
   return {
     kind: 'file',
     async claim(owner, now, ttlMs) {
-      const mine = JSON.stringify({ owner, expiresAt: now + ttlMs, host: hostname(), pid: process.pid });
-      try { writeFileSync(path, mine, { flag: 'wx' }); return true; } catch (e: any) { if (e?.code !== 'EEXIST') throw e; }
       const cur = read();
-      // An unreadable file may be another copy's lock half-written: respect it unless it is older than a full lease.
-      const stale = cur ? Number(cur.expiresAt) <= now : (() => { try { return statSync(path).mtimeMs < now - ttlMs; } catch { return true; } })();
-      if (cur?.owner !== owner && !stale) return false;
-      const tmp = `${path}.${owner}`;
-      writeFileSync(tmp, mine);
-      renameSync(tmp, path);
-      return read()?.owner === owner; // two copies taking over an expired lock at once: the last rename wins
+      if (cur && cur.owner !== owner && Number(cur.expiresAt) > now) {
+        if (cur.pid && cur.pid !== process.pid) {
+          try {
+            process.kill(cur.pid, 0); // check if previous owner process is still alive
+            return false;
+          } catch {
+            // Process is dead, stale lock
+          }
+        } else {
+          return false;
+        }
+      }
+      const mine = JSON.stringify({ owner, expiresAt: now + ttlMs, host: hostname(), pid: process.pid });
+      try {
+        writeFileSync(path, mine);
+        return true;
+      } catch {
+        return false;
+      }
     },
     async release(owner) {
       if (read()?.owner === owner) { try { unlinkSync(path); } catch { /* already gone */ } }
