@@ -48,6 +48,12 @@ export function fileLease(path: string): LeaseBackend {
     kind: 'file',
     async claim(owner, now, ttlMs) {
       const cur = read();
+      // An unreadable file may be another copy's lock half-written: respect it unless it is older than a full lease.
+      if (!cur) {
+        let fresh = false;
+        try { fresh = statSync(path).mtimeMs >= now - ttlMs; } catch { /* no file: nothing to respect */ }
+        if (fresh) return false;
+      }
       if (cur && cur.owner !== owner && Number(cur.expiresAt) > now) {
         if (cur.pid && cur.pid !== process.pid) {
           try {
