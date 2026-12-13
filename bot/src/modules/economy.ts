@@ -134,21 +134,14 @@ export const H: Record<string, Handler> = {
     const prog = getMemberProg2(c.store, c.guild.id, u.id);
     if (u.id !== c.actor.id && prog.hideBalance) return eph(`🔒 **${u.username}** keeps their wallet private.`);
     const p = progressForXp(cfg, w.xp);
-    return {
-      embeds: [
-        card(
-          `💳 ${u.username} — ${econ.currencyName} Wallet`,
-          `**Balance:** ${coin(w.coins, econ.currencySymbol)}\n**Level:** ${p.level} (${w.xp.toLocaleString()} XP) · **Prestige:** ${prog.prestige}\n**Daily Streak:** ${prog.dailyStreak} days\n**Badges:** ${prog.badges.join(', ') || 'None'}`,
-        ),
-      ],
-    };
+    return card(`💳 ${u.username} — ${econ.currencyName} Wallet`, `**Balance:** ${coin(w.coins, econ.currencySymbol)}\n**Level:** ${p.level} (${w.xp.toLocaleString()} XP) · **Prestige:** ${prog.prestige}\n**Daily Streak:** ${prog.dailyStreak} days\n**Badges:** ${prog.badges.join(', ') || 'None'}`);
   },
   async 'economy.transactions'(c) {
     const u = c.a.user ?? c.actor.user;
     const econ = getEconomyCfg2(c.store, c.guild.id);
     const rows = listLedger2(c.store, c.guild.id, { userId: u.id, limit: 12 });
     const lines = rows.map((r) => `\`${r.txId}\` **${r.type}** · ${r.amount >= 0 ? `+${r.amount}` : r.amount} ${econ.currencySymbol} · ${r.note}`);
-    return { embeds: [card(`📒 ${u.username}'s Ledger`, lines.join('\n') || 'No recorded transactions yet.')] };
+    return card(`📒 ${u.username}'s Ledger`, lines.join('\n') || 'No recorded transactions yet.');
   },
   async 'economy.adjust'(c) {
     const u = c.a.user;
@@ -158,7 +151,7 @@ export const H: Record<string, Handler> = {
   },
 
   // shop
-  async list(c) { const s = c.store.get<any>('shop', c.guild.id) ?? {}; return { embeds: [card('🛒 Shop', Object.entries(s).map(([k, v]: any) => `**${k}** — ${coin(v.price)} (${v.kind})`).join('\n') || 'Empty.')] }; },
+  async list(c) { const s = c.store.get<any>('shop', c.guild.id) ?? {}; return card('🛒 Shop', Object.entries(s).map(([k, v]: any) => `**${k}** — ${coin(v.price)} (${v.kind})`).join('\n') || 'Empty.'); },
   async add(c) {
     const kind = String(c.a.kind ?? 'cosmetic'), s = c.store.get<any>('shop', c.guild.id) ?? {}, name = String(c.a.name).slice(0, 40);
     if (kind === 'role') { const r = c.a.role; if (!r) return 'Role items need a `role`.'; const e = checkRole(c.guild, c.actor, r) ?? (isDangerous(r) ? 'Role has dangerous permissions.' : null); if (e) return `⛔ ${e}`; s[name] = { price: Number(c.a.price), kind, roleId: r.id }; }
@@ -177,7 +170,7 @@ export const H: Record<string, Handler> = {
     if (!res.ok) return eph(`⛔ ${res.error}`);
     return eph(`✅ Refunded purchase \`${res.purchase.purchaseId}\` (+${coin(res.purchase.price)}).`);
   },
-  async inventory(c) { const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id); return { embeds: [card(`${u.username}'s inventory`, Object.entries(w.items).filter(([, n]) => n > 0).map(([k, n]) => `${k} ×${n}${w.equipped === k ? ' ✅' : ''}`).join('\n') || 'Empty.')] }; },
+  async inventory(c) { const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id); return card(`${u.username}'s inventory`, Object.entries(w.items).filter(([, n]) => n > 0).map(([k, n]) => `${k} ×${n}${w.equipped === k ? ' ✅' : ''}`).join('\n') || 'Empty.'); },
   async use(c) {
     const w = wallet(c.store, c.guild.id, c.actor.id), name = String(c.a.name), it = (c.store.get<any>('shop', c.guild.id) ?? {})[name];
     if (!(w.items[name] > 0)) return 'You do not own that.'; if (it?.kind !== 'consumable') return 'Only consumables can be used.';
@@ -231,27 +224,13 @@ export const H: Record<string, Handler> = {
     const w1 = wallet(c.store, c.guild.id, c.actor.id), w2 = wallet(c.store, c.guild.id, other.id);
     const p1 = progressForXp(cfg, w1.xp), p2 = progressForXp(cfg, w2.xp);
     const diff = w1.xp - w2.xp;
-    return {
-      embeds: [
-        card(
-          `⚔️ Level Comparison`,
-          `**${c.actor.user.username}:** Lv ${p1.level} · ${w1.xp.toLocaleString()} XP (Rank #${rankOf(c.store, c.guild.id, c.actor.id)})\n**${other.username}:** Lv ${p2.level} · ${w2.xp.toLocaleString()} XP (Rank #${rankOf(c.store, c.guild.id, other.id)})\n\nDifference: **${diff >= 0 ? `+${diff.toLocaleString()}` : diff.toLocaleString()} XP**`,
-        ),
-      ],
-    };
+    return card(`⚔️ Level Comparison`, `**${c.actor.user.username}:** Lv ${p1.level} · ${w1.xp.toLocaleString()} XP (Rank #${rankOf(c.store, c.guild.id, c.actor.id)})\n**${other.username}:** Lv ${p2.level} · ${w2.xp.toLocaleString()} XP (Rank #${rankOf(c.store, c.guild.id, other.id)})\n\nDifference: **${diff >= 0 ? `+${diff.toLocaleString()}` : diff.toLocaleString()} XP**`);
   },
   async 'level.activity'(c) {
     const u = c.a.user ?? c.actor.user;
     const cfg = getLevelCfg2(c.store, c.guild.id);
     const prog = getMemberProg2(c.store, c.guild.id, u.id);
-    return {
-      embeds: [
-        card(
-          `📈 ${u.username}'s XP Activity`,
-          `**Daily XP:** ${prog.dailyXp.toLocaleString()}${cfg.dailyXpCap > 0 ? ` / ${cfg.dailyXpCap.toLocaleString()}` : ' (no cap)'}\n**Weekly XP:** ${prog.weeklyXp.toLocaleString()}${cfg.weeklyXpCap > 0 ? ` / ${cfg.weeklyXpCap.toLocaleString()}` : ' (no cap)'}\n**Lifetime XP:** ${prog.totalLifetimeXp.toLocaleString()}`,
-        ),
-      ],
-    };
+    return card(`📈 ${u.username}'s XP Activity`, `**Daily XP:** ${prog.dailyXp.toLocaleString()}${cfg.dailyXpCap > 0 ? ` / ${cfg.dailyXpCap.toLocaleString()}` : ' (no cap)'}\n**Weekly XP:** ${prog.weeklyXp.toLocaleString()}${cfg.weeklyXpCap > 0 ? ` / ${cfg.weeklyXpCap.toLocaleString()}` : ' (no cap)'}\n**Lifetime XP:** ${prog.totalLifetimeXp.toLocaleString()}`);
   },
   async 'level.seasons'(c) {
     const active = listSeasons2(c.store, c.guild.id).find((s) => s.status === 'active');
@@ -260,10 +239,7 @@ export const H: Record<string, Handler> = {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10)
       .map(([uid, xp], i) => `${i + 1}. <@${uid}> — **${xp.toLocaleString()} XP**`);
-    return {
-      embeds: [card(`🏆 Active Season: ${active.name} (${active.xpMultiplier}× XP)`, top.join('\n') || 'No season XP recorded yet.')],
-      allowedMentions: { parse: [] },
-    };
+    return card(`🏆 Active Season: ${active.name} (${active.xpMultiplier}× XP)`, top.join('\n') || 'No season XP recorded yet.');
   },
   async 'level.xp'(c) {
     const u = c.a.user;
@@ -287,15 +263,8 @@ export const H: Record<string, Handler> = {
     const u = c.a.user ?? c.actor.user, w = wallet(c.store, c.guild.id, u.id);
     const prog = getMemberProg2(c.store, c.guild.id, u.id);
     const balText = prog.hideBalance && u.id !== c.actor.id ? 'Private' : `${w.coins.toLocaleString()} ${CURRENCY_SYMBOL}`;
-    return {
-      embeds: [
-        card(
-          u.username,
-          `${w.bio ?? '*No bio*'}\n\n🪙 ${balText} · Lv ${levelOf(w.xp)} · XP ${w.xp}${prog.prestige > 0 ? ` · ★ Prestige ${prog.prestige}` : ''}\nEquipped: ${w.equipped ?? 'nothing'}`,
-          parseInt((w.color ?? '5865f2').replace('#', ''), 16)
-        ).setThumbnail(u.displayAvatarURL()),
-      ],
-    };
+    return card(u.username, `${w.bio ?? '*No bio*'}\n\n🪙 ${balText} · Lv ${levelOf(w.xp)} · XP ${w.xp}${prog.prestige > 0 ? ` · ★ Prestige ${prog.prestige}` : ''}\nEquipped: ${w.equipped ?? 'nothing'}`,
+      parseInt((w.color ?? '5865f2').replace('#', ''), 16), { thumbUrl: u.displayAvatarURL() });
   },
   async set(c) {
     const w = wallet(c.store, c.guild.id, c.actor.id); if (c.a.bio) w.bio = String(c.a.bio).slice(0, 150);
@@ -330,13 +299,13 @@ export const H: Record<string, Handler> = {
   },
   async send(c) {
     const t = c.store.get<any>('embed', `${c.guild.id}:${String(c.a.name).toLowerCase()}`); if (!t) return 'No such template.';
-    const ch: any = c.a.channel ?? c.channel; await ch.send({ embeds: [card(t.t, t.d, parseInt(t.h, 16))], allowedMentions: { parse: [] } }); return eph('✅ Sent.');
+    const ch: any = c.a.channel ?? c.channel; await ch.send(card(t.t, t.d, parseInt(t.h, 16))); return eph('✅ Sent.');
   },
 };
 
 const board = (c: Parameters<Handler>[0], f: 'coins' | 'xp') => {
   const rows = c.store.entries<Wallet>('wallet', `${c.guild.id}:`).map(([k, w]) => [k.split(':')[1], w[f]] as const).sort((a, b) => b[1] - a[1]).slice(0, 10);
-  return { embeds: [card(f === 'coins' ? '🏆 Richest' : '🏆 XP leaders', rows.map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString()}`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
+  return card(f === 'coins' ? '🏆 Richest' : '🏆 XP leaders', rows.map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString()}`).join('\n') || 'Nobody yet.');
 };
 
 H['level.top'] = async (c) => {
@@ -346,7 +315,7 @@ H['level.top'] = async (c) => {
     ? c.store.entries<Wallet>('wallet', `${c.guild.id}:`).map(([k, w]) => [k.split(':')[1], w.xp] as [string, number]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
     : xpBoard(c.store, c.guild.id, p as 'week' | 'month', src);
   const title = `🏆 XP leaders · ${p === 'all' ? 'all time' : `this ${p}`}${src === 'all' ? '' : ` · ${src} XP`}`;
-  return { embeds: [card(title, rows.slice(0, 10).map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString('en-US')} XP`).join('\n') || 'Nobody yet.')], allowedMentions: { parse: [] } };
+  return card(title, rows.slice(0, 10).map(([id, v], i) => `${i + 1}. <@${id}> — ${v.toLocaleString('en-US')} XP`).join('\n') || 'Nobody yet.');
 };
 
 H['level.stop'] = async (c) => {
@@ -375,7 +344,7 @@ H['level.config'] = async (c) => {
 H['level.rewards'] = async (c) => {
   const m = c.store.get<Record<string, string>>('rewards', c.guild.id) ?? {};
   const rows = Object.entries(m).map(([lv, r]) => [Number(lv), r] as const).sort((a, b) => a[0] - b[0]);
-  return { embeds: [card('🎖️ Level rewards', rows.map(([lv, r]) => `**Level ${lv}** → <@&${r}>`).join('\n') || 'No rewards yet. Add one with `level rewardadd`.')], allowedMentions: { parse: [] } };
+  return card('🎖️ Level rewards', rows.map(([lv, r]) => `**Level ${lv}** → <@&${r}>`).join('\n') || 'No rewards yet. Add one with `level rewardadd`.');
 };
 
 export const component: Module['component'] = async (i, deps) => {

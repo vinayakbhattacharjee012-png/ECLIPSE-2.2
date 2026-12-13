@@ -1,4 +1,6 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
+import { editFor } from '../ui/componentsV2.ts';
+import { COLOR } from '../ui/theme.ts';
 import type { Handler, Module } from '../core/types.ts';
 import { bumpScore, card, eph } from './util.ts';
 
@@ -45,19 +47,17 @@ export function think(s: AkiState): AkiView {
   return { posterior, next, guess, confidence };
 }
 
-const render = (s: AkiState) => {
+const render = (s: AkiState, ping?: string) => {
   const v = think(s), mk = (id: string, l: string, st = ButtonStyle.Secondary) => new ButtonBuilder().setCustomId(id).setLabel(l).setStyle(st);
-  if (!v.guess) return { embeds: [card(`🧞 Question ${s.hist.length + 1}`, `**${ATTRS[v.next!]}**\n\nConfidence so far: ${(v.confidence * 100).toFixed(0)}% · top: ${v.posterior.slice(0, 3).map(([n, p]) => `${n} ${(p * 100).toFixed(0)}%`).join(', ')}`)],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(ANS_LABEL.map((l, i) => mk(`akinator:a:${i}`, l, i === 0 ? ButtonStyle.Success : i === 4 ? ButtonStyle.Danger : ButtonStyle.Secondary))),
-      new ActionRowBuilder<ButtonBuilder>().addComponents(mk('akinator:undo', '↩ Undo'), mk('akinator:restart', '🔄 Restart'))] };
-  return { embeds: [card(`🧞 Is it **${v.guess[0]}**?`, `Confidence ${(v.confidence * 100).toFixed(0)}% after ${s.hist.length} answers.`)],
-    components: [new ActionRowBuilder<ButtonBuilder>().addComponents(mk('akinator:gy', 'Yes, correct!', ButtonStyle.Success), mk('akinator:gn', 'No', ButtonStyle.Danger), mk('akinator:undo', '↩ Undo'))] };
+  if (!v.guess) return card(`🧞 Question ${s.hist.length + 1}`, `${ping ? `<@${ping}>\n` : ''}**${ATTRS[v.next!]}**\n\nConfidence so far: ${(v.confidence * 100).toFixed(0)}% · top: ${v.posterior.slice(0, 3).map(([n, p]) => `${n} ${(p * 100).toFixed(0)}%`).join(', ')}`, undefined, { controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(ANS_LABEL.map((l, i) => mk(`akinator:a:${i}`, l, i === 0 ? ButtonStyle.Success : i === 4 ? ButtonStyle.Danger : ButtonStyle.Secondary))),
+      new ActionRowBuilder<ButtonBuilder>().addComponents(mk('akinator:undo', '↩ Undo'), mk('akinator:restart', '🔄 Restart'))] });
+  return card(`🧞 Is it **${v.guess[0]}**?`, `Confidence ${(v.confidence * 100).toFixed(0)}% after ${s.hist.length} answers.`, undefined, { controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(mk('akinator:gy', 'Yes, correct!', ButtonStyle.Success), mk('akinator:gn', 'No', ButtonStyle.Danger), mk('akinator:undo', '↩ Undo'))] });
 };
 
 export const H: Record<string, Handler> = {
   async start(c) {
     const s: AkiState = { deck: String(c.a.deck ?? 'all'), hist: [], rejected: [] };
-    const m = await (c.channel as any).send({ content: `<@${c.actor.id}>`, allowedMentions: { users: [c.actor.id] }, ...render(s) }); c.store.set('aki', m.id, { uid: c.actor.id, ...s });
+    const m = await (c.channel as any).send({ ...render(s, c.actor.id), allowedMentions: { users: [c.actor.id] } }); c.store.set('aki', m.id, { uid: c.actor.id, ...s });
     return eph('Think of a character (fictional) — I will guess!');
   },
 };
@@ -69,7 +69,7 @@ export const component: Module['component'] = async (i, d) => {
   if (k === 'a') { const v = think(st); if (v.next) st.hist.push([v.next, ANS[Number(arg)]]); }
   else if (k === 'undo') { if (think(st).guess && st.hist.length === 0) st.rejected.pop(); else st.hist.pop(); }
   else if (k === 'restart') { st.hist = []; st.rejected = []; }
-  else if (k === 'gy') { bumpScore(d.store, i.guildId, 'akinator', i.user.id); d.store.del('aki', i.message.id); return void i.update({ embeds: [card('🎉 Got it!', `It was **${think(st).guess?.[0]}**.`)], components: [] }); }
-  else if (k === 'gn') { const g = think(st).guess; if (g) st.rejected.push(g[0]); if (!think(st).posterior.length) { d.store.del('aki', i.message.id); return void i.update({ embeds: [card('🤔 I give up', 'Nobody in my database matches. You win!')], components: [] }); } }
-  d.store.set('aki', i.message.id, st); await i.update(render(st));
+  else if (k === 'gy') { bumpScore(d.store, i.guildId, 'akinator', i.user.id); d.store.del('aki', i.message.id); return void i.update(editFor(i.message, card('🎉 Got it!', `It was **${think(st).guess?.[0]}**.`, COLOR.success))); }
+  else if (k === 'gn') { const g = think(st).guess; if (g) st.rejected.push(g[0]); if (!think(st).posterior.length) { d.store.del('aki', i.message.id); return void i.update(editFor(i.message, card('🤔 I give up', 'Nobody in my database matches. You win!', COLOR.warn))); } }
+  d.store.set('aki', i.message.id, st); await i.update(editFor(i.message, render(st)));
 };

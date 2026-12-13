@@ -40,7 +40,7 @@ export const H: Record<string, Handler> = {
     if (c.a.regex) { if (/(\+|\*|\{\d*,?\d*\})\)?(\+|\*|\{)/.test(p)) return '⛔ Pattern rejected: nested quantifiers can freeze the bot (ReDoS).'; try { new RegExp(p, 'i'); } catch { return 'Invalid regex.'; } }
     const id = (l.at(-1)?.id ?? 0) + 1; l.push({ id, p, r: !!c.a.regex, resp: String(c.a.response).slice(0, 500) }); c.store.set('trigger', c.guild.id, l); return `✅ Trigger #${id} added.`;
   },
-  async 'trigger.list'(c) { return { embeds: [card('Triggers', (c.store.get<any[]>('trigger', c.guild.id) ?? []).map((t) => `**#${t.id}** ${t.r ? 'regex' : 'keyword'} \`${t.p}\` → ${t.resp.slice(0, 60)}`).join('\n') || 'None.')] }; },
+  async 'trigger.list'(c) { return card('Triggers', (c.store.get<any[]>('trigger', c.guild.id) ?? []).map((t) => `**#${t.id}** ${t.r ? 'regex' : 'keyword'} \`${t.p}\` → ${t.resp.slice(0, 60)}`).join('\n') || 'None.'); },
   async 'trigger.remove'(c) { c.store.set('trigger', c.guild.id, (c.store.get<any[]>('trigger', c.guild.id) ?? []).filter((t) => t.id !== Number(c.a.id))); return '✅ Removed.'; },
 
   async 'remind.set'(c) {
@@ -57,7 +57,7 @@ export const H: Record<string, Handler> = {
     const k = `${c.guild.id}:${String(c.a.name).toLowerCase()}`, w = c.store.get<any>('workflow', k) ?? { steps: [] }; if (w.steps.length >= 10) return 'Max 10 steps.';
     w.steps.push({ id: e.id, user: c.a.user?.id, role: c.a.role?.id, channel: c.a.channel?.id, text: c.a.text, number: c.a.number, flag: c.a.flag }); c.store.set('workflow', k, w); return `✅ Step ${w.steps.length}: \`${e.name}\``;
   },
-  async 'workflow.show'(c) { const w = c.store.get<any>('workflow', `${c.guild.id}:${String(c.a.name).toLowerCase()}`); return w ? { embeds: [card(String(c.a.name), w.steps.map((s: any, i: number) => `${i + 1}. \`${findEntry(String(s.id))?.name}\``).join('\n'))] } : 'No such workflow.'; },
+  async 'workflow.show'(c) { const w = c.store.get<any>('workflow', `${c.guild.id}:${String(c.a.name).toLowerCase()}`); return w ? card(String(c.a.name), w.steps.map((s: any, i: number) => `${i + 1}. \`${findEntry(String(s.id))?.name}\``).join('\n')) : 'No such workflow.'; },
   async 'workflow.delete'(c) { c.store.del('workflow', `${c.guild.id}:${String(c.a.name).toLowerCase()}`); return '✅ Deleted.'; },
   async 'workflow.run'(c) {
     const w = c.store.get<any>('workflow', `${c.guild.id}:${String(c.a.name).toLowerCase()}`); if (!w?.steps.length) return 'No such workflow (or it is empty).';

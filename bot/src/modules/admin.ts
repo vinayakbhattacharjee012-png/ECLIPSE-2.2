@@ -26,7 +26,7 @@ export const H: Record<string, Handler> = {
   async 'admin.permaudit'(c) {
     const rows = c.guild.roles.cache.filter((r) => isDangerous(r) && r.id !== c.guild.id).map((r) => `${r} — ${r.permissions.has(P.Administrator) ? '**ADMIN**' : 'elevated'} · ${r.members.size} members${r.position >= c.me.roles.highest.position ? ' · above bot' : ''}`);
     const ev = c.guild.roles.everyone.permissions, warn = [P.Administrator, P.MentionEveryone, P.ManageRoles, P.ManageChannels].filter((p) => ev.has(p));
-    return { embeds: [card('Permission audit', `${rows.join('\n') || 'No elevated roles.'}\n\n${warn.length ? '🚨 @everyone has dangerous permissions!' : '✅ @everyone is clean.'}`)], allowedMentions: { parse: [] } };
+    return card('Permission audit', `${rows.join('\n') || 'No elevated roles.'}\n\n${warn.length ? '🚨 @everyone has dangerous permissions!' : '✅ @everyone is clean.'}`);
   },
   async 'admin.logchannel'(c) {
     setGcfg(c.store, c.guild.id, 'cfg', { ...(c.store.get<any>('cfg:cfg', c.guild.id) ?? {}), logChannel: c.a.channel.id });

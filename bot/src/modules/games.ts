@@ -2,6 +2,8 @@ import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilde
 import type { Handler, Module } from '../core/types.ts';
 import { bumpScore, card, eph, pick, rnd } from './util.ts';
 import { ECLIPSE_EMOJIS as EM } from '../ui/emojis.ts';
+import { editFor } from '../ui/componentsV2.ts';
+import { COLOR } from '../ui/theme.ts';
 
 const btn = (id: string, label: string, style = ButtonStyle.Primary) => new ButtonBuilder().setCustomId(id).setLabel(label).setStyle(style);
 const row = (...b: ButtonBuilder[]) => new ActionRowBuilder<ButtonBuilder>().addComponents(b);
@@ -52,7 +54,7 @@ export const H: Record<string, Handler> = {
   async trivia(c) {
     let pool = TRIVIA.filter((t) => (!c.a.category || t.cat === c.a.category) && (!c.a.difficulty || t.d === c.a.difficulty)); if (!pool.length) pool = TRIVIA;
     const idx = TRIVIA.indexOf(pick(pool)), t = TRIVIA[idx];
-    const m = await (c.channel as any).send({ embeds: [card(`🧠 ${t.q}`, `Category **${t.cat}** · ${t.d}`)], components: [row(...t.a.map((x, i) => btn(`games:tv:${i}`, x.slice(0, 70))))] });
+    const m = await (c.channel as any).send(card(`🧠 ${t.q}`, `Category **${t.cat}** · ${t.d}`, undefined, { controls: [row(...t.a.map((x, i) => btn(`games:tv:${i}`, x.slice(0, 70))))] }));
     c.store.set('trivia', m.id, { uid: c.actor.id, idx }); return eph('Question posted — only you can answer it.');
   },
   async duel(c) {
@@ -62,7 +64,7 @@ export const H: Record<string, Handler> = {
   },
   async 'game.top'(c) {
     const g = String(c.a.game ?? 'toss'), rows = Object.entries(c.store.get<Record<string, number>>('scores', `${c.guild.id}:${g}`) ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    return { embeds: [card(`🏆 ${g}`, rows.map(([id, v], i) => `${i + 1}. <@${id}> — ${v}`).join('\n') || 'No scores yet.')], allowedMentions: { parse: [] } };
+    return card(`🏆 ${g}`, rows.map(([id, v], i) => `${i + 1}. <@${id}> — ${v}`).join('\n') || 'No scores yet.');
   },
 };
 
@@ -77,7 +79,7 @@ export const component: Module['component'] = async (i, d) => {
   if (kind === 'tv') {
     const s = d.store.get<any>('trivia', i.message.id); if (!s || s.uid !== i.user.id) return void i.reply(eph('Only the asker can answer.'));
     const t = TRIVIA[s.idx], ok = Number(arg) === t.c; d.store.del('trivia', i.message.id); if (ok) bumpScore(d.store, gid, 'trivia', i.user.id);
-    return void i.update({ embeds: [card(`🧠 ${t.q}`, `${ok ? '✅ Correct!' : `${EM.system.x} Wrong.`} Answer: **${t.a[t.c]}**`)], components: [] });
+    return void i.update(editFor(i.message, card(`🧠 ${t.q}`, `${ok ? '✅ Correct!' : `${EM.system.x} Wrong.`} Answer: **${t.a[t.c]}**`, ok ? COLOR.success : COLOR.danger)));
   }
   if (kind === 'dp') {
     const s = d.store.get<any>('duel', i.message.id); if (!s || ![s.a, s.b].includes(i.user.id)) return void i.reply(eph('Not your duel.'));

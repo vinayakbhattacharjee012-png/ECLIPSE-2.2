@@ -20,7 +20,7 @@ export const H: Record<string, Handler> = {
     Q.tracks.push({ title: String(c.a.query).slice(0, 150), by: c.actor.id }); const s = await audioStatus();
     return `➕ Queued **${c.a.query}** (#${Q.tracks.length}).${s.ready ? '' : '\n' + NOTE}`;
   },
-  async queue(c) { const Q = q(c.guild.id); return { embeds: [card(`Queue (${Q.tracks.length}) · loop ${Q.loop}${Q.paused ? ' · paused' : ''}`, Q.tracks.slice(0, 20).map((t, i) => `${i + 1}. ${t.title} — <@${t.by}>`).join('\n') || 'Empty.')], allowedMentions: { parse: [] } }; },
+  async queue(c) { const Q = q(c.guild.id); return card(`Queue (${Q.tracks.length}) · loop ${Q.loop}${Q.paused ? ' · paused' : ''}`, Q.tracks.slice(0, 20).map((t, i) => `${i + 1}. ${t.title} — <@${t.by}>`).join('\n') || 'Empty.'); },
   async skip(c) { const Q = q(c.guild.id), t = Q.tracks.shift(); if (t && Q.loop === 'queue') Q.tracks.push(t); return t ? `⏭️ Skipped **${t.title}**.` : 'Queue is empty.'; },
   async pause(c) { q(c.guild.id).paused = true; return '⏸️ Queue marked paused (no audio is playing in this build).'; },
   async resume(c) { q(c.guild.id).paused = false; return '▶️ Queue marked resumed.'; },
@@ -30,6 +30,6 @@ export const H: Record<string, Handler> = {
   async clear(c) { q(c.guild.id).tracks.length = 0; return `${EM.moderation.purge} Queue cleared.`; },
   async status() {
     const s = await audioStatus();
-    return { embeds: [card('Audio backend', `**Voice library (@discordjs/voice):** ${s.voice ? '✅ installed' : `${EM.system.x} not installed`}\n**Stream provider (AUDIO_STREAM_URL):** ${s.prov ? '✅ set' : `${EM.system.x} not set`}\n**Playback adapter:** ❌ not implemented in this build\n\n${s.ready ? 'Dependencies present, but no playback adapter exists yet; only the queue works.' : NOTE}`)] };
+    return card('Audio backend', `**Voice library (@discordjs/voice):** ${s.voice ? '✅ installed' : `${EM.system.x} not installed`}\n**Stream provider (AUDIO_STREAM_URL):** ${s.prov ? '✅ set' : `${EM.system.x} not set`}\n**Playback adapter:** ❌ not implemented in this build\n\n${s.ready ? 'Dependencies present, but no playback adapter exists yet; only the queue works.' : NOTE}`);
   },
 };

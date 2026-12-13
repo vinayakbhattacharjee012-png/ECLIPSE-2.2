@@ -3,6 +3,7 @@ import type { Handler, Module } from '../core/types.ts';
 import { schedule } from '../core/scheduler.ts';
 import { checkRole, isDangerous } from '../core/hierarchy.ts';
 import { edit, panel as v2Panel } from '../ui/componentsV2.ts';
+import { editFor } from '../ui/componentsV2.ts';
 import { builderComponent, builderHandler } from './rolebuilder.ts';
 import { card, eph, gcfg, setGcfg } from './util.ts';
 import { bar, BADGE, BOOST_PINK, brandEmbed, COLOR, inlineFields, sig, brandFooter } from '../ui/theme.ts';
@@ -34,14 +35,14 @@ export const H: Record<string, Handler> = {
       new ButtonBuilder().setCustomId(`community:ui:warns:${u.id}`).setLabel('Warnings').setStyle(ButtonStyle.Secondary));
     return { embeds: [e], components: [row], allowedMentions: { parse: [] } };
   },
-  async role(c) { const r = c.a.role; return { embeds: [card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || COLOR.brand)] }; },
-  async avatar(c) { const u = c.a.user ?? c.actor.user; return { embeds: [card(`${u.tag}`).setImage(u.displayAvatarURL({ size: 1024 }))] }; },
+  async role(c) { const r = c.a.role; return card(r.name, `**ID:** ${r.id}\n**Members:** ${r.members.size}\n**Position:** ${r.position}\n**Color:** ${r.hexColor}\n**Mentionable:** ${r.mentionable}\n**Dangerous perms:** ${isDangerous(r) ? 'yes' : 'no'}`, r.color || COLOR.brand); },
+  async avatar(c) { const u = c.a.user ?? c.actor.user; return card(`${u.tag}`, '', undefined, { image: u.displayAvatarURL({ size: 1024 }) }); },
   async poll(c) {
     const opts = String(c.a.options).split('|').map((s) => s.trim()).filter(Boolean).slice(0, 5);
     if (opts.length < 2) return 'Give 2–5 options separated by `|`.';
     const min = Math.min(10080, Math.max(1, Number(c.a.minutes ?? 60))), end = Date.now() + min * 60_000;
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(opts.map((o, i) => new ButtonBuilder().setCustomId(`community:poll:${i}`).setLabel(o.slice(0, 70)).setStyle(ButtonStyle.Primary)));
-    const ch: any = c.channel; const msg = await ch.send({ embeds: [card(`📊 ${String(c.a.question).slice(0, 200)}`, `${opts.map((o) => `• ${o} — 0`).join('\n')}\nEnds <t:${Math.floor(end / 1000)}:R>`)], components: [row] });
+    const row = pollRow(opts);
+    const ch: any = c.channel; const msg = await ch.send(card(`📊 ${String(c.a.question).slice(0, 200)}`, `${opts.map((o) => `• ${o} — 0`).join('\n')}\nEnds <t:${Math.floor(end / 1000)}:R>`, undefined, { controls: [row] }));
     c.store.set('poll', msg.id, { opts, votes: {}, q: String(c.a.question), end });
     schedule({ client: c.client, store: c.store } as any, { at: end, kind: 'pollend', module: 'community', guildId: c.guild.id, data: { ch: ch.id, id: msg.id } });
     return eph('Poll posted.');
@@ -179,9 +180,12 @@ export const component: Module['component'] = async (i, deps) => {
     const st = deps.store, p = st.get('poll', i.message.id); if (!p || Date.now() > p.end) return void i.reply(eph('This poll has ended.'));
     p.votes[i.user.id] = Number(arg); st.set('poll', i.message.id, p);
     const tally = p.opts.map((_: string, k: number) => Object.values(p.votes).filter((v) => v === k).length);
-    await i.update({ embeds: [card(`📊 ${p.q}`, `${p.opts.map((o: string, k: number) => `• ${o} — ${tally[k]}`).join('\n')}\nEnds <t:${Math.floor(p.end / 1000)}:R>`)] });
+    await i.update(editFor(i.message, card(`📊 ${p.q}`, `${p.opts.map((o: string, k: number) => `• ${o} — ${tally[k]}`).join('\n')}\nEnds <t:${Math.floor(p.end / 1000)}:R>`, undefined, { controls: [pollRow(p.opts)] }))); // the buttons live inside the card, so redraw them
   }
 };
+
+/** The old /poll vote buttons: one per option. */
+const pollRow = (opts: string[]) => new ActionRowBuilder<ButtonBuilder>().addComponents(opts.map((o, i) => new ButtonBuilder().setCustomId(`community:poll:${i}`).setLabel(o.slice(0, 70)).setStyle(ButtonStyle.Primary)));
 
 export const jobs: Module['jobs'] = {
   async rpexpire(j, d) {
@@ -192,7 +196,7 @@ export const jobs: Module['jobs'] = {
     const p = d.store.get<any>('poll', j.data.id); const ch: any = d.client.channels.cache.get(j.data.ch); if (!p || !ch) return;
     const msg = await ch.messages.fetch(j.data.id).catch(() => null); if (!msg) return;
     const tally = p.opts.map((_: string, k: number) => Object.values(p.votes).filter((v) => v === k).length);
-    await msg.edit({ embeds: [card(`📊 ${p.q} — final`, p.opts.map((o: string, k: number) => `• ${o} — **${tally[k]}**`).join('\n'))], components: [] });
+    await msg.edit(editFor(msg, card(`📊 ${p.q} — final`, p.opts.map((o: string, k: number) => `• ${o} — **${tally[k]}**`).join('\n'), COLOR.warn)));
     d.store.del('poll', j.data.id);
   },
 };
@@ -226,7 +230,7 @@ export const hook: Module['hook'] = (d) => {
     if (d.store.get('starred', `${msg.guildId}:${msg.id}`) || msg.channelId === s.ch) return;
     d.store.set('starred', `${msg.guildId}:${msg.id}`, 1);
     const ch: any = msg.guild.channels.cache.get(s.ch); if (!ch?.isSendable()) return;
-    void ch.send({ embeds: [card(`${s.emoji} ${m.count}`, `${msg.content.slice(0, 1500)}\n\n[Jump](${msg.url})`).setAuthor({ name: msg.author.tag, iconURL: msg.author.displayAvatarURL() })], allowedMentions: { parse: [] } });
+    void ch.send(card(`${s.emoji} ${m.count}`, `**${msg.author.tag}**\n${msg.content.slice(0, 1500)}\n\n[Jump](${msg.url})`, undefined, { thumbUrl: msg.author.displayAvatarURL(), image: msg.attachments.find((a: any) => a.contentType?.startsWith('image/'))?.url }));
   });
 };
 void ChannelType;

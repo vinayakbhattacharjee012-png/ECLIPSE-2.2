@@ -26,7 +26,7 @@ export const H: Record<string, Handler> = {
   },
   async stats() {
     const s = catalog.stats();
-    return { embeds: [card('Registry index', `**${s.total.toLocaleString()}** indexed entries from **${s.bases}** lazy handlers\n\n${Object.entries(s.perModule).map(([m, n]) => `• ${m}: ${n.toLocaleString()}`).join('\n')}\n\nIndex memory: ~${((catalog.offsets.byteLength + 4096) / 1024).toFixed(1)} KB (entries are derived, not stored).`)] };
+    return card('Registry index', `**${s.total.toLocaleString()}** indexed entries from **${s.bases}** lazy handlers\n\n${Object.entries(s.perModule).map(([m, n]) => `• ${m}: ${n.toLocaleString()}`).join('\n')}\n\nIndex memory: ~${((catalog.offsets.byteLength + 4096) / 1024).toFixed(1)} KB (entries are derived, not stored).`);
   },
   async health(c) {
     const m = process.memoryUsage(), cl = c.client, cache = { guilds: cl.guilds.cache.size, channels: cl.channels.cache.size, users: cl.users.cache.size, members: cl.guilds.cache.reduce((n, g) => n + g.members.cache.size, 0) };
@@ -34,7 +34,7 @@ export const H: Record<string, Handler> = {
     const miss = want.filter(([p]) => !c.me.permissions.has(p)).map(([, n]) => n), top = c.me.roles.highest;
     const cfg = gcfg<any>(c.store, c.guild.id, 'cfg', {});
     const pfx = c.store.get<string>('cfg:prefix', c.guild.id) ?? 'e.';
-    return { embeds: [card('Eclipse health', `**WS latency:** ${cl.ws.ping}ms · **Shard:** ${c.guild.shardId}/${cl.ws.shards.size} · **Guilds:** ${cache.guilds}\n**Memory:** rss ${mb(m.rss)} · heap ${mb(m.heapUsed)}\n**Cache:** ${cache.channels} channels · ${cache.users} users · ${cache.members} members\n**Registry:** ${catalog.size.toLocaleString()} entries / ${catalog.bases.length} handlers\n**Bot top role:** ${top} (pos ${top.position}/${c.guild.roles.cache.size - 1})\n**Missing permissions:** ${miss.join(', ') || 'none'}\n**Prefix:** \`${pfx}\`\n**Log channel:** ${cfg.logChannel ? `<#${cfg.logChannel}>` : '⚠️ not set (`/logs autosetup`)'}\n**Disabled modules:** ${cfg.disabled?.join(', ') || 'none'}`)] };
+    return card('Eclipse health', `**WS latency:** ${cl.ws.ping}ms · **Shard:** ${c.guild.shardId}/${cl.ws.shards.size} · **Guilds:** ${cache.guilds}\n**Memory:** rss ${mb(m.rss)} · heap ${mb(m.heapUsed)}\n**Cache:** ${cache.channels} channels · ${cache.users} users · ${cache.members} members\n**Registry:** ${catalog.size.toLocaleString()} entries / ${catalog.bases.length} handlers\n**Bot top role:** ${top} (pos ${top.position}/${c.guild.roles.cache.size - 1})\n**Missing permissions:** ${miss.join(', ') || 'none'}\n**Prefix:** \`${pfx}\`\n**Log channel:** ${cfg.logChannel ? `<#${cfg.logChannel}>` : '⚠️ not set (`/logs autosetup`)'}\n**Disabled modules:** ${cfg.disabled?.join(', ') || 'none'}`);
   },
   async module(c) {
     const n = String(c.a.name); if (n === 'core' || !MODULE_NAMES.includes(n)) return `Modules: ${MODULE_NAMES.filter((x) => x !== 'core').join(', ')}`;
@@ -43,7 +43,7 @@ export const H: Record<string, Handler> = {
   },
   async bundle(c) {
     const n = c.a.name && String(c.a.name);
-    if (!n) return { embeds: [card('Bundles', Object.entries(BUNDLES).map(([k, b]) => `**${k}** — ${b.desc} · expands to **${count(b.modules).toLocaleString()}** entries${b.apply ? ' · applicable' : ''}`).join('\n'))] };
+    if (!n) return card('Bundles', Object.entries(BUNDLES).map(([k, b]) => `**${k}** — ${b.desc} · expands to **${count(b.modules).toLocaleString()}** entries${b.apply ? ' · applicable' : ''}`).join('\n'));
     const b = BUNDLES[n]; if (!b) return 'Unknown bundle.'; if (!c.a.apply) return `**${n}**: ${b.desc} (${count(b.modules).toLocaleString()} entries). ${b.apply ? 'Add `apply:true` to apply.' : 'Preset-only pack: use `/eclipse search` to find entries.'}`;
     if (!b.apply) return 'This pack has no config to apply; its presets are runnable via `/eclipse run`.'; if (!(await c.confirm(`Apply bundle **${n}**? It overwrites current ${b.modules[0]} settings.`))) return;
     return `✅ ${b.apply(c)}`;
