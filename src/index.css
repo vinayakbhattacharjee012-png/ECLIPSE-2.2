@@ -9,7 +9,7 @@ aside{background:var(--ecl-sidebar)!important;border-color:var(--ecl-border)!imp
 aside nav button{min-height:42px;border:1px solid transparent;border-radius:11px!important;transition:all .16s ease}
 aside nav button:hover{background:rgba(148,163,184,.075)!important;border-color:var(--ecl-border)}
 aside nav button[class*="bg-[#7C3AED]"]{background:rgba(139,92,246,.16)!important;border-color:rgba(139,92,246,.35)!important;color:var(--ecl-text)!important;box-shadow:inset 2px 0 var(--ecl-accent)}
-header{position:sticky;top:0;z-index:30;background:rgba(9,9,11,.9)!important;border-color:var(--ecl-border)!important;backdrop-filter:blur(20px)}
+header:not([data-site-nav]){position:sticky;top:0;z-index:30;background:rgba(9,9,11,.9)!important;border-color:var(--ecl-border)!important;backdrop-filter:blur(20px)}
 main{min-width:0}main section,main section[class*="rounded-xl"][class*="border"],main section[class*="rounded-2xl"][class*="border"]{border-color:var(--ecl-border)}
 main section[class*="backdrop-blur"],main section[class*="bg-white/[0.04]"]{background-color:rgba(16,23,37,.78);box-shadow:0 16px 42px rgba(0,0,0,.16)}
 main h1{color:#f8faff;font-weight:720;letter-spacing:-.04em}main h2,main h3,main h4{color:#edf1fb;letter-spacing:-.025em}main p{line-height:1.65}

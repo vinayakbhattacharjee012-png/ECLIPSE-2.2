@@ -56,13 +56,24 @@ function MobileNavigation({ open, onClose, onSearch }: { open: boolean; onClose:
   );
 }
 
+function useScrolled() {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 8);
+    on(); window.addEventListener('scroll', on, { passive: true });
+    return () => window.removeEventListener('scroll', on);
+  }, []);
+  return scrolled;
+}
+
 export function Navbar() {
   const path = usePath(), [menu, setMenu] = useState(false), [search, setSearch] = useState(false), openSearch = useCallback(() => setSearch(true), []), closeSearch = useCallback(() => setSearch(false), []);
+  const scrolled = useScrolled();
   useSearchShortcut(openSearch);
   return (
     <>
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-lg focus:bg-[#8B5CF6] focus:px-4 focus:py-2 focus:text-white">Skip to content</a>
-      <header className="sticky top-0 z-40 border-b border-[#272333]/80">
+      <header data-site-nav className={cx('sticky top-0 z-40 border-b transition-[background-color,border-color,backdrop-filter] duration-300', scrolled ? 'border-[#272333] bg-[#09090B]/80 backdrop-blur-md' : 'border-transparent bg-transparent')}>
         <Container className="flex h-16 items-center justify-between gap-4">
           <Logo />
           <nav className="hidden items-center gap-0.5 min-[1360px]:flex" aria-label="Main"><FeaturesMenu path={path} />{NAV.map(([to, l]) => <Link key={to} to={to} aria-current={path === to ? 'page' : undefined} className={link(path === to)}>{l}</Link>)}</nav>
