@@ -1,8 +1,9 @@
 // Suggestions: members post ideas, everyone votes once (up or down, changeable), staff approve / deny / mark as considering.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, MessageFlags, ModalBuilder, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { editFor, panel } from '../../ui/componentsV2.ts';
 import { track } from '../engage/index.ts';
 import { eph } from '../util.ts';
 
@@ -26,16 +27,15 @@ export function vote(s: Pick<Suggestion, 'up' | 'down'>, uid: string, dir: 'up' 
 
 export function card(s: Suggestion, g: Pick<Guild, 'name'>) {
   const st = STATUS[s.status], total = s.up.length + s.down.length, pct = total ? Math.round((s.up.length / total) * 100) : 0;
-  const e = new EmbedBuilder().setColor(st.color).setTitle(`💡 Suggestion #${s.n}`).setDescription(s.text.slice(0, 2000))
-    .addFields({ name: 'Status', value: st.label, inline: true }, { name: 'Votes', value: `👍 ${s.up.length} · 👎 ${s.down.length}${total ? ` · ${pct}% for` : ''}`, inline: true },
-      { name: 'From', value: s.anon ? 'Anonymous' : `<@${s.uid}>`, inline: true })
-    .setFooter(brandFooter(`Suggestions · ${g.name}`.slice(0, 80))).setTimestamp(s.ts);
-  if (s.reason || s.by) e.addFields({ name: s.status === 'denied' ? 'Why' : 'Staff note', value: `${s.reason?.slice(0, 900) || '—'}${s.by ? `\n— <@${s.by}>` : ''}` });
   const open = s.status === 'open' || s.status === 'considering';
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     new ButtonBuilder().setCustomId(`suggestions:v:${s.n}:up`).setEmoji('👍').setLabel(String(s.up.length)).setStyle(ButtonStyle.Success).setDisabled(!open),
     new ButtonBuilder().setCustomId(`suggestions:v:${s.n}:down`).setEmoji('👎').setLabel(String(s.down.length)).setStyle(ButtonStyle.Danger).setDisabled(!open));
-  return { embeds: [e], components: [row], allowedMentions: { parse: [] as never[] } };
+  const note = s.reason || s.by ? `\n**${s.status === 'denied' ? 'Why' : 'Staff note'}**\n${s.reason?.slice(0, 900) || '—'}${s.by ? `\n— <@${s.by}>` : ''}` : '';
+  return panel({
+    title: `💡 Suggestion #${s.n}`, badge: st.label, accent: st.color, dividers: true, controls: [row], footer: sig(`Suggestions · ${g.name}`.slice(0, 80)),
+    body: [s.text.slice(0, 2000), `• **Votes** · 👍 ${s.up.length} · 👎 ${s.down.length}${total ? ` · ${pct}% for` : ''}\n• **From** · ${s.anon ? 'Anonymous' : `<@${s.uid}>`}\n• **Posted** · <t:${Math.floor(s.ts / 1000)}:R>${note}`],
+  });
 }
 
 async function post(d: Pick<Deps, 'store' | 'client'>, g: Guild, uid: string, text: string, anon: boolean): Promise<string> {
@@ -52,7 +52,7 @@ async function post(d: Pick<Deps, 'store' | 'client'>, g: Guild, uid: string, te
 }
 
 async function refresh(d: Pick<Deps, 'store' | 'client'>, g: Guild, s: Suggestion) {
-  const ch: any = g.channels.cache.get(s.ch), m = await ch?.messages?.fetch(s.msg).catch(() => null); if (m) await m.edit(card(s, g)).catch(() => {});
+  const ch: any = g.channels.cache.get(s.ch), m = await ch?.messages?.fetch(s.msg).catch(() => null); if (m) await m.edit(editFor(m, card(s, g))).catch(() => {});
 }
 const isStaff = (c: { actor: any; store: Deps['store']; guild: Guild }) => { const r = cfgOf(c.store, c.guild.id)?.role; return c.actor.permissions.has(P.ManageGuild) || (!!r && c.actor.roles.cache.has(r)); };
 
@@ -74,7 +74,7 @@ export const H: Record<string, Handler> = {
     const old = cfgOf(c.store, c.guild.id);
     c.store.set('cfg:suggest', c.guild.id, { channel: ch.id, anon: c.a.anonymous ?? old?.anon ?? true, role: c.a.reviewer?.id ?? old?.role, next: old?.next ?? 0 } satisfies SuggestCfg);
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('suggestions:new').setEmoji('💡').setLabel('Make a suggestion').setStyle(ButtonStyle.Primary));
-    if (c.a.post !== false) await ch.send({ embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('💡 Suggestions').setDescription('Have an idea for the server? Press the button, describe it, and everyone can vote.').setFooter(brandFooter('Suggestions'))], components: [row] }).catch(() => {});
+    if (c.a.post !== false) await ch.send(panel({ title: '💡 Suggestions', body: ['Have an idea for the server? Press the button, describe it, and everyone can vote.'], controls: [row], footer: sig('Suggestions') })).catch(() => {});
     return `✅ Suggestions go to <#${ch.id}>. Anonymous posts ${c.a.anonymous === false ? 'off' : 'allowed'}.`;
   },
   async 'suggest.submit'(c) { return eph(await post(c, c.guild, c.actor.id, String(c.a.idea ?? ''), !!c.a.anonymous)); },
@@ -98,6 +98,6 @@ export const component: Module['component'] = async (i, d) => {
     const s = d.store.get<Suggestion>('suggestion', key(i.guildId, Number(n))); if (!s) return void i.reply(eph('This suggestion no longer exists.'));
     if (s.status !== 'open' && s.status !== 'considering') return void i.reply(eph('Voting on this suggestion has closed.'));
     const r = vote(s, i.user.id, dir === 'down' ? 'down' : 'up'); s.up = r.up; s.down = r.down; d.store.set('suggestion', key(i.guildId, s.n), s);
-    return void i.update(card(s, i.guild));
+    return void i.update(editFor(i.message, card(s, i.guild)));
   }
 };

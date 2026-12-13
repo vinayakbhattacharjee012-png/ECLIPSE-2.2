@@ -1,6 +1,6 @@
-import { EmbedBuilder, PermissionFlagsBits as P } from 'discord.js';
+import { PermissionFlagsBits as P } from 'discord.js';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { panel, rows, STATUS } from '../../ui/componentsV2.ts';
+import { V2, panel, rows, STATUS } from '../../ui/componentsV2.ts';
 import { COLOR } from '../../ui/theme.ts';
 
 export const STICKY_FOOTER = '📌 Sticky message';
@@ -19,12 +19,16 @@ export const slowLevel = (count: number, threshold: number) => (count <= thresho
 /** Reset only after a full minute without a spike, and only if we set the slowmode ourselves. */
 export const shouldReset = (w: Win, now: number) => w.applied > 0 && now - w.lastHigh >= 60_000;
 
+/** The sticky post: no thumbnail, so each repost is one light message. */
+export const stickyCard = (s: Sticky) => panel({ title: s.title ?? '📌 Pinned', accent: COLOR.brand, thumbnail: false, body: [s.text], footer: STICKY_FOOTER });
+/** Finds our sticky after a restart: old embed posts by footer, card posts by their footer line. */
+export const isSticky = (m: any) => m.embeds?.[0]?.footer?.text === STICKY_FOOTER || (!!m.flags?.has?.(V2) && JSON.stringify(m.components ?? []).includes(STICKY_FOOTER));
 async function repost(d: Pick<Deps, 'client' | 'store'>, ch: any) {
   const s = d.store.get<Sticky>('sticky', stickyKey(ch.guildId, ch.id)); if (!s || !ch.isSendable?.()) return;
   const prev = lastId.get(ch.id);
   if (prev) await ch.messages.delete(prev).catch(() => {});
-  else for (const m of (await ch.messages.fetch({ limit: 15 }).catch(() => null))?.values() ?? []) if (m.author.id === d.client.user?.id && m.embeds[0]?.footer?.text === STICKY_FOOTER) await m.delete().catch(() => {});
-  const sent = await ch.send({ embeds: [new EmbedBuilder().setTitle(s.title ?? '📌 Pinned').setDescription(s.text).setColor(COLOR.brand).setFooter({ text: STICKY_FOOTER })], allowedMentions: { parse: [] } }).catch(() => null);
+  else for (const m of (await ch.messages.fetch({ limit: 15 }).catch(() => null))?.values() ?? []) if (m.author.id === d.client.user?.id && isSticky(m)) await m.delete().catch(() => {});
+  const sent = await ch.send(stickyCard(s)).catch(() => null);
   if (sent) lastId.set(ch.id, sent.id);
 }
 

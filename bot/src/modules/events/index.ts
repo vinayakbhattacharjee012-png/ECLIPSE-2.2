@@ -1,10 +1,11 @@
 // Community events: create, register (with capacity + waitlist), reminders, check-in, host controls, export.
-import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel, MessageFlags, PermissionFlagsBits as P, type Guild } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ButtonBuilder, ButtonStyle, GuildScheduledEventEntityType, GuildScheduledEventPrivacyLevel, MessageFlags, PermissionFlagsBits as P, type Guild } from 'discord.js';
 import { emitEclipse } from '../../core/bus.ts';
 import { audit } from '../../core/audit.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { editFor, panel } from '../../ui/componentsV2.ts';
 import { track } from '../engage/index.ts';
 import { eph } from '../util.ts';
 
@@ -59,26 +60,26 @@ export const csv = (e: Ev) => ['user_id,status,checked_in', ...e.going.map((u) =
 const LABEL: Record<EvStatus, { t: string; c: number }> = {
   open: { t: '🟢 Registration open', c: COLOR.brand }, live: { t: '🔴 Live now', c: COLOR.success }, done: { t: '✅ Completed', c: COLOR.warn }, cancelled: { t: '❌ Cancelled', c: COLOR.danger },
 };
-export function card(e: Ev, g: Pick<Guild, 'name'>) {
+/** Public event card with Register / Cancel / Check in / Details. `view` gives a private copy without buttons (/event info). */
+export function card(e: Ev, g: Pick<Guild, 'name'>, view = false) {
   const full = e.cap > 0 && e.going.length >= e.cap, st = LABEL[e.status], s = Math.floor(e.start / 1000);
-  const em = new EmbedBuilder().setColor(st.c).setTitle(`🌙 ${e.title}`.slice(0, 256)).setDescription(e.desc.slice(0, 1500) || ' ')
-    .addFields({ name: 'Status', value: e.status === 'open' && full ? '🟡 Full · waitlist open' : st.t, inline: true }, { name: 'Host', value: `<@${e.host}>${e.co.length ? ` + ${e.co.map((c) => `<@${c}>`).join(' ')}` : ''}`, inline: true },
-      { name: 'Category', value: e.cat, inline: true }, { name: 'When', value: `<t:${s}:F> (<t:${s}:R>)`, inline: false },
-      { name: 'Participants', value: `${e.going.length}/${e.cap || '∞'}${e.wait.length ? ` · ${e.wait.length} waiting` : ''}`, inline: true },
-      ...(e.role ? [{ name: 'Open to', value: `<@&${e.role}>`, inline: true }] : []))
-    .setFooter(brandFooter(`Event #${e.n} · ${g.name}`.slice(0, 80))).setTimestamp(e.ts);
   const btn = (id: string, label: string, style: ButtonStyle, off = false) => new ButtonBuilder().setCustomId(`events:${id}:${e.n}`).setLabel(label).setStyle(style).setDisabled(off);
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     btn('r', full ? 'Join waitlist' : 'Register', ButtonStyle.Success, e.status !== 'open'), btn('c', 'Cancel registration', ButtonStyle.Secondary, !live(e)),
     ...(e.status === 'live' ? [btn('ci', 'Check in', ButtonStyle.Primary)] : []), btn('d', 'Details', ButtonStyle.Secondary));
-  return { embeds: [em], components: [row], allowedMentions: { parse: [] as never[] } };
+  return panel({
+    title: `🌙 ${e.title}`.slice(0, 256), badge: e.status === 'open' && full ? '🟡 Full · waitlist open' : st.t, accent: st.c, dividers: true, ephemeral: view,
+    body: [...(e.desc ? [e.desc.slice(0, 1500)] : []),
+      `• **When** · <t:${s}:F> (<t:${s}:R>)\n• **Host** · <@${e.host}>${e.co.length ? ` + ${e.co.map((c) => `<@${c}>`).join(' ')}` : ''}\n• **Category** · ${e.cat}\n• **Participants** · ${e.going.length}/${e.cap || '∞'}${e.wait.length ? ` · ${e.wait.length} waiting` : ''}${e.role ? `\n• **Open to** · <@&${e.role}>` : ''}`],
+    controls: view ? [] : [row], footer: sig(`Event #${e.n} · ${g.name}`.slice(0, 80)),
+  });
 }
 
 const canHost = (e: Ev, m: { id: string; permissions: { has(p: bigint): boolean } }) => m.id === e.host || e.co.includes(m.id) || m.permissions.has(P.ManageGuild);
 
 async function refresh(g: Guild, e: Ev) {
   const ch: any = g.channels.cache.get(e.ch), m = e.msg ? await ch?.messages?.fetch(e.msg).catch(() => null) : null;
-  if (m) await m.edit(card(e, g)).catch(() => {});
+  if (m) await m.edit(editFor(m, card(e, g))).catch(() => {});
 }
 async function dm(d: Pick<Deps, 'client'>, uid: string, text: string) { await (await d.client.users.fetch(uid).catch(() => null))?.send({ content: text, allowedMentions: { parse: [] } }).catch(() => {}); }
 const say = async (g: Guild, e: Ev, text: string) => { const ch: any = g.channels.cache.get(e.ch); await ch?.send?.({ content: text, allowedMentions: { parse: [] } }).catch(() => {}); };
@@ -87,13 +88,15 @@ const dropDiscordEvent = (g: Guild, e: Ev) => e.de ? g.scheduledEvents.delete(e.
 
 /** The host control panel: participant numbers plus start / end / cancel buttons. */
 function manage(e: Ev, g: Guild) {
-  const names = (a: string[]) => a.length ? a.slice(0, 25).map((u) => `<@${u}>`).join(' ') + (a.length > 25 ? ` +${a.length - 25} more` : '') : '—';
-  const em = new EmbedBuilder().setColor(LABEL[e.status].c).setTitle(`🎛️ Host panel · ${e.title}`.slice(0, 256)).setDescription(`${LABEL[e.status].t} · <t:${Math.floor(e.start / 1000)}:R>`)
-    .addFields({ name: `Registered (${e.going.length}/${e.cap || '∞'})`, value: names(e.going).slice(0, 1000) }, { name: `Waitlist (${e.wait.length})`, value: names(e.wait).slice(0, 1000) },
-      { name: `Checked in (${e.here.length})`, value: names(e.here).slice(0, 1000) }).setFooter(brandFooter(`Event #${e.n} · ${g.name}`.slice(0, 80)));
+  const names = (a: string[]) => a.length ? a.slice(0, 25).map((u) => `<@${u}>`).join(' ') + (a.length > 25 ? ` +${a.length - 25} more` : '') : '-# Nobody yet.';
   const b = (a: string, l: string, s: ButtonStyle, off: boolean) => new ButtonBuilder().setCustomId(`events:h:${e.n}:${a}`).setLabel(l).setStyle(s).setDisabled(off);
-  return { embeds: [em], components: [new ActionRowBuilder<ButtonBuilder>().addComponents(b('start', 'Start event', ButtonStyle.Success, e.status !== 'open'), b('end', 'End event', ButtonStyle.Primary, e.status !== 'live'),
-    b('cancel', 'Cancel event', ButtonStyle.Danger, !live(e)), b('refresh', 'Refresh', ButtonStyle.Secondary, false))], flags: MessageFlags.Ephemeral } as const;
+  return panel({
+    title: `🎛️ Host panel · ${e.title}`.slice(0, 256), badge: `${LABEL[e.status].t} · <t:${Math.floor(e.start / 1000)}:R>`, accent: LABEL[e.status].c, dividers: true, ephemeral: true,
+    body: [`**Registered (${e.going.length}/${e.cap || '∞'})**\n${names(e.going).slice(0, 1000)}`, `**Waitlist (${e.wait.length})**\n${names(e.wait).slice(0, 1000)}`, `**Checked in (${e.here.length})**\n${names(e.here).slice(0, 1000)}`],
+    controls: [new ActionRowBuilder<ButtonBuilder>().addComponents(b('start', 'Start event', ButtonStyle.Success, e.status !== 'open'), b('end', 'End event', ButtonStyle.Primary, e.status !== 'live'),
+      b('cancel', 'Cancel event', ButtonStyle.Danger, !live(e)), b('refresh', 'Refresh', ButtonStyle.Secondary, false))],
+    footer: sig(`Event #${e.n} · ${g.name}`.slice(0, 80)),
+  });
 }
 
 async function finish(d: Deps, g: Guild, e: Ev, status: 'live' | 'done' | 'cancelled', by: string) {
@@ -147,11 +150,11 @@ export const H: Record<string, Handler> = {
   async 'event.list'(c) {
     const all = c.store.entries<Ev>('event', `${c.guild.id}:`).map(([, v]) => v).filter(live).sort((a, b) => a.start - b.start).slice(0, 15);
     if (!all.length) return eph('No upcoming events.');
-    return { embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('📅 Upcoming events').setDescription(all.map((e) => `**#${e.n}** ${e.title}\n<t:${Math.floor(e.start / 1000)}:f> · ${e.status === 'live' ? '🔴 live' : `${e.going.length}/${e.cap || '∞'} registered`}`).join('\n\n')).setFooter(brandFooter(c.guild.name))], flags: MessageFlags.Ephemeral };
+    return panel({ title: '📅 Upcoming events', badge: `${all.length} upcoming`, body: [all.map((e) => `**#${e.n}** ${e.title}\n<t:${Math.floor(e.start / 1000)}:f> · ${e.status === 'live' ? '🔴 live' : `${e.going.length}/${e.cap || '∞'} registered`}`).join('\n\n')], ephemeral: true, footer: sig(`Events · ${c.guild.name}`.slice(0, 80)) });
   },
   async 'event.info'(c) {
     const e = getEv(c.store, c.guild.id, Number(c.a.id)); if (!e) return eph(`No event #${c.a.id} here.`);
-    return { ...card(e, c.guild), components: [], flags: MessageFlags.Ephemeral };
+    return card(e, c.guild, true);
   },
   async 'event.manage'(c) {
     const e = getEv(c.store, c.guild.id, Number(c.a.id)); if (!e) return eph(`No event #${c.a.id} here.`);
@@ -227,7 +230,7 @@ export const component: Module['component'] = async (i, d) => {
       return void i.reply({ content: `Cancel **${e.title}** and notify ${e.going.length + e.wait.length} people?`, flags: MessageFlags.Ephemeral, components: [new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId(`events:h:${n}:cancel2`).setLabel('Yes, cancel the event').setStyle(ButtonStyle.Danger))] });
     }
     else if (act === 'cancel2' && live(e)) { await finish(d as Deps, g, e, 'cancelled', uid); return void i.update({ content: '✅ Event cancelled and participants notified.', components: [] }); }
-    return void i.update(manage(getEv(d.store, i.guildId, Number(n))!, g) as any);
+    return void i.update(editFor(i.message, manage(getEv(d.store, i.guildId, Number(n))!, g)));
   }
 };
 

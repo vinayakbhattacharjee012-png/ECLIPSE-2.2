@@ -8,6 +8,8 @@ import { needsReminder, parseQuestions, ratingStats } from '../src/modules/ticke
 import { component as ticketComponent } from '../src/modules/tickets/index.ts';
 import { Store } from '../src/storage/store.ts';
 
+const btnsOf = (p: any) => p.components[0].toJSON().components.filter((x: any) => x.type === 1).flatMap((r: any) => r.components);
+const textOf = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
 test('suggestion votes: one per person, same button removes, other button switches', () => {
   let s = { up: [] as string[], down: [] as string[] };
   s = vote(s, 'a', 'up'); assert.deepEqual([s.up, s.down], [['a'], []]);
@@ -26,13 +28,13 @@ test('suggestions: submit posts a card, voting updates it, staff approval closes
   await suggestH['suggest.setup'](ctx({ channel: ch, post: false }, true));
   const r: any = await suggestH['suggest.submit'](ctx({ idea: 'Add a memes channel please', anonymous: true }));
   assert.match(r.content, /#1/); assert.equal(sent.length, 1);
-  assert.equal(sent[0].embeds[0].data.fields.find((f: any) => f.name === 'From').value, 'Anonymous');
+  assert.match(textOf(sent[0]), /\*\*From\*\* · Anonymous/);
   assert.match(String(await suggestH['suggest.submit'](ctx({ idea: 'short' })).then((x: any) => x.content)), /at least 10/);
-  let upd: any; await suggestComponent!({ customId: 'suggestions:v:1:up', guildId: 'g1', guild, user: { id: 'u2' }, update: async (p: any) => { upd = p; } }, { store, client } as any);
-  assert.equal(upd.components[0].components[0].data.label, '1');
+  let upd: any; await suggestComponent!({ customId: 'suggestions:v:1:up', guildId: 'g1', guild, user: { id: 'u2' }, message: { flags: { has: () => true } }, update: async (p: any) => { upd = p; } }, { store, client } as any);
+  assert.equal(btnsOf(upd)[0].label, '1'); assert.equal(upd.files, undefined);
   assert.match(String(await suggestH['suggest.approve'](ctx({ id: 1 }))), /Only staff/);
   assert.match(String(await suggestH['suggest.approve'](ctx({ id: 1, reason: 'Good idea' }, true))), /Approved/);
-  const last = edits.at(-1); assert.equal(last.components[0].components[0].data.disabled, true, 'voting closed');
+  const last = edits.at(-1); assert.equal(btnsOf(last)[0].disabled, true, 'voting closed'); assert.deepEqual(last.embeds, [], 'old embed message upgraded');
   let reply: any; await suggestComponent!({ customId: 'suggestions:v:1:up', guildId: 'g1', guild, user: { id: 'u3' }, reply: async (p: any) => { reply = p; } }, { store, client } as any);
   assert.match(reply.content, /closed/);
   assert.ok(card(store.get('suggestion', 'g1:1')!, guild));

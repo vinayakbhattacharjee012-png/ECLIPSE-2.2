@@ -8,7 +8,7 @@ import { refuse } from '../../core/guard.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { catalog } from '../../registry/defs.ts';
 import { COLOR, sig } from '../../ui/theme.ts';
-import { V2, edit, panel } from '../../ui/componentsV2.ts';
+import { editFor, panel } from '../../ui/componentsV2.ts';
 import { callAI } from '../ai.ts';
 import { eph } from '../util.ts';
 
@@ -110,8 +110,7 @@ export const component: Module['component'] = async (i, d) => {
   const done = async (status: Item['status'], outcome: string) => {
     Object.assign(it, { status, outcome, by: i.user.id }); d.store.set('aiq', `${it.gid}:${it.id}`, it);
     audit(d.store, d.client, { guildId: it.gid, userId: i.user.id, targetId: it.uid, feature: `aimod.${act}`, phase: 'ok', detail: `${it.label} ${it.confidence}%: ${outcome}`.slice(0, 200) });
-    // items queued before cards keep their embed; just switch their buttons off
-    await i.message.edit(i.message.flags?.has?.(V2) ? edit(reviewCard(it)) : { components: [reviewRow(it, true)] }).catch(() => {});
+    await i.message.edit(editFor(i.message, reviewCard(it))).catch(() => {}); // also upgrades items queued as embeds
   };
   if (act === 'dismiss') { await done('dismissed', 'Dismissed — no action'); return void i.reply(eph('Dismissed.')); }
   if (act === 'delete') {

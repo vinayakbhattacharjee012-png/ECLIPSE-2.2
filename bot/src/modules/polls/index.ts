@@ -1,10 +1,12 @@
 // Polls 2.0: single / multiple / ranked choice, anonymous or public, role-restricted, timed, scheduled and recurring.
 // The old `/poll poll` command keeps working; its buttons live in the community module.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, LabelBuilder, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, MessageFlags, ModalBuilder, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import { schedule } from '../../core/scheduler.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { COLOR, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { edit, editFor, panel } from '../../ui/componentsV2.ts';
+import { pageOf, pager } from '../../ui/nav.ts';
 import { eph } from '../util.ts';
 import { parseWhen } from '../events/index.ts';
 
@@ -69,17 +71,18 @@ export function tally(p: Pick<Poll, 'mode' | 'opts'>, b: Ballots) {
 const bar = (n: number, total: number) => { const k = total ? Math.round((n / total) * 10) : 0; return '█'.repeat(k) + '░'.repeat(10 - k); };
 const showResults = (p: Poll) => !p.hide || p.status === 'closed';
 
-export function card(p: Poll, b: Ballots, g: Pick<Guild, 'name'>) {
+/** The poll message. `view` makes a private copy without voting controls (results, /poll results); `extra` adds a block (voter list). */
+export function card(p: Poll, b: Ballots, g: Pick<Guild, 'name'>, view?: { extra?: string }) {
   const t = tally(p, b), total = p.mode === 'multi' ? t.counts.reduce((a, c) => a + c, 0) : t.voters, closed = p.status === 'closed';
   const lines = p.opts.map((o, i) => showResults(p) ? `**${i + 1}.** ${o}\n${bar(t.counts[i], total)} ${t.counts[i]} · ${total ? Math.round((t.counts[i] / total) * 100) : 0}%${closed && t.winner === i ? ' 🏆' : ''}` : `**${i + 1}.** ${o}`).join('\n\n');
   const how = p.mode === 'single' ? 'one choice' : p.mode === 'multi' ? `up to ${p.max} choices` : 'rank options, best first';
-  const e = new EmbedBuilder().setColor(closed ? COLOR.warn : COLOR.brand).setTitle(`📊 ${p.q}`.slice(0, 256)).setDescription(`${p.desc ? `${p.desc.slice(0, 600)}\n\n` : ''}${lines}`.slice(0, 4000))
-    .addFields({ name: 'Voting', value: `${how} · ${p.anon ? '🕶️ anonymous' : '👥 public'}${p.hide && !closed ? ' · results hidden until close' : ''}`, inline: false },
-      { name: 'Participants', value: String(t.voters), inline: true }, { name: 'Status', value: closed ? (t.tie ? '🔒 Closed · tie' : '🔒 Closed') : p.end ? `🟢 Open · closes <t:${Math.floor(p.end / 1000)}:R>` : '🟢 Open · no end time', inline: true },
-      ...(p.roles.length ? [{ name: 'Who can vote', value: p.roles.map((r) => `<@&${r}>`).join(' '), inline: true }] : []))
-    .setFooter(brandFooter(`Poll #${p.id} · ${g.name}`.slice(0, 80)));
-  if (p.img) e.setImage(p.img);
-  return { embeds: [e], components: closed ? [] : controls(p), allowedMentions: { parse: [] as never[] } };
+  const status = closed ? (t.tie ? '🔒 Closed · tie' : '🔒 Closed') : p.end ? `🟢 Open · closes <t:${Math.floor(p.end / 1000)}:R>` : '🟢 Open · no end time';
+  const facts = `• **Voting** · ${how} · ${p.anon ? '🕶️ anonymous' : '👥 public'}${p.hide && !closed ? ' · results hidden until close' : ''}\n• **Participants** · ${t.voters}${p.roles.length ? `\n• **Who can vote** · ${p.roles.map((r) => `<@&${r}>`).join(' ')}` : ''}`;
+  return panel({
+    title: `📊 ${p.q}`.slice(0, 256), badge: status, accent: closed ? COLOR.warn : COLOR.brand, icon: 'radar', dividers: true, image: p.img,
+    body: [...(p.desc ? [p.desc.slice(0, 600)] : []), lines.slice(0, 2400), facts, ...(view?.extra ? [view.extra] : [])],
+    controls: closed || view ? [] : controls(p), ephemeral: !!view, footer: sig(`Poll #${p.id} · ${g.name}`.slice(0, 80)),
+  });
 }
 function controls(p: Poll) {
   const rows: ActionRowBuilder<any>[] = [];
@@ -99,7 +102,7 @@ const timers = new Map<string, NodeJS.Timeout>();
 function refresh(d: Pick<Deps, 'store' | 'client'>, g: Guild, p: Poll, now = false) {
   const k = key(p.gid, p.id), run = async () => {
     timers.delete(k); const fresh = getP(d.store, p.gid, p.id); if (!fresh?.msg) return;
-    const ch: any = g.channels.cache.get(fresh.ch), m = await ch?.messages?.fetch(fresh.msg).catch(() => null); if (m) await m.edit(card(fresh, getB(d.store, p.gid, p.id), g)).catch(() => {});
+    const ch: any = g.channels.cache.get(fresh.ch), m = await ch?.messages?.fetch(fresh.msg).catch(() => null); if (m) await m.edit(editFor(m, card(fresh, getB(d.store, p.gid, p.id), g))).catch(() => {});
   };
   if (now) { clearTimeout(timers.get(k)); return run(); }
   if (!timers.has(k)) timers.set(k, setTimeout(() => void run(), 3000).unref());
@@ -176,12 +179,12 @@ export const H: Record<string, Handler> = {
   async 'poll.results'(c) {
     const p = getP(c.store, c.guild.id, Number(c.a.id)); if (!p) return eph(`No poll #${c.a.id} here.`);
     if (!showResults(p) && !mayManage(p, c.actor)) return eph('Results are hidden until this poll closes.');
-    const b = getB(c.store, c.guild.id, p.id), out: any = { ...card(p, b, c.guild), components: [], flags: MessageFlags.Ephemeral };
+    const b = getB(c.store, c.guild.id, p.id); let extra: string | undefined;
     if (c.a.voters) {
       if (p.anon) return eph('⛔ This poll is anonymous. Voter identities are not shown to anyone.'); if (!mayManage(p, c.actor)) return eph('⛔ Only the creator or staff can see who voted.');
-      out.content = Object.entries(b).slice(0, 40).map(([u, v]) => `<@${u}> → ${v.map((i) => p.opts[i]).join(p.mode === 'ranked' ? ' › ' : ', ')}`).join('\n').slice(0, 1800) || 'No votes yet.'; out.allowedMentions = { parse: [] };
+      extra = `**Voters**\n${Object.entries(b).slice(0, 40).map(([u, v]) => `<@${u}> → ${v.map((i) => p.opts[i]).join(p.mode === 'ranked' ? ' › ' : ', ')}`).join('\n').slice(0, 1800) || 'No votes yet.'}`;
     }
-    return out;
+    return card(p, b, c.guild, { extra });
   },
   async 'poll.edit'(c) {
     const p = getP(c.store, c.guild.id, Number(c.a.id)); if (!p) return `No poll #${c.a.id} here.`; if (!mayManage(p, c.actor)) return '⛔ Only the creator or staff can edit this poll.';
@@ -201,11 +204,7 @@ export const H: Record<string, Handler> = {
     p.status = 'closed'; c.store.del('poll', key(p.gid, p.id)); c.store.del('pollv', key(p.gid, p.id));
     audit(c.store, c.client, { guildId: p.gid, userId: c.actor.id, feature: 'poll.delete', phase: 'ok', detail: `#${p.id}` }); return `✅ Poll #${p.id} deleted.`;
   },
-  async 'poll.history'(c) {
-    const all = c.store.entries<Poll>('poll', `${c.guild.id}:`).map(([, v]) => v).filter((p) => p.status === 'closed').sort((a, b) => b.id - a.id), per = 8, pages = Math.max(1, Math.ceil(all.length / per)), pg = Math.min(pages, Math.max(1, Number(c.a.page ?? 1)));
-    const lines = all.slice((pg - 1) * per, pg * per).map((p) => { const t = tally(p, getB(c.store, p.gid, p.id)); return `**#${p.id}** ${p.q.slice(0, 60)}\n> ${t.voters} participants · ${t.winner !== null ? `🏆 ${p.opts[t.winner]}` : t.voters ? 'tie' : 'no votes'}`; });
-    return { embeds: [new EmbedBuilder().setColor(COLOR.brand).setTitle('🗂️ Poll history').setDescription(lines.join('\n\n') || 'No closed polls yet.').setFooter(brandFooter(`Page ${pg}/${pages}`))], flags: MessageFlags.Ephemeral };
-  },
+  async 'poll.history'(c) { return historyCard(c.store, c.guild.id, Number(c.a.page ?? 1) - 1); },
   async 'poll.stats'(c) {
     const all = c.store.entries<Poll>('poll', `${c.guild.id}:`).map(([, v]) => v), closed = all.filter((p) => p.status === 'closed'), votes = all.reduce((n, p) => n + Object.keys(getB(c.store, p.gid, p.id)).length, 0);
     const avg = closed.length ? (closed.reduce((n, p) => n + Object.keys(getB(c.store, p.gid, p.id)).length, 0) / closed.length).toFixed(1) : '—';
@@ -223,7 +222,16 @@ export const H: Record<string, Handler> = {
   },
 };
 
+/** Closed polls, newest first, 8 per page with page buttons. */
+export function historyCard(s: Deps['store'], gid: string, want: unknown) {
+  const all = s.entries<Poll>('poll', `${gid}:`).map(([, v]) => v).filter((p) => p.status === 'closed').sort((a, b) => b.id - a.id), { page, pages, start } = pageOf(all.length, 8, want);
+  const lines = all.slice(start, start + 8).map((p) => { const t = tally(p, getB(s, p.gid, p.id)); return `**#${p.id}** ${p.q.slice(0, 60)}\n> ${t.voters} participants · ${t.winner !== null ? `🏆 ${p.opts[t.winner]}` : t.voters ? 'tie' : 'no votes'}`; });
+  const nav = pager('polls:hist', page, pages);
+  return panel({ title: '🗂️ Poll history', badge: `${all.length} closed poll${all.length === 1 ? '' : 's'}`, icon: 'radar', body: [lines.join('\n\n') || 'No closed polls yet. Close one with `/poll close`.'], controls: nav ? [nav] : [], ephemeral: true, footer: sig('Polls') });
+}
+
 export const component: Module['component'] = async (i, d) => {
+  if (i.customId.startsWith('polls:hist:')) return void (await i.update(edit(historyCard(d.store, i.guildId, i.customId.split(':')[2]))));
   const [, kind, ids] = i.customId.split(':'), p = getP(d.store, i.guildId, Number(ids)), g: Guild = i.guild;
   if (!p) return void i.reply(eph('This poll no longer exists.'));
   if (p.end && Date.now() >= p.end && p.status === 'open') await closePoll(d as Deps, g, p, 'timer');
@@ -241,7 +249,7 @@ export const component: Module['component'] = async (i, d) => {
   }
   if (kind === 'r') {
     if (!showResults(p) && !mayManage(p, i.member)) return void i.reply(eph('Results are hidden until this poll closes.'));
-    return void i.reply({ ...card(p, getB(d.store, p.gid, p.id), g), components: [], flags: MessageFlags.Ephemeral });
+    return void i.reply(card(p, getB(d.store, p.gid, p.id), g, {}));
   }
 };
 

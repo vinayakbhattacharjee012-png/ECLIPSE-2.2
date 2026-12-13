@@ -1,7 +1,7 @@
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, TextInputBuilder, TextInputStyle } from 'discord.js';
 import { refuse } from '../../core/guard.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { V2, edit, panel } from '../../ui/componentsV2.ts';
+import { edit, editFor, panel } from '../../ui/componentsV2.ts';
 import { pageOf, pager } from '../../ui/nav.ts';
 import { COLOR, sig } from '../../ui/theme.ts';
 import { addCase } from '../util.ts';
@@ -94,8 +94,7 @@ export const component: Module['component'] = async (i, d) => {
   a.status = act === 'ok' ? 'approved' : 'denied'; a.by = i.user.id; d.store.set('appeals', `${i.guildId}:${a.n}`, a);
   const out = act === 'ok' ? await lift(i, a, d) : 'denied';
   addCase(d.store, i.guildId, `appeal-${a.status}`, a.userId, i.user.id, `#${a.n} ${a.type}: ${out}`);
-  if (i.message.flags?.has?.(V2)) await i.update(edit(card(a, { result: out, controls: [buttons(a.n, true)] })));
-  else { await i.update({ components: [buttons(a.n, true)] }); await i.followUp(card(a, { result: out })).catch(() => {}); } // appeal posted before cards: keep the old embed, post the decision under it
+  await i.update(editFor(i.message, card(a, { result: out, controls: [buttons(a.n, true)] }))); // also upgrades appeals posted as embeds
   const u = await i.client.users.fetch(a.userId).catch(() => null);
   await u?.send(`Your ${a.type} appeal in **${i.guild.name}** was **${a.status}**.`).catch(() => {});
 };

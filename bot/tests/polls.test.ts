@@ -46,9 +46,10 @@ test('voting replaces the previous vote, honours roles and closed polls, never d
 });
 
 test('results stay hidden while voting when the poll says so, and anonymous polls never name voters', async () => {
-  const hidden = card(poll({ hide: true }), { a: [0] }, { name: 'G' }).embeds[0].data;
-  assert.doesNotMatch(hidden.description!, /█/); assert.match(hidden.fields!.find((f) => f.name === 'Voting')!.value, /hidden until close/);
-  assert.match(card(poll({ status: 'closed', hide: true }), { a: [0] }, { name: 'G' }).embeds[0].data.description!, /█/);
+  const txt = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
+  const hidden = txt(card(poll({ hide: true }), { a: [0] }, { name: 'G' }));
+  assert.doesNotMatch(hidden, /█/); assert.match(hidden, /Voting\*\* · [^"]*hidden until close/);
+  assert.match(txt(card(poll({ status: 'closed', hide: true }), { a: [0] }, { name: 'G' })), /█/);
   const s = new Store(null); s.set('poll', 'g1:1', poll({ anon: true })); s.set('pollv', 'g1:1', { u1: [0] });
   const r: any = await H['poll.results']({ store: s, guild: { id: 'g1' }, actor: { id: 'u0', permissions: { has: () => true } }, a: { id: 1, voters: true } } as any);
   assert.match(r.content, /anonymous/); assert.doesNotMatch(r.content, /u1/);
@@ -64,5 +65,5 @@ test('closing happens once, announces the winner, and a recurring poll queues it
   assert.equal(next.status, 'scheduled'); assert.ok(s.entries('jobs').length >= 1);
   // the scheduled job publishes it exactly once
   await jobs!.publish({ guildId: 'g1', data: { id: next.id } }, d); await jobs!.publish({ guildId: 'g1', data: { id: next.id } }, d);
-  assert.equal(s.get<Poll>('poll', `g1:${next.id}`)!.status, 'open'); assert.equal(sent.filter((m) => m.embeds).length, 1);
+  assert.equal(s.get<Poll>('poll', `g1:${next.id}`)!.status, 'open'); assert.equal(sent.filter((m) => m.components?.length && !m.content).length, 1);
 });

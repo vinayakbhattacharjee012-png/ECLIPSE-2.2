@@ -1,4 +1,4 @@
-import { ActionRowBuilder, AttachmentBuilder, ContainerBuilder, MessageFlags, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, ThumbnailBuilder } from 'discord.js';
+import { ActionRowBuilder, AttachmentBuilder, ContainerBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder, MessageFlags, SectionBuilder, SeparatorBuilder, SeparatorSpacingSize, TextDisplayBuilder, ThumbnailBuilder } from 'discord.js';
 import { readFileSync } from 'node:fs';
 import { BADGE, COLOR, footerText } from './theme.ts';
 
@@ -21,6 +21,8 @@ export interface PanelOpts {
   title: string; badge?: string; accent?: number; icon?: IconName; body?: string[]; controls?: ActionRowBuilder<any>[]; footer?: string; ephemeral?: boolean; thumbnail?: boolean; dividers?: boolean;
   /** Use this image URL (e.g. a member's avatar) instead of the bundled icon. */
   thumbUrl?: string;
+  /** Large image under the body (https URL). */
+  image?: string;
 }
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, Math.max(0, n - 1)) + '…' : s);
 const text = (s: string) => new TextDisplayBuilder().setContent(s);
@@ -37,6 +39,7 @@ export function panel(o: PanelOpts): V2Payload {
   else c.addSectionComponents(section.setThumbnailAccessory(new ThumbnailBuilder().setURL(o.thumbUrl ?? `attachment://${o.icon ?? 'shield'}.png`)));
   c.addSeparatorComponents(sep());
   (o.body ?? []).forEach((b, i) => { if (i) c.addSeparatorComponents(sep(!!o.dividers)); c.addTextDisplayComponents(text(take(b))); });
+  if (o.image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(o.image)));
   if (o.controls?.length) { c.addSeparatorComponents(sep()); c.addActionRowComponents(...o.controls); }
   c.addTextDisplayComponents(text(take(`-# ${o.footer ?? footerText()}`)));
   return v2(c, o.thumbnail === false || o.thumbUrl ? [] : iconFiles(), o.ephemeral);
@@ -51,8 +54,12 @@ export function v2(c: ContainerBuilder | ContainerBuilder[], files: AttachmentBu
 }
 /** Payload for editing/updating an existing V2 message: attachments already exist, so don't re-upload (avoids the 10-file cap). */
 export const edit = (p: V2Payload) => ({ flags: V2, components: p.components, allowedMentions: p.allowedMentions });
+/** Edit payload for a message that may predate cards: an embed message is switched to V2 in place
+ *  (Discord requires content/embeds cleared in the same edit) and gets the card's icon uploaded. */
+export const editFor = (msg: { flags?: { has?: (f: number) => boolean } } | null | undefined, p: V2Payload) =>
+  msg?.flags?.has?.(V2) ? edit(p) : { ...edit(p), content: null, embeds: [], ...(p.files ? { files: p.files } : {}) };
 
-const T = { row: 1, section: 9, text: 10, thumb: 11, sep: 14, container: 17 } as const;
+const T = { row: 1, section: 9, text: 10, thumb: 11, gallery: 12, sep: 14, container: 17 } as const;
 /** Count every component (nested + accessories), top-level components and TextDisplay characters. */
 export function auditV2(top: unknown[]) {
   let total = 0, chars = 0;

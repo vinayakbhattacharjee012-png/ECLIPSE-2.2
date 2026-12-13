@@ -86,14 +86,13 @@ test('appeal page click edits in place, and non-moderators are refused', async (
   assert.equal(b.calls.update.length, 0); assert.equal(b.calls.reply.length, 1);
 });
 
-test('appeal decision: card messages update in place; old embed messages get buttons off plus a result card', async () => {
+test('appeal decision updates the card in place, upgrading appeals that were posted as embeds', async () => {
   for (const v2msg of [true, false]) {
     const rows: Record<string, any> = { 'appeals|g:5': appeal(5) }, d: any = { store: fakeStore(rows) };
     const c = click('appeals:ok:5', { v2msg }); await component!(c.i, d);
     assert.equal(rows['appeals|g:5'].status, 'approved');
-    const up = c.calls.update[0];
-    if (v2msg) { ok({ ...up }); assert.match(json(up), /Result.*unbanned/); assert.equal(c.calls.followUp.length, 0); }
-    else { assert.equal(up.flags, undefined); assert.ok(up.components[0].toJSON().components.every((b: any) => b.disabled)); ok(c.calls.followUp[0]); assert.match(json(c.calls.followUp[0]), /🟢 Approved/); }
+    const up = c.calls.update[0]; assert.ok(up.flags & V2); assert.match(json(up), /Result.*unbanned/); assert.equal(c.calls.followUp.length, 0);
+    if (v2msg) assert.equal(up.files, undefined); else { assert.equal(up.content, null); assert.deepEqual(up.embeds, []); assert.ok(up.files?.length); }
     const again = click('appeals:ok:5', { v2msg }); await component!(again.i, d); // second click: already decided
     assert.equal(again.calls.update.length, 0);
   }
