@@ -469,6 +469,29 @@ d('cleanup', 'botstats', 'botstats', 'Servers, modules, uptime, RAM and storage'
 d('staffapp', 'staffapp', 'setup', 'Set up staff applications channel and review channel', { p: 'ManageGuild', risk: true, o: 'channel:c!,review_channel:c!,role:r' });
 d('staffapp', 'staffapp', 'status', 'Show staff applications statistics and overview', { p: 'ManageGuild', e: true });
 
+// ── server intelligence ──────────────────────────────────────────────────────
+d('serverintelligence', 'analytics', 'analytics', 'Complete server analytics', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'growth', 'Server growth statistics', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'engagement', 'Member engagement report', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'serveraudit', 'Complete server audit', { p: 'Administrator', e: true });
+d('serverintelligence', 'analytics', 'servermap', 'Visual server structure', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'servercompare', 'Compare server configurations', { p: 'ManageGuild', e: true, o: 'other_guild_id:s' });
+d('serverintelligence', 'analytics', 'configcheck', 'Detect configuration issues', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'permissionaudit', 'Find permission problems', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'rolehierarchy', 'Display role hierarchy', { p: 'ManageGuild', e: true });
+d('serverintelligence', 'analytics', 'healthreport', 'Generate server health reports', { p: 'ManageGuild', e: true });
+
+// ── member management ────────────────────────────────────────────────────────
+d('membermanagement', 'membercard', 'membercard', 'Generate member profile cards', { p: 'ManageGuild', e: true, o: 'user:u' });
+d('membermanagement', 'membersearch', 'membersearch', 'Search server members', { p: 'ManageGuild', e: true, o: 'query:s!' });
+d('membermanagement', 'memberhistory', 'memberhistory', 'View member history', { p: 'ManageGuild', e: true, o: 'user:u!' });
+d('membermanagement', 'memberstats', 'memberstats', 'Member statistics', { p: 'ManageGuild', e: true, o: 'user:u' });
+d('membermanagement', 'membercompare', 'membercompare', 'Compare member activity', { p: 'ManageGuild', e: true, o: 'user1:u!,user2:u!' });
+d('membermanagement', 'membermilestone', 'membermilestone', 'Track member milestones', { p: 'ManageGuild', e: true, o: 'user:u' });
+d('membermanagement', 'membertags', 'membertags', 'Add custom member tags', { p: 'ManageGuild', risk: true, o: 'user:u!,tag:s,remove:b' });
+d('membermanagement', 'memberdirectory', 'memberdirectory', 'Browse member directory', { p: 'ManageGuild', e: true, o: 'filter:s' });
+d('membermanagement', 'memberexport', 'memberexport', 'Export member information', { p: 'Administrator', risk: true, e: true, o: 'format:s' });
+
 // ── quick top-level commands & aliases ───────────────────────────────────────
 B.push(...quickBases());
 
