@@ -3,23 +3,25 @@ import assert from 'node:assert/strict';
 import { Store } from '../src/storage/store.ts';
 import { catalog } from '../src/registry/defs.ts';
 import { bindArgs, usageCard } from '../src/modules/prefix/index.ts';
-import { doneCard, problemCard } from '../src/ui/theme.ts';
+import { statusCard } from '../src/ui/cards.ts';
+const T = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
+
 import { checkGiveaway, saveLevelSettings, setLevelRole } from '../src/web/modules.ts';
 import { ECLIPSE_EMOJIS as EM } from '../src/ui/emojis.ts';
 const EM_NO = EM.system.x;
 
 test('"Needs a fix" card for a ban with no member: usage and example', async () => {
   const b = catalog.base('ban', 'ban')!, r: any = await bindArgs({} as any, b, []);
-  const e = usageCard('v.', b, r.opt).toJSON();
-  assert.equal(e.title, '🔧 Needs a fix'); assert.equal(e.description, 'Mention a server member or pass their user ID.');
-  assert.deepEqual(e.fields!.map((f) => [f.name, f.value]), [['📘 Usage', '`v.ban @user [reason]`'], ['💡 Example', '`v.ban userID [reason]`']]);
-  assert.equal(e.footer!.text, 'Eclipse · Guide');
+  const e = T(usageCard('v.', b, r.opt));
+  assert.match(e, /## 🔧 Needs a fix/); assert.match(e, /Mention a server member or pass their user ID\./);
+  assert.match(e, /📘 Usage\*\* · `v\.ban @user \[reason\]`/); assert.match(e, /💡 Example\*\* · `v\.ban userID \[reason\]`/);
+  assert.match(e, /Eclipse · Guide/);
 });
 test('refusals become cards; normal text stays text', () => {
-  assert.equal(problemCard('⛔ Target is above my role hierarchy.')!.toJSON().title, `${EM_NO} Not permitted`);
-  assert.equal(problemCard('⚠️ Invalid duration.')!.toJSON().description, 'Invalid duration.');
-  assert.equal(problemCard('✅ Banned.'), null);
-  assert.deepEqual([doneCard('✅ Banned.')!.toJSON().title, doneCard('✅ Banned.')!.toJSON().description, doneCard('🗑️ Deleted tag x.')!.toJSON().title, doneCard('Hello')], [`${EM.system.check} Done`, 'Banned.', '🗑️ Removed', null]);
+  assert.ok(T(statusCard('⛔ Target is above my role hierarchy.')).includes(`## ${EM_NO} Not permitted`));
+  assert.match(T(statusCard('⚠️ Invalid duration.')), /"content":"Invalid duration\."/);
+  assert.ok(T(statusCard('✅ Banned.')).includes(`## ${EM.system.check} Done`)); assert.match(T(statusCard('✅ Banned.')), /"content":"Banned\."/);
+  assert.match(T(statusCard('🗑️ Deleted tag x.')), /## 🗑️ Removed/); assert.equal(statusCard('Hello'), null);
 });
 test('giveaway form: days/hours rules', () => {
   assert.deepEqual(checkGiveaway({ reward: 'Nitro', days: 1, hours: 2 }), { ms: 26 * 3_600_000 });

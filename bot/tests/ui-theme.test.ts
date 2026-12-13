@@ -115,12 +115,10 @@ test('backup file validation', () => {
   assert.match(String(parseBackup(JSON.stringify({ v: 2 }))), /Eclipse backup/);
 });
 
-import { stackedEmbed } from '../src/ui/theme.ts';
-test('stacked card wraps plain values in code, keeps mentions', () => {
-  const e = stackedEmbed('danger', 'T', 'd', [['A', 'plain'], ['B', '<@1>'], ['C', 5]]).toJSON();
-  assert.deepEqual(e.fields!.map((f) => f.value), ['`plain`', '<@1>', '`5`']);
-  assert.equal(e.footer!.text, 'Eclipse · Card', 'footers are plain text: custom emoji never render there');
-  assert.match(String(e.footer!.icon_url), /^https:\/\/cdn\.discordapp\.com\/emojis\/\d+\.png$/, 'the Eclipse mark is the footer icon');
+import { factCard } from '../src/ui/cards.ts';
+test('fact card wraps plain values in code, keeps mentions', () => {
+  const e = JSON.stringify(factCard({ tone: 'danger', title: 'T', desc: 'd', fields: [['A', 'plain'], ['B', '<@1>'], ['C', 5]] }).components.map((c) => c.toJSON()));
+  assert.match(e, /A\*\* · `plain`/); assert.match(e, /B\*\* · <@1>/); assert.match(e, /C\*\* · `5`/);
 });
 
 import { accessGranted } from '../src/modules/access/grants.ts';

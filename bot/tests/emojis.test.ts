@@ -9,7 +9,8 @@ test('every emoji is either a Discord custom emoji reference or a unicode fallba
 });
 
 test('moderation titles and status cards use the Eclipse icons', async () => {
-  const { problemCard, doneCard } = await import('../src/ui/theme.ts');
-  assert.ok(problemCard('⛔ Nope')!.toJSON().title!.includes(EM.system.x));
-  assert.ok(doneCard('✅ Saved')!.toJSON().title!.includes(EM.system.check));
+  const { statusCard } = await import('../src/ui/cards.ts');
+  const t = (p: any) => JSON.stringify(p.components.map((c: any) => c.toJSON()));
+  assert.ok(t(statusCard('⛔ Nope')).includes(`## ${EM.system.x}`));
+  assert.ok(t(statusCard('✅ Saved')).includes(`## ${EM.system.check}`));
 });

@@ -1,6 +1,6 @@
 import { MessageFlags, type Message } from 'discord.js';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { stackedEmbed } from '../../ui/theme.ts';
+import { factCard } from '../../ui/cards.ts';
 import { firstTime } from '../../core/dedupe.ts';
 
 export type Match = 'contains' | 'exact' | 'starts' | 'word';
@@ -26,7 +26,7 @@ export const H: Record<string, Handler> = {
     if (trigger.length < 2) return 'The trigger needs at least 2 characters.'; if (!MATCHES.includes(match)) return `Match must be: ${MATCHES.join(' | ')}.`;
     if (cfg.items.length >= MAX_ITEMS) return `Limit reached (${MAX_ITEMS}). Remove one first.`; if (cfg.items.some((i) => i.trigger === trigger && i.match === match)) return 'That trigger already exists.';
     const it: Item = { id: cfg.next++, trigger, response, match, on: true }; cfg.items.push(it); save(c.store, c.guild.id, cfg);
-    return { embeds: [stackedEmbed('success', '🤖 Auto Responder Added', 'The bot will now reply when a message matches.', [['ID', `#${it.id}`], ['Trigger', trigger], ['Match', match], ['Reply', response]])] };
+    return factCard({ tone: 'success', title: '🤖 Auto Responder Added', desc: 'The bot will now reply when a message matches.', fields: [['ID', `#${it.id}`], ['Trigger', trigger], ['Match', match], ['Reply', response]], context: 'Auto responder' });
   },
   async 'autoresponder.remove'(c) {
     const cfg = cfgOf(c.store, c.guild.id), n = cfg.items.length; cfg.items = cfg.items.filter((i) => i.id !== Number(c.a.id)); if (cfg.items.length === n) return 'No auto responder with that ID.'; save(c.store, c.guild.id, cfg); return `🗑️ Removed #${c.a.id}.`;
@@ -39,8 +39,7 @@ export const H: Record<string, Handler> = {
   },
   async 'autoresponder.list'(c) {
     const l = cfgOf(c.store, c.guild.id).items;
-    return { embeds: [stackedEmbed('brand', '🤖 Auto Responders', l.length ? `**${l.length}** of ${MAX_ITEMS} used. Placeholders: \`{user}\` \`{username}\` \`{server}\` \`{channel}\` \`{members}\`` : 'None yet. Add one with `/autoresponder add`.',
-      l.slice(0, 20).map((i): [string, string] => [`${i.on ? '🟢' : '⚫'} #${i.id} · ${i.match}`, `**${i.trigger}**\n› ${i.response.slice(0, 120)}`]))], flags: MessageFlags.Ephemeral };
+    return factCard({ tone: 'brand', title: '🤖 Auto Responders', desc: l.length ? `**${l.length}** of ${MAX_ITEMS} used. Placeholders: \`{user}\` \`{username}\` \`{server}\` \`{channel}\` \`{members}\`` : 'None yet. Add one with `/autoresponder add`.', fields: l.slice(0, 20).map((i): [string, string] => [`${i.on ? '🟢' : '⚫'} #${i.id} · ${i.match}`, `**${i.trigger}**\n› ${i.response.slice(0, 120)}`]), context: 'Auto responder' });
   },
 };
 

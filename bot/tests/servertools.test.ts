@@ -21,6 +21,6 @@ test('announcements post, and a daily one reschedules itself', async () => {
   const ch = { isSendable: () => true, send: async (p: any) => { sent.push(p); } };
   const d: any = { store: s, client: { guilds: { cache: new Map([['g', { channels: { cache: new Map([['c', ch]]) } }]]) } } };
   await jobs!.announce({ guildId: 'g', data: { n: 1 } } as any, d);
-  assert.equal(sent.length, 1); assert.match(sent[0].embeds[0].toJSON().description, /Event tonight/);
+  assert.equal(sent.length, 1); assert.match(JSON.stringify(sent[0].components.map((c: any) => c.toJSON())), /Event tonight/);
   const a = s.get<any>('announce', 'g:1'); assert.ok(a.at > Date.now() + 86_000_000); assert.ok(s.get('jobs', a.jobId), 'next run is queued');
 });

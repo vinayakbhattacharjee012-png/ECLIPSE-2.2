@@ -41,7 +41,7 @@ export function panel(o: PanelOpts): V2Payload {
   (o.body ?? []).forEach((b, i) => { if (i) c.addSeparatorComponents(sep(!!o.dividers)); c.addTextDisplayComponents(text(take(b))); });
   if (o.image) c.addMediaGalleryComponents(new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(o.image)));
   if (o.controls?.length) { c.addSeparatorComponents(sep()); c.addActionRowComponents(...o.controls); }
-  c.addTextDisplayComponents(text(take(`-# ${o.footer ?? footerText()}`)));
+  c.addTextDisplayComponents(text(take(`-# ${o.footer ?? footerText()} · <t:${Math.floor(Date.now() / 1000)}:R>`)));
   return v2(c, o.thumbnail === false || o.thumbUrl ? [] : iconFiles(), o.ephemeral);
 }
 

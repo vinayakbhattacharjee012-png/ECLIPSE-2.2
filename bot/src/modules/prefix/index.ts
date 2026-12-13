@@ -1,6 +1,7 @@
 import { MessageFlags, type Guild, type Message } from 'discord.js';
 import type { Base, OptSpec } from '../../registry/catalog.ts';
-import { doneCard, problemCard, sig, stackedEmbed, brandFooter } from '../../ui/theme.ts';
+import { sig } from '../../ui/theme.ts';
+import { factCard, statusCard } from '../../ui/cards.ts';
 import { catalog } from '../../registry/defs.ts';
 import { direct, exec } from '../../core/dispatch.ts';
 import type { Handler, Module, Reply } from '../../core/types.ts';
@@ -94,7 +95,7 @@ export function usageCard(p: string, b: Base, opt?: OptSpec) {
   const shape = (o: OptSpec) => (o.t === 'u' ? '@user' : o.t === 'r' ? '@role' : o.t === 'c' ? '#channel' : o.t === 'a' ? '(attach file)' : o.n);
   const sample = (o: OptSpec) => (o.t === 'u' ? 'userID' : o.t === 'r' ? 'roleID' : o.t === 'c' ? 'channelID' : o.t === 'i' || o.t === 'n' ? '1' : o.t === 'b' ? 'yes' : o.t === 'a' ? '(attach file)' : o.req ? `<${o.n}>` : `[${o.n}]`);
   const one = b.opts.map((o) => (o.req || o.t === 'u' ? shape(o) : `[${shape(o)}]`)).join(' '), two = b.opts.map(sample).join(' ');
-  return stackedEmbed('warn', '🔧 Needs a fix', hintFor(opt), [['📘 Usage', `\`${cmd}${one ? ' ' + one : ''}\``], ...(two && two !== one ? [['💡 Example', `\`${cmd} ${two}\``] as [string, string]] : [])]).setFooter(brandFooter('Guide'));
+  return factCard({ tone: 'warn', title: '🔧 Needs a fix', desc: hintFor(opt), fields: [['📘 Usage', `\`${cmd}${one ? ' ' + one : ''}\``], ...(two && two !== one ? [['💡 Example', `\`${cmd} ${two}\``] as [string, string]] : [])], context: 'Guide' });
 }
 
 function parseNumberOrDuration(optName: string, raw: string): number {
@@ -179,7 +180,7 @@ export async function bindArgs(g: Guild, b: Base, t: string[], files: { url: str
 function send(m: Message, r: Reply) {
   const allowedMentions = { parse: [] as never[], repliedUser: false };
   if (!r) return;
-  if (typeof r === 'string') { const e = problemCard(r) ?? doneCard(r); return void m.reply(e ? { embeds: [e], allowedMentions } : { content: r, allowedMentions }).catch(() => {}); }
+  if (typeof r === 'string') { const e = statusCard(r, false); return void m.reply(e ? { ...e, allowedMentions } : { content: r, allowedMentions }).catch(() => {}); }
   if ((r as any).modal) return void m.reply({ content: 'Use the slash command for this one.', allowedMentions }).catch(() => {});
   const { flags, modal, ...rest } = r as any;
   void modal;
@@ -218,7 +219,7 @@ export const hook: Module['hook'] = (d) => {
     }
     const bound = await bindArgs(m.guild, base, rest, [...(m.attachments?.values() ?? [])]);
     if ('err' in bound) {
-      return void m.reply({ embeds: [usageCard(p, base, bound.opt)], allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
+      return void m.reply({ ...usageCard(p, base, bound.opt), allowedMentions: { parse: [], repliedUser: false } }).catch(() => {});
     }
     const actor = m.member ?? (await m.guild.members.fetch(m.author.id).catch(() => null));
     if (!actor) return;

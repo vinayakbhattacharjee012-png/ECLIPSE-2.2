@@ -1,4 +1,5 @@
-import { doneCard, eclipseEmbed, problemCard } from '../ui/theme.ts';
+import { notice, statusCard } from '../ui/cards.ts';
+import { edit } from '../ui/componentsV2.ts';
 import { reportError } from './sentinel.ts';
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, type Client, type Guild, type GuildMember, type GuildTextBasedChannel } from 'discord.js';
 import { catalog } from '../registry/defs.ts';
@@ -130,7 +131,12 @@ export async function exec(deps: Deps, x: ExecCtx, entry: Entry, a: Record<strin
 }
 
 /** The confirmation prompt shown before a risky action. */
-const confirmCard = (text: string) => eclipseEmbed('warning', 'Please confirm', `${text}\n\n-# Only you can answer. This expires in 30 seconds.`);
+const confirmRow = () => new ActionRowBuilder<ButtonBuilder>().addComponents(
+  new ButtonBuilder().setCustomId('cf:ok').setLabel('Confirm').setStyle(ButtonStyle.Danger),
+  new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));
+const confirmCard = (text: string) => notice('warning', '⚠️ Please confirm', `${text}\n\n-# Only you can answer. This expires in 5 minutes.`, { controls: [confirmRow()] });
+const timedOut = () => edit(notice('warning', '⌛ Timed out', 'No answer within 5 minutes, so nothing was done.'));
+const decided = (ok: boolean) => edit(ok ? notice('success', '✅ Confirmed', 'Working on it…') : notice('info', '↩️ Cancelled', 'Nothing was changed.'));
 
 /** A short, safe explanation of an error for the person who clicked: no stack traces, no internal details. */
 export function friendlyError(e: any): string {
@@ -149,58 +155,43 @@ export const unanswerable = (e: any) => e?.code === 10062 || e?.code === 40060;
 export const STALE = '⚠️ This panel was made before the last update. Run its command again to get a fresh one.';
 
 export async function confirmUI(i: any, text: string): Promise<boolean> {
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId('cf:ok').setLabel('Confirm').setStyle(ButtonStyle.Danger),
-    new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary));
-  const payload = { embeds: [confirmCard(text)], components: [row] };
-  const msg = i.deferred || i.replied ? await i.editReply(payload) : (await i.reply({ ...payload, withResponse: true })).resource.message;
+  const payload = confirmCard(text);
+  const msg = i.deferred || i.replied ? await i.editReply(edit(payload)) : (await i.reply({ ...payload, withResponse: true })).resource.message;
   let b: any;
   try {
     b = await msg.awaitMessageComponent({ filter: (x: any) => x.user.id === i.user.id && x.customId.startsWith('cf:'), time: 300_000 });
-  } catch { await i.editReply({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 5 minutes, so nothing was done.')], components: [] }).catch(() => {}); return false; }
+  } catch { await i.editReply(timedOut()).catch(() => {}); return false; }
   // The click is the decision; failing to redraw the prompt must not cancel what the user confirmed.
-  await b.update({ content: '', embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] }).catch(() => {});
+  await b.update(decided(b.customId === 'cf:ok')).catch(() => {});
   return b.customId === 'cf:ok';
 }
 
 async function messageConfirmUI(message: any, actorId: string, text: string): Promise<boolean> {
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-    new ButtonBuilder().setCustomId('cf:ok').setLabel('Confirm').setStyle(ButtonStyle.Danger),
-    new ButtonBuilder().setCustomId('cf:no').setLabel('Cancel').setStyle(ButtonStyle.Secondary),
-  );
-  const prompt = await message.reply({
-    embeds: [confirmCard(text)],
-    components: [row],
-    allowedMentions: { repliedUser: false },
-  }).catch(() => null);
+  const prompt = await message.reply({ ...confirmCard(text), allowedMentions: { parse: [], repliedUser: false } }).catch(() => null);
   if (!prompt) return false;
   let b: any;
   try {
-    b = await prompt.awaitMessageComponent({
-      filter: (x: any) => x.user.id === actorId && x.customId.startsWith('cf:'),
-      time: 300_000,
-    });
+    b = await prompt.awaitMessageComponent({ filter: (x: any) => x.user.id === actorId && x.customId.startsWith('cf:'), time: 300_000 });
   } catch {
-    await prompt.edit({ embeds: [eclipseEmbed('warning', 'Timed out', 'No answer within 5 minutes, so nothing was done.')], components: [] }).catch(() => {});
+    await prompt.edit(timedOut()).catch(() => {});
     return false;
   }
-  await b.update({ embeds: [b.customId === 'cf:ok' ? eclipseEmbed('success', 'Confirmed', 'Working on it…') : eclipseEmbed('info', 'Cancelled', 'Nothing was changed.')], components: [] }).catch(() => {});
+  await b.update(decided(b.customId === 'cf:ok')).catch(() => {});
   return b.customId === 'cf:ok';
 }
 
 /** Send a handler Reply on an interaction (auto-defer after 2s so nothing times out). */
 export async function respond(i: any, r: Reply) {
   if (!r) return;
-  const e = typeof r === 'string' ? problemCard(r) : null, ok = typeof r === 'string' && !e ? doneCard(r) : null;
-  const o: Exclude<Reply, string | void> = e ? { embeds: [e], flags: MessageFlags.Ephemeral } : ok ? { embeds: [ok], allowedMentions: { parse: [] } } : typeof r === 'string' ? { content: r } : r;
+  const o: Exclude<Reply, string | void> = typeof r === 'string' ? statusCard(r) ?? { content: r } : r;
   if (o.modal) return i.showModal(o.modal).catch(() => {});
   try {
     if (i.deferred || i.replied) { const { flags, ...rest } = o as any; return await i.editReply({ components: [], ...rest, ...((Number(flags) & MessageFlags.IsComponentsV2) ? { flags: MessageFlags.IsComponentsV2 } : {}) }); }
     return await i.reply(o);
   } catch (err: any) {
     if (err?.code === 10062 || err?.code === 40060 || /already been acknowledged|unknown interaction/i.test(err?.message)) {
-      const { flags, ...rest } = o as any;
-      return await i.followUp({ components: [], ...rest }).catch(() => {});
+      const { flags, ...rest } = o as any; // keep V2/ephemeral bits: a card without its V2 flag is rejected
+      return await i.followUp({ components: [], ...rest, ...(flags ? { flags: Number(flags) & (MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral) } : {}) }).catch(() => {});
     }
     throw err;
   }

@@ -15,7 +15,7 @@ import { Limiter } from './core/limiter.ts';
 import { catalog } from './registry/defs.ts';
 import { HOOK_MODULES, MODULE_NAMES, loadModule } from './core/modules.ts';
 import { STALE, autoDefer, direct, exec, findEntry, friendlyError, guardAnswer, respond, resolveRun, unanswerable } from './core/dispatch.ts';
-import { problemCard } from './ui/theme.ts';
+import { statusCard } from './ui/cards.ts';
 import { startScheduler, stopScheduler } from './core/scheduler.ts';
 import { InstanceLeaseManager } from './core/lease.ts';
 import { firstTime } from './core/dedupe.ts';
@@ -891,7 +891,7 @@ class EclipseRuntime {
               flags: MessageFlags.Ephemeral,
             });
           }
-          if (!mod?.component) return void (await i.reply({ embeds: [problemCard(STALE)!], flags: MessageFlags.Ephemeral }).catch(() => {}));
+          if (!mod?.component) return void (await i.reply(statusCard(STALE)!).catch(() => {}));
           await mod.component(i, deps);
           guard.settle();
           return;
@@ -899,7 +899,7 @@ class EclipseRuntime {
       } catch (e) {
         this.log('warn', `Interaction error: ${(e as Error).message}`);
         if (i.isRepliable() && !unanswerable(e)) {
-          const p = { embeds: [problemCard(friendlyError(e))!], flags: MessageFlags.Ephemeral } as const;
+          const p = statusCard(friendlyError(e))!;
           (i.deferred || i.replied ? i.followUp(p) : i.reply(p)).catch(() => {});
         }
       }

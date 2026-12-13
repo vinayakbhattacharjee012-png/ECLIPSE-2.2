@@ -62,31 +62,19 @@ export const KINDS = {
   stats: { tone: 'brand', icon: EM.information.compass, label: 'Statistics' },
 } as const satisfies Record<string, { tone: Tone; icon: string; label: string }>;
 export type Kind = keyof typeof KINDS;
-export function eclipseEmbed(kind: Kind, title: string, description?: string): EmbedBuilder {
-  const k = KINDS[kind], e = new EmbedBuilder().setColor(COLOR[k.tone]).setTitle(`${k.icon} ${title}`.slice(0, 256)).setFooter(brandFooter(k.label)).setTimestamp();
-  if (description) e.setDescription(description.slice(0, 4000));
-  return e;
-}
 
-/** Stacked card in the Server Snapshot style: thumbnail, one field per line, values in code boxes (mentions/timestamps/code stay as-is). */
-export function stackedEmbed(tone: Tone, title: string, description: string, fields: [string, string | number][] = [], thumb?: string | null): EmbedBuilder {
-  const e = new EmbedBuilder().setColor(COLOR[tone]).setTitle(title.slice(0, 256)).setDescription(description.slice(0, 2000)).setFooter(brandFooter('Card')).setTimestamp();
-  if (thumb) e.setThumbnail(thumb);
-  const fmt = (v: string | number) => { const s = String(v); return /^[<`]|\n/.test(s) ? s.slice(0, 1000) : `\`${s.slice(0, 900) || '—'}\``; };
-  if (fields && fields.length > 0) {
-    e.addFields(fields.slice(0, 25).map(([name, v]) => ({ name, value: fmt(v) })));
-  }
-  return e;
-}
-
-/** A refusal or problem message (starting ⛔, ⚠️, ⏳ or ⌛) as the same "here to help" card everywhere; null for normal text. */
-export function problemCard(text: string): EmbedBuilder | null {
-  const m = /^(⛔|⚠️|⏳|⌛)\s*/u.exec(text); if (!m) return null;
+/** A status reply (⛔ ⚠️ ⏳ ⌛ ✅ 🗑️ at the start) as kind + title + body, or null for normal text. Cards are built in ui/cards.ts. */
+export function statusOf(text: string): { kind: Kind; title: string; body: string; problem: boolean } | null {
+  const m = /^(⛔|⚠️|⏳|⌛|✅|🗑️)\s*/u.exec(text); if (!m) return null;
   const body = text.slice(m[0].length);
-  if (m[1] === '⛔') return eclipseEmbed('error', 'Not permitted', body || 'You can\'t do that here.');
-  if (m[1] === '⏳') return eclipseEmbed('warning', 'Cooling down', body || 'Try again in a moment.').setTitle(`${EM.system.timeout} Cooling down`);
-  if (m[1] === '⌛') return eclipseEmbed('warning', 'Expired', body || 'This control is no longer active.').setTitle(`${EM.system.timeout} Expired`);
-  return eclipseEmbed('warning', 'Needs a fix', body || 'Check the command and try again.');
+  switch (m[1]) {
+    case '⛔': return { kind: 'error', title: `${EM.system.x} Not permitted`, body: body || "You can't do that here.", problem: true };
+    case '⏳': return { kind: 'warning', title: `${EM.system.timeout} Cooling down`, body: body || 'Try again in a moment.', problem: true };
+    case '⌛': return { kind: 'warning', title: `${EM.system.timeout} Expired`, body: body || 'This control is no longer active.', problem: true };
+    case '⚠️': return { kind: 'warning', title: `${EM.system.warning} Needs a fix`, body: body || 'Check the command and try again.', problem: true };
+    case '🗑️': return { kind: 'success', title: '🗑️ Removed', body: body || 'Removed.', problem: false };
+    default: return { kind: 'success', title: `${EM.system.check} Done`, body: body || 'Done.', problem: false };
+  }
 }
 
 /** Inline fields laid out in rows of 3 (padded so a short last row stays aligned on phones). */
@@ -98,9 +86,4 @@ export function inlineFields(e: EmbedBuilder, pairs: [string, string | number][]
 
 /** Brand line for Components V2 text, where custom emoji render. Classic embed footers use brandFooter(). */
 export const sig = (context: string) => `${EM.system.eclipse} Eclipse · ${context}`;
-export const doneCard = (text: string): EmbedBuilder | null => {
-  const m = /^(✅|🗑️)\s*/u.exec(text); if (!m) return null;
-  const e = eclipseEmbed('success', m[1] === '🗑️' ? 'Removed' : 'Done', text.slice(m[0].length) || (m[1] === '🗑️' ? 'Removed.' : 'Done.'));
-  return m[1] === '🗑️' ? e.setTitle('🗑️ Removed') : e;
-};
 
