@@ -38,7 +38,8 @@ test('scan: queues a flagged message for review and never punishes on its own', 
   const s = setup();
   const it = await scan(s.d, s.msg as any, s.fake('{"label":"threat","confidence":88,"reason":"threatening"}'));
   assert.equal(it?.band, 'likely'); assert.equal(it?.status, 'pending'); assert.equal(s.posted.length, 1);
-  assert.equal(s.posted[0].components[0].components.length, 4, 'delete / warn / timeout / dismiss for staff');
+  const btns = (p: any) => p.components[0].toJSON().components.filter((x: any) => x.type === 1).flatMap((r: any) => r.components);
+  assert.equal(btns(s.posted[0]).length, 4, 'delete / warn / timeout / dismiss for staff');
   assert.equal(await scan(s.d, s.msg as any, s.fake('{"label":"ok","confidence":95}')), null);
   s.store.set('cfg:aimod', 'g1', { on: false, channel: 'rev', threshold: 80 });
   assert.equal(await scan(s.d, s.msg as any, s.fake('{"label":"threat","confidence":99}')), null, 'off means off');
@@ -48,9 +49,11 @@ test('review buttons: staff only, dismiss closes the item once', async () => {
   const s = setup(); const it = (await scan(s.d, s.msg as any, s.fake('{"label":"spam","confidence":60}')))!; assert.equal(it.band, 'uncertain');
   let out: any; const edits: any[] = [];
   const i = (staff: boolean, act: string): any => ({ customId: `aimod:act:${it.id}:${act}`, guildId: 'g1', guild: s.guild, user: { id: staff ? 'mod' : 'u9' }, memberPermissions: { has: () => staff },
-    message: { edit: async (p: any) => void edits.push(p) }, reply: async (p: any) => { out = p; } });
+    message: { flags: { has: () => true }, edit: async (p: any) => void edits.push(p) }, reply: async (p: any) => { out = p; } });
   await component!(i(false, 'dismiss'), s.d as any); assert.match(out.content, /Only staff/);
   await component!(i(true, 'dismiss'), s.d as any); assert.equal(s.store.get<Item>('aiq', `g1:${it.id}`)!.status, 'dismissed');
-  assert.equal(edits[0].components[0].components[0].data.disabled, true);
+  const off = edits[0].components[0].toJSON().components.filter((x: any) => x.type === 1).flatMap((r: any) => r.components);
+  assert.ok(off.length === 4 && off.every((b: any) => b.disabled)); assert.equal(edits[0].files, undefined);
+  assert.match(JSON.stringify(edits[0].components[0].toJSON()), /Outcome\*\* · Dismissed/);
   await component!(i(true, 'warn'), s.d as any); assert.match(out.content, /Already dismissed/);
 });

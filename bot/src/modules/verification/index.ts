@@ -4,10 +4,9 @@ import { mark } from '../onboarding/index.ts';
 import { gate, refuse } from '../../core/guard.ts';
 import { checkRole, isDangerous } from '../../core/hierarchy.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
-import { panel, rows } from '../../ui/componentsV2.ts';
+import { edit, panel, rows } from '../../ui/componentsV2.ts';
 import { target } from '../util.ts';
-import { FLOWS, STATE_TTL, isFlow, newState, pagesOf, quizOK, scrollPage, type Flow, type ScrollState } from './scroll.ts';
-import { successEmbed, warnEmbed } from '../../ui/theme.ts';
+import { FLOWS, STATE_TTL, isFlow, newState, pagesOf, quizOK, scrollPage, verifyNote, type Flow, type ScrollState } from './scroll.ts';
 import { CHALLENGE_TTL, COOLDOWN_MS, LEVELS, MAX_TRIES, check, makeChallenge, needsChallenge, resolveLevel, type Difficulty, type Failure, type Level, type Mode } from './challenge.ts';
 import { ECLIPSE_EMOJIS as EM } from '../../ui/emojis.ts';
 
@@ -96,14 +95,14 @@ async function failAttempt(i: any, d: Deps, g: VerifyCfg, f: { n: number; until:
 /** The scroll reader's steps. Returns true when it handled the interaction. */
 async function scrollFlow(i: any, d: Deps, g: VerifyCfg & { flow: Flow }, f: { n: number; until: number }, fk: string): Promise<boolean> {
   const [, act, arg] = String(i.customId).split(':'), pages = pagesOf(g.flow, g.pages), lastIdx = pages.length - 1;
-  const show = (p: any) => (i.isButton() || i.isFromMessage?.() ? i.update(p) : i.reply({ ...p, flags: MessageFlags.Ephemeral }));
+  const show = (p: any) => (i.isButton() || i.isFromMessage?.() ? i.update(edit(p)) : i.reply(p)); // p is an ephemeral V2 card
   const end = async (how: string) => { d.store.del('vscroll', fk); const ok = await grant(i, d, g, how);
-    return show({ embeds: [ok ? successEmbed('✅ Verified!', `Welcome to **${i.guild.name}**. You now have access to the server.`) : warnEmbed('⚠️ Almost there', 'I could not give you the member role. Please tell the staff.')], components: [] }); };
-  const wrong = async () => { d.store.del('vscroll', fk); return show({ embeds: [warnEmbed(`${EM.system.x} Not quite`, await failAttempt(i, d, g, f, fk))], components: [] }); };
-  if (act === 'start' && i.isButton()) { const st = newState(); d.store.set('vscroll', fk, st); await i.reply({ ...scrollPage(g.flow, pages, 0, st, i.guild.name, g.question), flags: MessageFlags.Ephemeral }); return true; }
+    return show(ok ? verifyNote('success', '✅ Verified!', `Welcome to **${i.guild.name}**. You now have access to the server.`) : verifyNote('warn', '⚠️ Almost there', 'I could not give you the member role. Please tell the staff.')); };
+  const wrong = async () => { d.store.del('vscroll', fk); return show(verifyNote('warn', `${EM.system.x} Not quite`, await failAttempt(i, d, g, f, fk))); };
+  if (act === 'start' && i.isButton()) { const st = newState(); d.store.set('vscroll', fk, st); await i.reply(scrollPage(g.flow, pages, 0, st, i.guild.name, g.question)); return true; }
   if (!['pg', 'ok', 'emo', 'quiz', 'qa'].includes(act)) return false;
   const st = d.store.get<ScrollState>('vscroll', fk);
-  if (!st || st.exp < Date.now()) { await show({ embeds: [warnEmbed('⌛ Expired', 'This verification timed out. Press **Start Verification** again.')], components: [] }); return true; }
+  if (!st || st.exp < Date.now()) { await show(verifyNote('warn', '⌛ Expired', 'This verification timed out. Press **Start Verification** again.')); return true; }
   if (act === 'pg') { const p = Math.min(Math.max(0, Number(arg) || 0), lastIdx); st.seen = Math.max(st.seen, p); st.exp = Date.now() + STATE_TTL; d.store.set('vscroll', fk, st); await show(scrollPage(g.flow, pages, p, st, i.guild.name, g.question)); return true; }
   if (st.seen < lastIdx) { await refuse(i, '📜 Read every page first: use **Next ▶** to reach the end.'); return true; } // can't skip the rules by replaying an old button
   if (act === 'ok' && (g.flow === 'scroll' || g.flow === 'fast')) { await end('scroll'); return true; }

@@ -2,7 +2,8 @@ import { AutoModerationActionType as AT, AutoModerationRuleEventType, AutoModera
 import { resolveLogChannelId } from '../core/audit.ts';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { bar } from '../ui/theme.ts';
-import { addCase, card, gcfg, setGcfg, userCases } from './util.ts';
+import { factCard } from '../ui/cards.ts';
+import { addCase, gcfg, setGcfg, userCases } from './util.ts';
 import {
   evaluateAutoMod5Message,
   getAutoMod5Config,
@@ -69,7 +70,7 @@ export const H: Record<string, Handler> = {
   async status(c) {
     const cfg = cfgOf(c.store, c.guild.id);
     const n = Object.values(cfg.rules).filter((r) => r.on).length, tot = Object.keys(cfg.rules).length;
-    return { embeds: [card(`Automod · ${bar(n, tot, 8)} ${n}/${tot} rules`, Object.entries(cfg.rules).map(([k, r]) => `${r.on ? '🟢' : '⚫'} **${k}** limit \`${r.limit}\` → ${r.action}`).join('\n') + `\n\n**Escalation** timeout@${cfg.esc.timeout} · kick@${cfg.esc.kick} · ban@${cfg.esc.ban}\n**Timeout** ${cfg.timeoutMin}m · **Notify** ${cfg.notify ? 'on' : 'off'}\n**Words** ${cfg.words.length} · **Allowed domains** ${cfg.allow.join(', ') || 'none'}\n**Exempt** ${cfg.exemptChannels.map((x) => `<#${x}>`).join(' ') || 'no channels'} · ${cfg.exemptRoles.map((x) => `<@&${x}>`).join(' ') || 'no roles'}`)] };
+    return factCard({ tone: 'brand', title: `Automod · ${bar(n, tot, 8)} ${n}/${tot} rules`, desc: Object.entries(cfg.rules).map(([k, r]) => `${r.on ? '🟢' : '⚫'} **${k}** limit \`${r.limit}\` → ${r.action}`).join('\n') + `\n\n**Escalation** timeout@${cfg.esc.timeout} · kick@${cfg.esc.kick} · ban@${cfg.esc.ban}\n**Timeout** ${cfg.timeoutMin}m · **Notify** ${cfg.notify ? 'on' : 'off'}\n**Words** ${cfg.words.length} · **Allowed domains** ${cfg.allow.join(', ') || 'none'}\n**Exempt** ${cfg.exemptChannels.map((x) => `<#${x}>`).join(' ') || 'no channels'} · ${cfg.exemptRoles.map((x) => `<@&${x}>`).join(' ') || 'no roles'}`, context: 'Automod' });
   },
   async escalate(c) {
     const cfg = cfgOf(c.store, c.guild.id), [t, k, b] = [c.a.timeout_at, c.a.kick_at, c.a.ban_at].map(Number);

@@ -1,13 +1,14 @@
 // AI moderation assistant. It only SUGGESTS: flagged messages go to a staff review queue, and every action a reviewer picks runs
 // through the normal moderation commands with their permission and hierarchy checks. Nothing is punished automatically.
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, MessageFlags, PermissionFlagsBits as P, type GuildMember, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits as P, type GuildMember, type Message } from 'discord.js';
 import { audit } from '../../core/audit.ts';
 import { direct, exec, respond } from '../../core/dispatch.ts';
 import { aiConfigured, AI_SETUP_NOTICE } from '../../core/env.ts';
 import { refuse } from '../../core/guard.ts';
 import type { Deps, Handler, Module } from '../../core/types.ts';
 import { catalog } from '../../registry/defs.ts';
-import { COLOR, sig, brandFooter } from '../../ui/theme.ts';
+import { COLOR, sig } from '../../ui/theme.ts';
+import { V2, edit, panel } from '../../ui/componentsV2.ts';
 import { callAI } from '../ai.ts';
 import { eph } from '../util.ts';
 
@@ -43,18 +44,20 @@ export function allowScan(gid: string, uid: string, now = Date.now()) {
 
 const ACTS = { delete: 'Delete message', warn: 'Warn', timeout: 'Timeout 10m', dismiss: 'Dismiss' } as const;
 type Act = keyof typeof ACTS;
+const reviewRow = (it: Item, off: boolean) => new ActionRowBuilder<ButtonBuilder>().addComponents((Object.keys(ACTS) as Act[]).map((a) =>
+  new ButtonBuilder().setCustomId(`aimod:act:${it.id}:${a}`).setLabel(ACTS[a]).setStyle(a === 'dismiss' ? ButtonStyle.Secondary : a === 'delete' ? ButtonStyle.Primary : ButtonStyle.Danger).setDisabled(off)));
+/** Staff review card (Components V2) with the four decision buttons inside it. */
 export function reviewCard(it: Item) {
   const done = it.status !== 'pending';
-  const e = new EmbedBuilder().setColor(done ? COLOR.neutral : it.band === 'likely' ? COLOR.danger : COLOR.warn)
-    .setTitle(`${it.band === 'likely' ? '🚩 Likely' : '❔ Uncertain'}: ${it.label} · ${it.confidence}%`)
-    .setDescription(`> ${it.excerpt.replace(/\n/g, '\n> ')}`.slice(0, 1500))
-    .addFields({ name: 'Author', value: `<@${it.uid}>`, inline: true }, { name: 'Message', value: `https://discord.com/channels/${it.gid}/${it.ch}/${it.msg}`, inline: true },
-      { name: 'Why the AI flagged it', value: it.reason || '—' })
-    .setFooter(brandFooter(done ? `AI Review · ${it.status} by staff` : 'AI Review · suggestion only, staff decide')).setTimestamp(it.ts);
-  if (done) e.addFields({ name: 'Outcome', value: `${it.outcome ?? it.status}${it.by ? ` — <@${it.by}>` : ''}` });
-  const row = new ActionRowBuilder<ButtonBuilder>().addComponents((Object.keys(ACTS) as Act[]).map((a) =>
-    new ButtonBuilder().setCustomId(`aimod:act:${it.id}:${a}`).setLabel(ACTS[a]).setStyle(a === 'dismiss' ? ButtonStyle.Secondary : a === 'delete' ? ButtonStyle.Primary : ButtonStyle.Danger).setDisabled(done)));
-  return { embeds: [e], components: [row], allowedMentions: { parse: [] as never[] } };
+  return panel({
+    title: `${it.band === 'likely' ? '🚩 Likely' : '❔ Uncertain'}: ${it.label} · ${it.confidence}%`, icon: 'radar', dividers: true,
+    accent: done ? COLOR.neutral : it.band === 'likely' ? COLOR.danger : COLOR.warn,
+    body: [
+      `> ${it.excerpt.replace(/\n/g, '\n> ')}`.slice(0, 1500),
+      `• **Author** · <@${it.uid}>\n• **Message** · https://discord.com/channels/${it.gid}/${it.ch}/${it.msg}\n• **Flagged** · <t:${Math.floor(it.ts / 1000)}:R>\n**Why the AI flagged it**\n${it.reason || '—'}${done ? `\n**Outcome** · ${it.outcome ?? it.status}${it.by ? ` — <@${it.by}>` : ''}` : ''}`,
+    ],
+    controls: [reviewRow(it, done)], footer: sig(done ? `AI Review · ${it.status} by staff` : 'AI Review · suggestion only, staff decide'),
+  });
 }
 
 /** Classify one message and queue it for review if it crosses the band. Returns the queued item (for tests). */
@@ -107,7 +110,8 @@ export const component: Module['component'] = async (i, d) => {
   const done = async (status: Item['status'], outcome: string) => {
     Object.assign(it, { status, outcome, by: i.user.id }); d.store.set('aiq', `${it.gid}:${it.id}`, it);
     audit(d.store, d.client, { guildId: it.gid, userId: i.user.id, targetId: it.uid, feature: `aimod.${act}`, phase: 'ok', detail: `${it.label} ${it.confidence}%: ${outcome}`.slice(0, 200) });
-    await i.message.edit(reviewCard(it)).catch(() => {});
+    // items queued before cards keep their embed; just switch their buttons off
+    await i.message.edit(i.message.flags?.has?.(V2) ? edit(reviewCard(it)) : { components: [reviewRow(it, true)] }).catch(() => {});
   };
   if (act === 'dismiss') { await done('dismissed', 'Dismissed — no action'); return void i.reply(eph('Dismissed.')); }
   if (act === 'delete') {

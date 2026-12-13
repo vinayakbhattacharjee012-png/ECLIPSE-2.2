@@ -3,8 +3,8 @@ import { callAI } from '../ai.ts';
 import type { Deps, HCtx, Handler, Module } from '../../core/types.ts';
 import { isSentinelAdmin, type Incident } from '../../core/incidents.ts';
 import { Breaker } from '../../core/resilience.ts';
-import { card } from '../util.ts';
-const out = (title: string, desc: string) => ({ embeds: [card(title, desc)], allowedMentions: { parse: [] as never[] } });
+import { factCard } from '../../ui/cards.ts';
+const out = (title: string, desc: string) => factCard({ tone: 'brand', title, desc, context: 'Sentinel' });
 
 export const DIAG_PER_HOUR = 6, DIAG_TTL_MS = 24 * 3_600_000;
 const ai = new Breaker(3, 5 * 60_000);

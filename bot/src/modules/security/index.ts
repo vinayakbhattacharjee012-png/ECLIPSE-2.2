@@ -1,5 +1,6 @@
-import { BADGE, inlineFields, sig, successEmbed, warnEmbed, brandFooter } from '../../ui/theme.ts';
-import { EmbedBuilder, ActionRowBuilder, AuditLogEvent as A, ButtonBuilder, ButtonStyle, ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
+import { BADGE, COLOR, sig } from '../../ui/theme.ts';
+import { factCard } from '../../ui/cards.ts';
+import { ActionRowBuilder, AuditLogEvent as A, ButtonBuilder, ButtonStyle, ChannelType, LabelBuilder, ModalBuilder, PermissionFlagsBits as P, StringSelectMenuBuilder, TextInputBuilder, TextInputStyle, type Guild, type GuildMember } from 'discord.js';
 import { audit, resolveLogChannelId } from '../../core/audit.ts';
 import { done, gate, refuse } from '../../core/guard.ts';
 import { DANGEROUS_PERMS, isDangerous } from '../../core/hierarchy.ts';
@@ -28,7 +29,7 @@ export async function incident(d: Lite, g: Guild, guard: string, by: string, not
   audit(d.store, d.client, { guildId: g.id, userId: by, feature: `incident.${guard}`, phase: 'ok', detail: note.slice(0, 300) });
   const ch = logChannel(d, g); if (!ch?.isSendable()) return;
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(new ButtonBuilder().setCustomId('security:panic:alert').setLabel('Panic Lockdown').setStyle(ButtonStyle.Danger), new ButtonBuilder().setCustomId('security:recover:alert').setLabel('Recover / Unlock').setStyle(ButtonStyle.Success));
-  await ch.send(panel({ title: opts.title ?? `${EM.security.warning} Security incident`, badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: 0xef4444, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
+  await ch.send(panel({ title: opts.title ?? `${EM.security.warning} Security incident`, badge: opts.label ?? GUARDS[guard]?.label ?? guard, accent: COLOR.danger, icon: 'shield', body: [rows([['Actor', `<@${by}>`], ['Detail', note.slice(0, 500)], ['When', `<t:${Math.floor(Date.now() / 1000)}:R>`]])], controls: [row] })).catch(() => {});
 }
 
 /** Quarantine = remember + strip every removable role, then add the quarantine role. Reversible via release(). */
@@ -159,21 +160,21 @@ export const H: Record<string, Handler> = {
     const id = c.a.user?.id ?? c.a.role?.id; if (!id) return 'Provide a user or a role.'; const s = cfgOf(c.store, c.guild.id);
     s.trusted = c.a.remove ? s.trusted.filter((x) => x !== id) : [...new Set([...s.trusted, id])].slice(0, 100); saveSec(c.store, c.guild.id, s); return `✅ ${c.a.remove ? 'Removed from' : 'Added to'} the anti-nuke whitelist.`;
   },
-  async 'antinuke.incidents'(c) { const s = cfgOf(c.store, c.guild.id); return panel({ title: 'Security incidents', ephemeral: true, accent: 0xef4444, body: [s.incidents.slice(-10).reverse().map((x) => `> <t:${Math.floor(x.ts / 1000)}:R> **${GUARDS[x.guard]?.label ?? x.guard}** — <@${x.by}>: ${x.note.slice(0, 120)}`).join('\n') || '> None.'] }); },
+  async 'antinuke.incidents'(c) { const s = cfgOf(c.store, c.guild.id); return panel({ title: 'Security incidents', ephemeral: true, accent: COLOR.danger, body: [s.incidents.slice(-10).reverse().map((x) => `> <t:${Math.floor(x.ts / 1000)}:R> **${GUARDS[x.guard]?.label ?? x.guard}** — <@${x.by}>: ${x.note.slice(0, 120)}`).join('\n') || '> None.'] }); },
   async 'antinuke.approvebot'(c) { const s = cfgOf(c.store, c.guild.id); s.approvedBots = [...new Set([...s.approvedBots, String(c.a.botid)])]; saveSec(c.store, c.guild.id, s); return '✅ Bot approved to be added.'; },
   async 'antinuke.role'(c) { const r = c.a.role; if (isDangerous(r) || r.managed) return '⛔ Quarantine role must be unmanaged and have no dangerous permissions.'; const s = cfgOf(c.store, c.guild.id); s.quarantine = r.id; saveSec(c.store, c.guild.id, s); return `✅ Quarantine role: ${r}. Make sure it cannot see your channels.`; },
   async 'antinuke.quarantine'(c) {
     const t = await target(c, c.a.user); if (t.err) return `⛔ ${t.err}`; if (!t.member) return 'That user is not in the server.';
     const why = String(c.a.reason ?? 'no reason'), e = await quarantine(c, c.guild, t.member, `quarantine by ${c.actor.user.tag}: ${why}`);
-    if (e) return { embeds: [warnEmbed('⚠️ Could not quarantine', e)] };
-    return { embeds: [inlineFields(warnEmbed(BADGE.quarantined, `<@${t.member.id}> lost their roles and can only see the quarantine area.\nUndo with \`/unquarantine\`.`), [['Member', `<@${t.member.id}>`], ['By', `<@${c.actor.id}>`], ['Reason', why.slice(0, 200)]])], allowedMentions: { parse: [] } };
+    if (e) return factCard({ tone: 'warn', title: '⚠️ Could not quarantine', desc: e, context: 'Security' });
+    return factCard({ tone: 'warn', title: BADGE.quarantined, desc: `<@${t.member.id}> lost their roles and can only see the quarantine area.\nUndo with \`/unquarantine\`.`, fields: [['Member', `<@${t.member.id}>`], ['By', `<@${c.actor.id}>`], ['Reason', why.slice(0, 200)]], context: 'Security' });
   },
-  async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return { embeds: [successEmbed('🔓 Released', `<@${m.id}>: ${await release(c, c.guild, m)}`)], allowedMentions: { parse: [] } }; },
+  async 'antinuke.release'(c) { const m = await c.member(c.a.user.id); if (!m) return 'That user is not in the server.'; return factCard({ tone: 'success', title: '🔓 Released', desc: `<@${m.id}>: ${await release(c, c.guild, m)}`, context: 'Security' }); },
   async 'antinuke.lockdown'(c) { if (!(await c.confirm('Lock every text channel and pause invites?'))) return; const r = await lockdown(c, c.guild, c.actor.id, String(c.a.reason ?? 'manual')); return r.ok ? `🚨 Lockdown active on ${r.n} channels.` : `⚠️ ${r.why}`; },
   async 'antinuke.jet'(c) { // Jet Mode: no confirm prompt on purpose, so it works in seconds
     const reason = String(c.a.reason ?? 'Emergency Jet Mode').slice(0, 200), r = await lockdown(c, c.guild, c.actor.id, `JET MODE: ${reason}`);
     if (!r.ok) return `⚠️ ${r.why}`;
-    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send({ embeds: [new EmbedBuilder().setColor(0xef4444).setTitle(`${EM.security.warning} JET MODE ENGAGED`).setDescription(reason).addFields({ name: `${EM.community.member} Triggered by`, value: `<@${c.actor.id}>`, inline: true }, { name: `${EM.security.lock} Channels locked`, value: `\`${r.n}\``, inline: true }, { name: '🔗 Invites revoked', value: `\`${r.revoked}\``, inline: true }).setFooter(brandFooter('Jet Mode · /antinuke recover to end'))], allowedMentions: { parse: [] } }).catch(() => {});
+    const ch = logChannel(c, c.guild); if (ch?.isSendable?.()) await ch.send(factCard({ tone: 'danger', title: `${EM.security.warning} JET MODE ENGAGED`, desc: reason, fields: [[`${EM.community.member} Triggered by`, `<@${c.actor.id}>`], [`${EM.security.lock} Channels locked`, r.n], ['🔗 Invites revoked', r.revoked]], footer: sig('Jet Mode · /antinuke recover to end') })).catch(() => {});
     return `🚀 **JET MODE ON.** ${r.n} channels locked, ${r.revoked} invites revoked. End it with \`/antinuke recover\`.`;
   },
   async 'antinuke.recover'(c) { if (!(await c.confirm('End lockdown and restore channel permissions?'))) return; const r = await recover(c, c.guild, c.actor.id); return r.ok ? '✅ Lockdown ended.' : `⚠️ ${r.why}`; },
