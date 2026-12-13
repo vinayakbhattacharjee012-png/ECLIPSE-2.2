@@ -109,10 +109,11 @@ async function removeTimeout(c: Parameters<Handler>[0], kind: 'unmute' | 'untime
 export const H: Record<string, Handler> = {
   ban: (c) => removal(c, 'ban'), kick: (c) => removal(c, 'kick'), softban: (c) => removal(c, 'softban'), tempban: (c) => removal(c, 'tempban'),
   async unban(c) {
-    const { err: policyErr } = checkCmdPolicy(c, 'unban'); if (policyErr) return policyErr;
+    const { err: policyErr, cfg } = checkCmdPolicy(c, 'unban'); if (policyErr) return policyErr;
     const need = botNeeds(c, P.BanMembers); if (need) return need;
     const id = String(c.a.userid).trim(); if (!/^\d{15,22}$/.test(id)) return 'Provide a valid user ID.';
-    await c.guild.members.unban(id, auditReason(c));
+    try { await c.guild.members.unban(id, auditReason(c)); }
+    catch (e: any) { if (e?.code === 10026) return modFailureCard({ action: 'UNBAN', targetLabel: `<@${id}>`, error: `<@${id}> is not banned from this server, so there is nothing to undo.`, footer: cfg.footerText }); throw e; }
     const k = addCase(c.store, c.guild.id, 'unban', id, c.actor.id, reasonOf(c));
     return actionCard(c, 'unban', { id }, k);
   },
@@ -124,11 +125,14 @@ export const H: Record<string, Handler> = {
       return modFailureCard({ action: 'TIMEOUT', targetLabel: t.member.user.tag, error: 'Target holds an exempt role configured in Moderation 2.0.', footer: cfg.footerText });
     }
     const min = Math.min(40320, Math.max(1, Number(c.a.minutes ?? 10)));
-    await t.member.timeout(min * 60_000, auditReason(c));
+    const prevUntil = t.member.communicationDisabledUntilTimestamp, replaced = prevUntil && prevUntil > Date.now() ? prevUntil : 0;
+    try { await t.member.timeout(min * 60_000, auditReason(c)); }
+    catch { return modFailureCard({ action: 'TIMEOUT', targetLabel: t.member.user.tag, error: 'Discord did not apply the timeout. Nothing was logged.', guidance: "Check the bot has Timeout Members and its role is above the member's.", footer: cfg.footerText }); }
     let dmDelivered: boolean | undefined;
     if (policy.dmOnAction) dmDelivered = await tryDmTarget(t.member.user, c.guild.name, `timeout (${fmtDur(min * 60_000)})`, reasonOf(c), cfg.appealUrl);
     const k = addCase(c.store, c.guild.id, 'timeout', t.member.id, c.actor.id, `${reasonOf(c)} (${fmtDur(min * 60_000)})`);
     const extra: [string, string][] = [['Duration', fmtDur(min * 60_000)]];
+    if (replaced) extra.push(['Replaced timeout', `ended <t:${Math.floor(replaced / 1000)}:R>`]);
     if (dmDelivered !== undefined) extra.push(['Member DM', dmDelivered ? 'Delivered' : 'Not delivered']);
     return actionCard(c, 'timeout', t.member.user, k, extra);
   },
@@ -145,7 +149,7 @@ export const H: Record<string, Handler> = {
   async case(c) {
     const k = c.store.get<any>('cases', `${c.guild.id}:${c.a.id}`);
     if (!k) return '⚠️ No such case.';
-    const tone = /^(ban|kick|softban|tempban|jail)/.test(k.type) ? 'danger' : /^(unban|unmute|untimeout|release)/.test(k.type) ? 'success' : 'warn';
+    const tone = /^(ban|kick|softban|tempban|jail)/.test(k.type) ? 'danger' : /^(unban|unmute|untimeout|unlock|release)/.test(k.type) ? 'success' : 'warn';
     const edits = Array.isArray(k.reasonHistory) && k.reasonHistory.length ? `\n\n*Reason edited ${k.reasonHistory.length}×*` : '';
     return factCard({ tone, title: `Case #${k.n} · ${String(k.type).toUpperCase()}`, desc: `**Reason**\n${String(k.reason).slice(0, 900)}${edits}`, fields: [['User', `<@${k.userId}>`], ['Moderator', `<@${k.modId}>`], ['When', `<t:${Math.floor(k.ts / 1000)}:R>`]] });
   },
@@ -269,11 +273,15 @@ async function purgeBy(c: Parameters<Handler>[0], label: string, pred: (m: any) 
   const del = await ch.bulkDelete([...msgs.values()].slice(0, n), true), k = addCase(c.store, c.guild.id, 'purge', c.a.user?.id ?? '-', c.actor.id, `${del.size} msgs (${label})`);
   return factCard({ tone: 'success', title: `${EM.moderation.purge} Messages Purged`, desc: 'Messages older than 14 days and pinned messages are skipped.', fields: [['Deleted', del.size], ['Filter', label], ['Channel', `<#${ch.id}>`], ['Moderator', c.actor.user.tag], ['Case', `#${k.n}`]], ephemeral: true });
 }
-async function setLock(c: Parameters<Handler>[0], open: boolean) {
+async function setLock(c: Parameters<Handler>[0], open: boolean): Promise<Reply> {
   const need = botNeeds(c, P.ManageChannels); if (need) return need;
   const ch: any = c.a.channel ?? c.channel; if (ch?.type !== ChannelType.GuildText) return 'Pick a text channel.';
-  await ch.permissionOverwrites.edit(c.guild.roles.everyone, { SendMessages: open ? null : false }, { reason: auditReason(c) });
-  return open ? `🔓 ${ch} unlocked.` : `🔒 ${ch} locked.`;
+  const everyone = c.guild.roles.everyone, locked = !!ch.permissionOverwrites.cache.get(everyone.id)?.deny?.has?.(P.SendMessages);
+  if (open ? !locked : locked) return factCard({ tone: 'neutral', title: open ? '🔓 Already unlocked' : '🔒 Already locked', desc: `${ch} is already ${open ? 'open' : 'locked'}. Nothing was changed.`, ephemeral: true });
+  try { await ch.permissionOverwrites.edit(everyone, { SendMessages: open ? null : false }, { reason: auditReason(c) }); }
+  catch { return modFailureCard({ action: open ? 'UNLOCK' : 'LOCK', targetLabel: `${ch}`, error: `Discord did not change ${ch}. Nothing was logged.`, guidance: 'Check the bot has Manage Channels for this channel.' }); }
+  const k = addCase(c.store, c.guild.id, open ? 'unlock' : 'lock', '-', c.actor.id, `#${ch.name}: ${reasonOf(c)}`);
+  return factCard({ tone: open ? 'success' : 'warn', title: open ? '🔓 Channel Unlocked' : '🔒 Channel Locked', fields: [['Channel', `${ch}`], ['Moderator', c.actor.user.tag], ['Reason', reasonOf(c)], ['Case', `#${k.n}`]], ephemeral: true });
 }
 
 export const jobs: NonNullable<Module['jobs']> = {
