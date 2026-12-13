@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { CloudSetupPanel } from './components/CloudSetupPanel.tsx';
 import { DiscordEmbedPreview } from './components/DiscordEmbedPreview.tsx';
+import { Integrations } from './components/Integrations.tsx';
 import { LogsAndAudit } from './components/LogsAndAudit.tsx';
 import { OperatorPanel } from './components/OperatorPanel.tsx';
 import { SiteSettings } from './components/SiteSettings.tsx';
@@ -27,7 +28,7 @@ import type {
   HealthResponse,
 } from './types.ts';
 
-type NavTab = 'cloud' | 'overview' | 'uptime' | 'credentials' | 'registry' | 'logs' | 'tickets-builder' | 'tickets-manager';
+type NavTab = 'cloud' | 'overview' | 'uptime' | 'credentials' | 'integrations' | 'registry' | 'logs' | 'tickets-builder' | 'tickets-manager';
 
 interface SecretKeySpec {
   key: string;
@@ -253,6 +254,7 @@ export default function App() {
                 ['tickets-manager', 'Manage Tickets'],
                 ['uptime', 'Uptime Monitor'],
                 ['credentials', 'Secrets & Connect'],
+                ['integrations', 'Integrations'],
                 ['registry', 'Registry Explorer'],
                 ['logs', 'Logs & Audit'],
               ] as const
@@ -652,6 +654,8 @@ export default function App() {
               )}
             </section>
           )}
+
+          {activeTab === 'integrations' && <Integrations sessionToken={sessionToken} onManage={() => setActiveTab('credentials')} />}
 
           {activeTab === 'registry' && <RegistryExplorer catalog={catalog} />}
 

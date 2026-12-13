@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { eclipseRuntime } from './bot/src/runtime.ts';
 import { reportError } from './bot/src/core/sentinel.ts';
-import { getEnv } from './bot/src/core/env.ts';
+import { aiConfigured, getEnv } from './bot/src/core/env.ts';
+import { integrationsView } from './bot/src/web/integrations.ts';
 import { commandsOverview, inviteUrl, supportUrl } from './bot/src/modules/help/index.ts';
 import { registerDashboard } from './dashboard-api.ts';
 import { registerSiteApi, startHealthSampler } from './site-api.ts';
@@ -257,6 +258,17 @@ async function startServer() {
     store.set('settings', 'env', saved); store.flush();
     recordAction({ guildId: 'global', actorId: 'operator', actionType: 'operator', category: 'server', source: 'operator', phase: 'ok', feature: 'operator.settings', detail: `${value ? 'Set' : 'Cleared'} ${key}` });
     res.json({ ok: true, key, set: Boolean(value) });
+  });
+
+  // Operator only: which services are really connected. Booleans and short messages, never a secret value.
+  app.get('/api/operator/integrations', requireAuth, (_req, res) => {
+    const st = eclipseRuntime.getStatus(), env = getEnv();
+    res.json({ integrations: integrationsView({
+      botState: st.state, lastError: st.lastError, startedAt: st.startedAt, guilds: st.state === 'ready' ? st.guildCount : null,
+      clientId: Boolean(env.clientId), clientSecret: Boolean(process.env.DISCORD_CLIENT_SECRET?.trim()),
+      storage: eclipseRuntime.getStore().backend, supabaseEnv: Boolean(process.env.SUPABASE_URL?.trim() && (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || process.env.SUPABASE_SECRET_KEY?.trim())),
+      ai: aiConfigured(), aiModel: env.aiModel,
+    }) });
   });
 
   app.get('/api/bot/status', (req, res) => {
