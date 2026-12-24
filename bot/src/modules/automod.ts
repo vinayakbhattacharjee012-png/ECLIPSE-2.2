@@ -1,4 +1,4 @@
-import { ActionRowBuilder, ButtonBuilder, ButtonStyle, AutoModerationActionType as AT, AutoModerationRuleEventType, AutoModerationRuleKeywordPresetType as KP, AutoModerationRuleTriggerType as TT, PermissionFlagsBits as P, type Guild, type Message } from 'discord.js';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder, AutoModerationActionType as AT, AutoModerationRuleEventType, AutoModerationRuleKeywordPresetType as KP, AutoModerationRuleTriggerType as TT, PermissionFlagsBits as P, type Guild, type Message } from 'discord.js';
 import { audit, resolveLogChannelId } from '../core/audit.ts';
 import { gate, refuse } from '../core/guard.ts';
 import { staffTier } from './staff/tiers.ts';
@@ -209,6 +209,7 @@ export async function syncNative(guild: Guild, store: Deps['store']): Promise<{ 
 
 const v5Hist = new Map<string, { ts: number; content: string; mentions: number; hasLinks: boolean; isPromo: boolean }[]>();
 const v5Violations = new Map<string, { ts: number; category: any }[]>();
+const ownerAlertCooldown = new Map<string, number>();
 
 export const component: Module['component'] = async (i, d) => {
   if (!i.customId.startsWith('automod:toggle:')) return;
@@ -326,6 +327,26 @@ export const hook: Module['hook'] = (d) => {
           caseNumber,
           reviewStatus: evalRes.humanReviewRecommended ? 'pending_review' : 'none',
         });
+
+        const severeIncident = primary.category === 'raid' || primary.category === 'suspicious' || (evalRes.riskScore >= 85 && evalRes.humanReviewRecommended);
+        const lastOwnerAlert = ownerAlertCooldown.get(m.guildId) ?? 0;
+        if (severeIncident && now - lastOwnerAlert >= 60_000) {
+          ownerAlertCooldown.set(m.guildId, now);
+          const ownerAlert = new EmbedBuilder()
+            .setColor(0xef4444)
+            .setTitle('ECLIPSE · Security incident')
+            .setDescription('A high-risk moderation incident needs the server owner’s attention.')
+            .addFields(
+              { name: 'Detected rule', value: primary.ruleName.slice(0, 200), inline: true },
+              { name: 'Category', value: primary.category, inline: true },
+              { name: 'Member', value: `${m.author.username} (${m.author.id})`.slice(0, 200), inline: false },
+              { name: 'Channel', value: `<#${m.channelId}>`, inline: true },
+              { name: 'Confidence', value: `${Math.round(primary.confidence)}% · risk ${evalRes.riskScore}/100`, inline: true },
+              { name: 'Response', value: executed.join(', ') || 'Flagged for review; no punitive action executed.', inline: false },
+            )
+            .setTimestamp(new Date(now));
+          void m.guild.fetchOwner().then((owner) => owner.send({ embeds: [ownerAlert] })).catch(() => {});
+        }
 
         if (cfg5.settings.notifyInChannel && evalRes.responseMessage && 'send' in m.channel) {
           void m.channel
