@@ -1,7 +1,10 @@
-import { AutoModerationActionType as AT, AutoModerationRuleEventType, AutoModerationRuleKeywordPresetType as KP, AutoModerationRuleTriggerType as TT, PermissionFlagsBits as P, type Guild, type Message } from 'discord.js';
-import { resolveLogChannelId } from '../core/audit.ts';
+import { ActionRowBuilder, ButtonBuilder, ButtonStyle, AutoModerationActionType as AT, AutoModerationRuleEventType, AutoModerationRuleKeywordPresetType as KP, AutoModerationRuleTriggerType as TT, PermissionFlagsBits as P, type Guild, type Message } from 'discord.js';
+import { audit, resolveLogChannelId } from '../core/audit.ts';
+import { gate, refuse } from '../core/guard.ts';
+import { staffTier } from './staff/tiers.ts';
 import type { Deps, Handler, Module } from '../core/types.ts';
 import { bar } from '../ui/theme.ts';
+import { edit, panel } from '../ui/componentsV2.ts';
 import { factCard } from '../ui/cards.ts';
 import { addCase, gcfg, setGcfg, userCases } from './util.ts';
 import {
@@ -10,6 +13,8 @@ import {
   recordAutoMod5Case,
   recordAutoMod5Log,
   resolveEscalation,
+  getAutoMod5Logs,
+  saveAutoMod5Config,
 } from './security5/automod5.ts';
 
 export type Rule = 'links' | 'lines' | 'stretch' | 'spam' | 'duplicates' | 'mentions' | 'invites' | 'caps' | 'zalgo' | 'emoji' | 'profanity';
@@ -59,7 +64,59 @@ export function resetAutomodMemory(): number {
   return n;
 }
 
+const AUTO_MOD_TOGGLES = [
+  { key: 'spam', label: 'Spam guard', tier: 2 },
+  { key: 'mentions', label: 'Mention guard', tier: 2 },
+  { key: 'links', label: 'Link guard', tier: 1 },
+  { key: 'invites', label: 'Invite guard', tier: 1 },
+  { key: 'words', label: 'Word filter', tier: 1 },
+  { key: 'ads', label: 'Ad protection', tier: 1 },
+  { key: 'raid', label: 'Raid detection', tier: 1 },
+  { key: 'suspicious', label: 'Risk scoring', tier: 1 },
+  { key: 'ai', label: 'AI review', tier: 1 },
+] as const;
+
+function renderAutoModCenter(guild: Guild, store: Deps['store'], actorTier: number) {
+  const cfg = getAutoMod5Config(store, guild.id);
+  const logs = getAutoMod5Logs(store, guild.id);
+  const enabled = AUTO_MOD_TOGGLES.filter((x) => cfg.modules[x.key].enabled).length;
+  const recent = logs.slice(0, 3).map((x) => `• <t:${Math.floor(x.ts / 1000)}:R> · **${x.ruleName}** · <@${x.userId}> · ${x.reviewStatus.replace('_', ' ')}`);
+  const master = new ButtonBuilder().setCustomId('automod:toggle:master')
+    .setLabel(cfg.settings.masterEnabled ? 'Protection ON' : 'Protection OFF')
+    .setEmoji(cfg.settings.masterEnabled ? '🛡️' : '⏸️')
+    .setStyle(cfg.settings.masterEnabled ? ButtonStyle.Success : ButtonStyle.Danger)
+    .setDisabled(actorTier !== 0);
+  const toggles = AUTO_MOD_TOGGLES.map((x) => new ButtonBuilder()
+    .setCustomId(`automod:toggle:${x.key}`)
+    .setLabel(`${x.label} · ${cfg.modules[x.key].enabled ? 'ON' : 'OFF'}`)
+    .setStyle(cfg.modules[x.key].enabled ? ButtonStyle.Success : ButtonStyle.Secondary)
+    .setDisabled(actorTier > x.tier));
+  const controls = [
+    new ActionRowBuilder<ButtonBuilder>().addComponents(master),
+    ...[toggles.slice(0, 5), toggles.slice(5)].map((group) => new ActionRowBuilder<ButtonBuilder>().addComponents(group)),
+  ];
+  return panel({
+    title: 'ECLIPSE · AUTO MODERATION',
+    badge: cfg.settings.masterEnabled ? '🟢 PROTECTION ACTIVE' : '🔴 PROTECTION PAUSED',
+    accent: cfg.settings.masterEnabled ? 0x7c3aed : 0xef4444,
+    icon: 'shield',
+    ephemeral: true,
+    body: [
+      `**Protection coverage** · ${bar(enabled, AUTO_MOD_TOGGLES.length, 8)} ${enabled}/${AUTO_MOD_TOGGLES.length} modules enabled\n**Default timeout** · ${cfg.settings.defaultTimeoutMin} minutes\n**Staff alert channel** · ${cfg.settings.staffAlertChannelId ? `<#${cfg.settings.staffAlertChannelId}>` : 'Not configured'}\n**Incident records** · ${logs.length} retained`,
+      `**Detection modules**\n${AUTO_MOD_TOGGLES.map((x) => `${cfg.modules[x.key].enabled ? '🟢' : '⚪'} ${x.label}`).join(' · ')}`,
+      `**Recent incidents**\n${recent.join('\n') || 'No incidents recorded yet.'}`,
+      `**Your authority** · ${['Server Owner', 'Extra Owner', 'Trusted Mod', 'Extra Mod', 'Member'][Math.min(actorTier, 4)]}\n-# Server Owner controls the master switch. Extra Owners manage standard protection. Trusted Mods can manage spam and mention protection only.`,
+    ],
+    controls,
+    footer: 'ECLIPSE Security · AutoMod 5.0',
+  });
+}
+
 export const H: Record<string, Handler> = {
+  async panel(c) {
+    const actorTier = staffTier(c.store, c.guild, c.actor);
+    return renderAutoModCenter(c.guild, c.store, actorTier);
+  },
   async rule(c) {
     const name = String(c.a.rule); const cfg = cfgOf(c.store, c.guild.id);
     if (!cfg.rules[name]) return `Unknown rule. Use: ${Object.keys(cfg.rules).join(', ')}`;
@@ -142,6 +199,24 @@ export async function syncNative(guild: Guild, store: Deps['store']): Promise<{ 
 
 const v5Hist = new Map<string, { ts: number; content: string; mentions: number; hasLinks: boolean; isPromo: boolean }[]>();
 const v5Violations = new Map<string, { ts: number; category: any }[]>();
+
+export const component: Module['component'] = async (i, d) => {
+  if (!i.customId.startsWith('automod:toggle:')) return;
+  const key = i.customId.split(':')[2];
+  const actorTier = staffTier(d.store, i.guild, i.member);
+  const requiredTier = key === 'master' ? 0 : key === 'spam' || key === 'mentions' ? 2 : 1;
+  const why = gate(d, i, { feature: `automod.panel.${key}`, module: 'automod', tier: requiredTier, risk: true });
+  if (why) return void refuse(i, why);
+  const cfg = getAutoMod5Config(d.store, i.guildId);
+  if (key === 'master') cfg.settings.masterEnabled = !cfg.settings.masterEnabled;
+  else if (['spam', 'mentions', 'links', 'invites', 'words', 'ads', 'raid', 'suspicious', 'ai'].includes(key)) {
+    const moduleKey = key as keyof typeof cfg.modules;
+    cfg.modules[moduleKey].enabled = !cfg.modules[moduleKey].enabled;
+  } else return void refuse(i, 'Unknown AutoMod control.');
+  saveAutoMod5Config(d.store, i.guildId, cfg);
+  audit(d.store, d.client, { guildId: i.guildId, userId: i.user.id, feature: `automod.panel.${key}`, phase: 'ok', detail: key === 'master' ? `masterEnabled=${cfg.settings.masterEnabled}` : `${key}=${(cfg.modules as any)[key].enabled}` });
+  await i.update(edit(renderAutoModCenter(i.guild, d.store, actorTier)));
+};
 
 export const hook: Module['hook'] = (d) => {
   d.client.on('messageCreate', async (m: Message) => {
@@ -265,8 +340,7 @@ export const hook: Module['hook'] = (d) => {
     if (hist.size > 5000) hist.delete(hist.keys().next().value!);
     if (!rule) return;
     const action = cfg.rules[rule].action;
-    await m.delete().catch(() => {});
-    if (action === 'delete') return;
+    if (action === 'delete') { await m.delete().catch(() => {}); return; }
     addCase(d.store, m.guildId, 'automod', m.author.id, d.client.user!.id, `rule:${rule}`);
     const n = userCases(d.store, m.guildId, m.author.id).filter((x) => x.type === 'automod').length;
     const t = tier(n, cfg.esc), me = m.guild.members.me!;
