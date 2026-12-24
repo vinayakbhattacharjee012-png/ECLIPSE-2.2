@@ -33,3 +33,18 @@ main [role="option"][aria-selected="true"],main [role="radio"][aria-checked="tru
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 @keyframes gwrise{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* Christmas mode — scoped to public website routes; operator console and bot are excluded. */
+.eclipse-christmas body {
+  background-image: radial-gradient(900px 440px at 10% -12%,rgba(22,163,74,.14),transparent 62%),radial-gradient(720px 380px at 92% -10%,rgba(220,38,38,.12),transparent 60%),radial-gradient(520px 300px at 50% 100%,rgba(234,179,8,.06),transparent 70%);
+}
+.eclipse-christmas header[data-site-nav] { border-bottom-color:rgba(34,197,94,.3); box-shadow:0 1px 0 rgba(220,38,38,.12); }
+.eclipse-christmas main h1 { text-shadow:0 0 28px rgba(34,197,94,.15); }
+.ecl-snowfall{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none;color:rgba(255,255,255,.82)}
+.ecl-snowfall span{position:absolute;top:-8vh;opacity:.72;filter:drop-shadow(0 0 5px rgba(255,255,255,.35));animation:ecl-snow-drift linear infinite}
+@keyframes ecl-snow-drift{0%{transform:translate3d(0,-8vh,0) rotate(0);opacity:0}10%{opacity:.78}90%{opacity:.7}100%{transform:translate3d(var(--snow-drift,24px),112vh,0) rotate(300deg);opacity:0}}
+.ecl-christmas-toggle{position:fixed;right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));z-index:60;display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 15px;border:1px solid rgba(255,255,255,.16);border-radius:999px;background:rgba(16,20,33,.94);color:#f8fafc;font-size:12px;font-weight:650;box-shadow:0 8px 30px rgba(0,0,0,.3);backdrop-filter:blur(14px);transition:transform .2s ease,border-color .2s ease,background .2s ease}
+.ecl-christmas-toggle:hover{transform:translateY(-2px);border-color:rgba(34,197,94,.55)}
+.ecl-christmas-toggle span:first-child{font-size:17px}
+.ecl-christmas-toggle.is-active{border-color:rgba(34,197,94,.5);background:linear-gradient(110deg,rgba(20,83,45,.97),rgba(127,29,29,.95))}
+@media(prefers-reduced-motion:reduce){.ecl-snowfall{display:none}.ecl-christmas-toggle{transition:none}}
