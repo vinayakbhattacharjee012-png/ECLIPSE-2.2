@@ -19,10 +19,43 @@ const P3 = (n: string) => pg(() => import('./site/pages3'), n), SearchPage = P3(
 const SecurityDisclosure = P3('SecurityDisclosure');
 const Terms = TermsPage, Privacy = PrivacyPage;
 
+function Walkthrough() {
+  return (
+    <div className="mx-auto max-w-5xl space-y-7 px-4 py-10 sm:px-6">
+      <section className="relative overflow-hidden rounded-3xl border border-violet-400/20 bg-gradient-to-br from-violet-950/70 via-[#111322] to-[#090B14] p-6 sm:p-9">
+        <span className="inline-flex rounded-full border border-violet-300/20 bg-violet-400/10 px-3 py-1 text-xs font-semibold tracking-wide text-violet-200">ECLIPSE · OFFICIAL SHOWCASE</span>
+        <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">See ECLIPSE in action.</h1>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Explore server protection, moderation, tickets and member verification in this product walkthrough.</p>
+      </section>
+      <section aria-label="ECLIPSE video walkthrough" className="overflow-hidden rounded-2xl border border-violet-400/20 bg-[#0B0D17] shadow-2xl">
+        <div className="border-b border-white/[0.08] px-4 py-3">
+          <p className="text-sm font-semibold text-slate-100">ECLIPSE — Product walkthrough</p>
+          <p className="mt-0.5 text-xs text-slate-500">Video hosted on YouTube</p>
+        </div>
+        <div className="aspect-video w-full bg-black">
+          <iframe className="h-full w-full" src="https://www.youtube-nocookie.com/embed/XMLfdAw5sgk?rel=0" title="ECLIPSE official video walkthrough" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
+        </div>
+        <div className="border-t border-white/[0.08] p-4">
+          <a href="https://youtu.be/XMLfdAw5sgk" target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center justify-center rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold text-white hover:bg-violet-400">Watch on YouTube ↗</a>
+        </div>
+      </section>
+      <section className="grid gap-3 sm:grid-cols-2">
+        {[
+          ['01', 'Protect', 'Explore ECLIPSE Anti-Nuke and server safety.'],
+          ['02', 'Moderate', 'See tools that help staff manage a community.'],
+          ['03', 'Support', 'Take a look at the member ticket workflow.'],
+          ['04', 'Verify', 'See how verification organizes new members.'],
+        ].map(([n, title, desc]) => <div key={n} className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4"><span className="font-mono text-xs font-semibold text-violet-300">{n} / ECLIPSE</span><h2 className="mt-2 text-base font-semibold text-slate-100">{title}</h2><p className="mt-1 text-sm leading-5 text-slate-400">{desc}</p></div>)}
+      </section>
+    </div>
+  );
+}
+
 interface Route { el: ComponentType<any>; title: string; desc: string }
 export const ROUTES: Record<string, Route> = {
   '/': { el: Home, title: 'ECLIPSE', desc: 'ECLIPSE is a Discord moderation, security and community management platform: anti-nuke, anti-raid, auto moderation, verification, tickets, giveaways and a web dashboard.' },
   '/features': { el: Features, title: 'Features', desc: 'Advanced moderation, auto moderation, anti-nuke, anti-raid, verification, tickets, leveling, giveaways, polls, logging and invite tracking.' },
+  '/walkthrough': { el: Walkthrough, title: 'Video walkthrough', desc: 'Watch the official ECLIPSE product walkthrough covering protection, moderation, tickets and verification.' },
   '/moderation': { el: () => <Detail id="moderation" />, title: 'Moderation', desc: 'ECLIPSE moderation: bans, timeouts, warnings, case history, jail and an approval queue, with the full command reference.' },
   '/automod': { el: () => <Detail id="automod" />, title: 'AutoMod', desc: 'Rule-based auto moderation with strikes, scam and link filtering and honeypot channels.' },
   '/leveling': { el: () => <Detail id="leveling" />, title: 'Leveling system', desc: 'XP, rank cards, leaderboards and role rewards for your Discord community.' },
