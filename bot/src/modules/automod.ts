@@ -112,13 +112,18 @@ function renderAutoModCenter(guild: Guild, store: Deps['store'], actorTier: numb
   });
 }
 
+const tierDenied = (c: { store: Deps['store']; guild: Guild; actor: any }, maxTier: number) => staffTier(c.store, c.guild, c.actor) <= maxTier ? null : '⛔ Your ECLIPSE staff tier does not authorize this AutoMod action.';
+
 export const H: Record<string, Handler> = {
   async panel(c) {
     const actorTier = staffTier(c.store, c.guild, c.actor);
     return renderAutoModCenter(c.guild, c.store, actorTier);
   },
   async rule(c) {
-    const name = String(c.a.rule); const cfg = cfgOf(c.store, c.guild.id);
+    const name = String(c.a.rule);
+    const lowRisk = ['spam', 'duplicates', 'mentions'].includes(name);
+    const denied = tierDenied(c, lowRisk ? 2 : 1); if (denied) return denied;
+    const cfg = cfgOf(c.store, c.guild.id);
     if (!cfg.rules[name]) return `Unknown rule. Use: ${Object.keys(cfg.rules).join(', ')}`;
     const r = cfg.rules[name]; if (c.a.enabled !== undefined) r.on = !!c.a.enabled; if (c.a.threshold) r.limit = Number(c.a.threshold);
     if (c.a.action) { if (!['delete', 'warn', 'timeout', 'kick'].includes(String(c.a.action))) return 'Action must be delete|warn|timeout|kick.'; r.action = String(c.a.action); }
@@ -130,17 +135,20 @@ export const H: Record<string, Handler> = {
     return factCard({ tone: 'brand', title: `Automod · ${bar(n, tot, 8)} ${n}/${tot} rules`, desc: Object.entries(cfg.rules).map(([k, r]) => `${r.on ? '🟢' : '⚫'} **${k}** limit \`${r.limit}\` → ${r.action}`).join('\n') + `\n\n**Escalation** timeout@${cfg.esc.timeout} · kick@${cfg.esc.kick} · ban@${cfg.esc.ban}\n**Timeout** ${cfg.timeoutMin}m · **Notify** ${cfg.notify ? 'on' : 'off'}\n**Words** ${cfg.words.length} · **Allowed domains** ${cfg.allow.join(', ') || 'none'}\n**Exempt** ${cfg.exemptChannels.map((x) => `<#${x}>`).join(' ') || 'no channels'} · ${cfg.exemptRoles.map((x) => `<@&${x}>`).join(' ') || 'no roles'}`, context: 'Automod' });
   },
   async escalate(c) {
+    const denied = tierDenied(c, 0); if (denied) return denied;
     const cfg = cfgOf(c.store, c.guild.id), [t, k, b] = [c.a.timeout_at, c.a.kick_at, c.a.ban_at].map(Number);
     if (!(t < k && k < b)) return 'Need timeout_at < kick_at < ban_at.';
     cfg.esc = { timeout: t, kick: k, ban: b }; setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Escalation updated.';
   },
   async exempt(c) {
+    const denied = tierDenied(c, 1); if (denied) return denied;
     const cfg = cfgOf(c.store, c.guild.id), rm = !!c.a.remove, up = (a: string[], id: string) => rm ? a.filter((x) => x !== id) : [...new Set([...a, id])].slice(0, 50);
     if (!c.a.channel && !c.a.role) return 'Pick a channel and/or role.';
     if (c.a.channel) cfg.exemptChannels = up(cfg.exemptChannels, c.a.channel.id); if (c.a.role) cfg.exemptRoles = up(cfg.exemptRoles, c.a.role.id);
     setGcfg(c.store, c.guild.id, 'automod', cfg); return `✅ Exemptions ${rm ? 'removed' : 'added'}.`;
   },
   async config(c) {
+    const denied = tierDenied(c, 1); if (denied) return denied;
     const cfg = cfgOf(c.store, c.guild.id);
     if (c.a.timeout_minutes) cfg.timeoutMin = Math.min(40320, Math.max(1, Number(c.a.timeout_minutes)));
     if (c.a.notify !== undefined) cfg.notify = !!c.a.notify;
@@ -149,6 +157,7 @@ export const H: Record<string, Handler> = {
     setGcfg(c.store, c.guild.id, 'automod', cfg); return `✅ Updated: timeout ${cfg.timeoutMin}m, notify ${cfg.notify ? 'on' : 'off'}, ${cfg.allow.length} allowed domain(s).`;
   },
   async sync(c) {
+    const denied = tierDenied(c, 0); if (denied) return denied;
     const cfg = cfgOf(c.store, c.guild.id), n = cfg.native ?? { profanity: false, slurs: false, sexual: false, invites: false };
     for (const k of ['profanity', 'slurs', 'sexual', 'invites'] as const) if (c.a[k] !== undefined) n[k] = !!c.a[k];
     cfg.native = n; setGcfg(c.store, c.guild.id, 'automod', cfg);
@@ -157,11 +166,12 @@ export const H: Record<string, Handler> = {
   },
   async strikes(c) { return `${c.a.user} has **${userCases(c.store, c.guild.id, c.a.user.id).filter((x) => x.type === 'automod').length}** automod strikes.`; },
   async clearstrikes(c) {
+    const denied = tierDenied(c, 0); if (denied) return denied;
     let n = 0; for (const [k, v] of c.store.entries<any>('cases', `${c.guild.id}:`)) if (v.userId === c.a.user.id && v.type === 'automod') { v.type = 'automod-cleared'; c.store.set('cases', k, v); n++; }
     return `✅ Cleared ${n} strikes.`;
   },
-  async wordadd(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.words = [...new Set([...cfg.words, String(c.a.word).toLowerCase().slice(0, 40)])].slice(0, 1000); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Added.'; },
-  async wordremove(c) { const cfg = cfgOf(c.store, c.guild.id); cfg.words = cfg.words.filter((w) => w !== String(c.a.word).toLowerCase()); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Removed.'; },
+  async wordadd(c) { const denied = tierDenied(c, 0); if (denied) return denied; const cfg = cfgOf(c.store, c.guild.id); cfg.words = [...new Set([...cfg.words, String(c.a.word).toLowerCase().slice(0, 40)])].slice(0, 1000); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Added.'; },
+  async wordremove(c) { const denied = tierDenied(c, 0); if (denied) return denied; const cfg = cfgOf(c.store, c.guild.id); cfg.words = cfg.words.filter((w) => w !== String(c.a.word).toLowerCase()); setGcfg(c.store, c.guild.id, 'automod', cfg); return '✅ Removed.'; },
 };
 
 // ── Native Discord AutoMod: blocks before the message is posted, so it costs the bot nothing ──
