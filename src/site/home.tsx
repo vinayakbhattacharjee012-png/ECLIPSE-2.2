@@ -85,6 +85,31 @@ export function Home() {
           </div>
         </Container>
       </section>
+      <section className="py-20 sm:py-24">
+        <Container>
+          <div className="mb-8 flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-end">
+            <div className="max-w-2xl">
+              <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#C4B5FD]">Watch the platform</p>
+              <h2 className="mt-3 font-display text-3xl font-bold tracking-tight text-white sm:text-4xl">See ECLIPSE in action.</h2>
+              <p className="mt-3 text-sm leading-7 text-[#A1A1AA]">A guided look at the protection, moderation, tickets and verification workflows that bring the platform together.</p>
+            </div>
+            <Link to="/walkthrough" className={btnGhost + ' shrink-0'}>Full walkthrough <ArrowRight size={15} aria-hidden /></Link>
+          </div>
+          <div className="overflow-hidden rounded-3xl border border-[#8B5CF6]/30 bg-[#09090B] shadow-[0_30px_90px_-35px_rgba(139,92,246,.5)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#272333] px-5 py-4">
+              <div><p className="text-sm font-semibold text-white">ECLIPSE — Official product walkthrough</p><p className="mt-1 text-xs text-[#71717A]">Product overview · Hosted on YouTube</p></div>
+              <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-[11px] font-medium text-emerald-300">Available to watch</span>
+            </div>
+            <div className="aspect-video w-full bg-black">
+              <iframe className="h-full w-full" src="https://www.youtube-nocookie.com/embed/XMLfdAw5sgk?rel=0" title="ECLIPSE official product walkthrough" loading="lazy" referrerPolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen />
+            </div>
+            <div className="flex flex-col gap-3 border-t border-[#272333] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <p className="text-xs leading-5 text-[#A1A1AA]">Want the full tour? Explore the dedicated walkthrough page.</p>
+              <a href="https://youtu.be/XMLfdAw5sgk" target="_blank" rel="noreferrer noopener" className={btnGhost}>Open on YouTube <ArrowRight size={14} aria-hidden /></a>
+            </div>
+          </div>
+        </Container>
+      </section>
       <CTASection title="Ready to bring order to your server?" text="Invite ECLIPSE, complete setup and give your moderators a toolkit built for the long run." />
     </>
   );
