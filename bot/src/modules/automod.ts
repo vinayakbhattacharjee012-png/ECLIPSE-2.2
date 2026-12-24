@@ -321,7 +321,7 @@ export const hook: Module['hook'] = (d) => {
           ruleName: primary.ruleName,
           reason: primary.reason,
           excerpt: m.content.slice(0, 260),
-          actionsTaken: executed.length ? executed : actions,
+          actionsTaken: executed,
           confidence: primary.confidence,
           source: primary.source,
           caseNumber,
