@@ -70,6 +70,21 @@ export function Home() {
         </Container>
       </section>
       <Journey />
+      <section className="py-16 sm:py-20">
+        <Container>
+          <div className="relative overflow-hidden rounded-3xl border border-[#8B5CF6]/25 bg-gradient-to-br from-[#17112A] via-[#111114] to-[#10101A] p-7 sm:p-10">
+            <div aria-hidden className="pointer-events-none absolute -right-16 -top-20 h-64 w-64 rounded-full bg-[#8B5CF6]/15 blur-3xl" />
+            <div className="relative flex flex-col items-start justify-between gap-6 md:flex-row md:items-center">
+              <div className="max-w-2xl">
+                <p className="text-xs font-semibold uppercase tracking-[.2em] text-[#C4B5FD]">See the platform</p>
+                <h2 className="mt-3 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">Take the ECLIPSE walkthrough.</h2>
+                <p className="mt-3 text-sm leading-7 text-[#A1A1AA]">Watch the product showcase and explore protection, moderation, tickets, verification and the dashboard — all in one place.</p>
+              </div>
+              <Link to="/walkthrough" className={btnGhost + ' shrink-0 border-[#8B5CF6]/40'}>Watch walkthrough <ArrowRight size={15} aria-hidden /></Link>
+            </div>
+          </div>
+        </Container>
+      </section>
       <CTASection title="Ready to bring order to your server?" text="Invite ECLIPSE, complete setup and give your moderators a toolkit built for the long run." />
     </>
   );
