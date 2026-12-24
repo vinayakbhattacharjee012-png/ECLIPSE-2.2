@@ -7,8 +7,8 @@ interface Group { root: string; desc: string; cmds: Cmd[] }
 interface Category { id: string; label: string; emoji: string; blurb: string; groups: Group[] }
 interface Overview { total: number; categories: Category[] }
 
-export const PUBLIC_ROUTES = ['#/commands', '#/terms', '#/privacy', '#/features', '#/dashboard'] as const;
-const NAV: [string, string][] = [['#/features', 'Features'], ['#/dashboard', 'Dashboard'], ['#/commands', 'Commands'], ['#/terms', 'Terms'], ['#/privacy', 'Privacy']];
+export const PUBLIC_ROUTES = ['#/commands', '#/terms', '#/privacy', '#/features', '#/dashboard', '#/walkthrough'] as const;
+const NAV: [string, string][] = [['#/features', 'Features'], ['#/walkthrough', 'Walkthrough'], ['#/dashboard', 'Dashboard'], ['#/commands', 'Commands'], ['#/terms', 'Terms'], ['#/privacy', 'Privacy']];
 const UPDATED = '30 November 2026';
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
@@ -102,6 +102,73 @@ function Features() {
   );
 }
 
+
+function Walkthrough() {
+  return (
+    <div className="space-y-7">
+      <section className="relative overflow-hidden rounded-3xl border border-violet-400/20 bg-gradient-to-br from-violet-950/70 via-[#111322] to-[#090B14] p-6 sm:p-9">
+        <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-violet-500/15 blur-3xl" />
+        <div className="relative">
+          <span className="inline-flex items-center gap-2 rounded-full border border-violet-300/20 bg-violet-400/10 px-3 py-1 text-xs font-semibold tracking-wide text-violet-200">ECLIPSE · OFFICIAL SHOWCASE</span>
+          <h1 className="mt-4 text-3xl font-bold tracking-tight text-white sm:text-4xl">See ECLIPSE in action.</h1>
+          <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300 sm:text-base">Explore the ECLIPSE experience in this video walkthrough, from server protection and moderation to tickets and member verification.</p>
+        </div>
+      </section>
+
+      <section aria-label="ECLIPSE video walkthrough" className="overflow-hidden rounded-2xl border border-violet-400/20 bg-[#0B0D17] shadow-[0_20px_80px_rgba(91,33,182,0.16)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+          <div>
+            <p className="text-sm font-semibold text-slate-100">ECLIPSE — Product walkthrough</p>
+            <p className="mt-0.5 text-xs text-slate-500">Video hosted on YouTube</p>
+          </div>
+          <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2.5 py-1 text-[11px] font-medium text-emerald-300">Now playing on demand</span>
+        </div>
+        <div className="aspect-video w-full bg-black">
+          <iframe
+            className="h-full w-full"
+            src="https://www.youtube-nocookie.com/embed/XMLfdAw5sgk?rel=0"
+            title="ECLIPSE official video walkthrough"
+            loading="lazy"
+            referrerPolicy="strict-origin-when-cross-origin"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        </div>
+        <div className="flex flex-col gap-3 border-t border-white/[0.08] p-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <p className="text-xs leading-5 text-slate-400">For the full viewing experience, open the video directly on YouTube.</p>
+          <a
+            href="https://youtu.be/XMLfdAw5sgk"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex min-h-10 items-center justify-center rounded-xl bg-violet-500 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-300 focus:ring-offset-2 focus:ring-offset-[#0B0D17]"
+          >
+            Watch on YouTube <span aria-hidden="true" className="ml-2">↗</span>
+          </a>
+        </div>
+      </section>
+
+      <section className="grid gap-3 sm:grid-cols-2">
+        {[
+          ['01', 'Protect', 'See the Anti-Nuke and server-safety experience.'],
+          ['02', 'Moderate', 'Explore the tools designed to help staff manage a community.'],
+          ['03', 'Support', 'Take a look at the ticket workflow for member assistance.'],
+          ['04', 'Verify', 'See how the verification experience helps organize new joins.'],
+        ].map(([number, title, description]) => (
+          <div key={number} className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-4">
+            <span className="font-mono text-xs font-semibold text-violet-300">{number} / ECLIPSE</span>
+            <h2 className="mt-2 text-base font-semibold text-slate-100">{title}</h2>
+            <p className="mt-1 text-sm leading-5 text-slate-400">{description}</p>
+          </div>
+        ))}
+      </section>
+      <div className="flex flex-wrap gap-3">
+        <a href="#/features" className="rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.06]">Explore features</a>
+        <a href="#/commands" className="rounded-xl border border-white/[0.12] px-4 py-2.5 text-sm font-medium text-slate-200 transition-colors hover:bg-white/[0.06]">Browse commands</a>
+      </div>
+    </div>
+  );
+}
+
 function Terms() {
   return (
     <div className="space-y-4">
@@ -159,7 +226,7 @@ export function PublicSite({ route }: { route: string }) {
           </nav>
         </div>
       </header>
-      <main className="mx-auto max-w-4xl px-6 py-10">{route === '#/dashboard' ? <Dashboard /> : route === '#/commands' ? <Commands /> : route === '#/terms' ? <Terms /> : route === '#/privacy' ? <Privacy /> : <Features />}</main>
+      <main className="mx-auto max-w-4xl px-6 py-10">{route === '#/dashboard' ? <Dashboard /> : route === '#/commands' ? <Commands /> : route === '#/walkthrough' ? <Walkthrough /> : route === '#/terms' ? <Terms /> : route === '#/privacy' ? <Privacy /> : <Features />}</main>
       <footer className="border-t border-white/[0.08] px-6 py-6 text-center text-xs text-slate-500">Eclipse · <a className="underline" href="#/terms">Terms</a> · <a className="underline" href="#/privacy">Privacy</a> · Not affiliated with Discord Inc.</footer>
     </div>
   );
